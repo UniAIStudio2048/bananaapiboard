@@ -53,23 +53,28 @@ export function useCanvasRealtimeSync(options = {}) {
   const connectionState = ref('closed')
   const lastError = ref(null)
   let socket = null
-  let currentWorkflowId = null
+  let activeSession = null
   const seenOpIds = new Set()
   let collabRevision = 0
   let collabEpoch = null
+
+  // 同一画布关闭后再打开也属于新会话，旧请求不能写回当前标签。
+  function isActiveSession(session) {
+    return session != null && session === activeSession && session.workflowId === getWorkflowId()
+  }
 
   function applyRemoteNode(node) {
     if (!node || !node.id) return
     try { store.applyIncrementalNode(node, { remote: true }) } catch (err) { lastError.value = err }
   }
 
-  async function resyncFromManifest() {
-    const wfId = currentWorkflowId
-    if (!wfId) return
+  async function resyncFromManifest(session = activeSession) {
+    if (!isActiveSession(session)) return
+    const wfId = session.workflowId
     try {
       const manifest = await api.getWorkflowManifest(wfId)
       // 拉取期间已切到其他工作流：丢弃迟到的 manifest，避免写入其他工作流的协作状态与节点
-      if (wfId !== currentWorkflowId) return
+      if (!isActiveSession(session)) return
       collabRevision = Math.max(collabRevision, Number(manifest?.collabRevision) || 0)
       collabEpoch = manifest?.collabEpoch || collabEpoch
       if (typeof store.setCollaborationState === 'function') {
@@ -93,8 +98,10 @@ export function useCanvasRealtimeSync(options = {}) {
         const ids = stale.slice(i, i + BATCH)
         try {
           const { nodes } = await api.getWorkflowNodesBatch(wfId, ids)
+          if (!isActiveSession(session)) return
           for (const n of nodes || []) applyRemoteNode(n)
         } catch (err) {
+          if (!isActiveSession(session)) return
           lastError.value = err
           if (typeof options.onError === 'function') options.onError(err)
         }
@@ -105,12 +112,12 @@ export function useCanvasRealtimeSync(options = {}) {
     }
   }
 
-  async function primeCollaborationState() {
-    const wfId = currentWorkflowId
-    if (!wfId) return
+  async function primeCollaborationState(session) {
+    if (!isActiveSession(session)) return
+    const wfId = session.workflowId
     try {
       const manifest = await api.getWorkflowManifest(wfId)
-      if (wfId !== currentWorkflowId) return
+      if (!isActiveSession(session)) return
       collabRevision = Math.max(collabRevision, Number(manifest?.collabRevision) || 0)
       collabEpoch = manifest?.collabEpoch || collabEpoch
       if (typeof store.setCollaborationState === 'function') {
@@ -127,7 +134,8 @@ export function useCanvasRealtimeSync(options = {}) {
     if (typeof options[name] === 'function') options[name](workflowId, payload || {})
   }
 
-  function buildSocket(workflowId) {
+  function buildSocket(session) {
+    const { workflowId } = session
     return socketFactory({
       workflowId,
       baseUrl: options.baseUrl,
@@ -146,7 +154,7 @@ export function useCanvasRealtimeSync(options = {}) {
         if (typeof options.onError === 'function') options.onError(err)
       },
       onHello: (payload = {}) => {
-        if (workflowId !== currentWorkflowId) return
+        if (!isActiveSession(session)) return
         if (collabEpoch && payload.collabEpoch && collabEpoch !== payload.collabEpoch) {
           store.markCollaborationStale?.('workflow_epoch_conflict')
         }
@@ -158,7 +166,7 @@ export function useCanvasRealtimeSync(options = {}) {
       },
       onOps: (ops, _fromClient, metadata = {}) => {
         // ops 服务端已抑制回声；这里仅消费远端事件
-        if (!Array.isArray(ops) || workflowId !== currentWorkflowId) return
+        if (!Array.isArray(ops) || !isActiveSession(session)) return
         if (Number.isFinite(Number(metadata.collabRevision))) {
           collabRevision = Math.max(collabRevision, Number(metadata.collabRevision))
           store.setCollaborationState?.({ workflowId, collabRevision, collabEpoch: metadata.collabEpoch || collabEpoch })
@@ -186,38 +194,38 @@ export function useCanvasRealtimeSync(options = {}) {
         }
       },
       onNodePatched: (nodeId, node, version /* , fromClient */) => {
-        if (!nodeId || !node) return
+        if (!nodeId || !node || !isActiveSession(session)) return
         applyRemoteNode({ ...node, id: nodeId, version: version || node.version })
       },
       onResyncRequired: (payload = {}) => {
-        if (workflowId !== currentWorkflowId) return
+        if (!isActiveSession(session)) return
         if (collabEpoch && payload.collabEpoch && collabEpoch !== payload.collabEpoch) {
           store.markCollaborationStale?.('workflow_epoch_conflict')
         }
         collabRevision = Number(payload.collabRevision) || collabRevision
         collabEpoch = payload.collabEpoch || collabEpoch
-        resyncFromManifest()
+        resyncFromManifest(session)
       },
-      onResync: () => { resyncFromManifest() }
+      onResync: () => resyncFromManifest(session)
     })
   }
 
   function connect() {
     const wfId = getWorkflowId()
     if (!wfId) return
-    if (socket && currentWorkflowId === wfId) return
+    if (socket && activeSession?.workflowId === wfId) return
     if (socket) socket.disconnect()
     // 协作 revision/epoch 属于单个工作流：切换时清零，避免与新工作流比较误判 epoch 冲突或抬高 revision
-    if (currentWorkflowId !== wfId) {
+    if (activeSession?.workflowId !== wfId) {
       collabRevision = 0
       collabEpoch = null
     }
-    currentWorkflowId = wfId
+    activeSession = { workflowId: wfId }
     seenOpIds.clear()
-    socket = buildSocket(wfId)
+    socket = buildSocket(activeSession)
     socket.connect()
     // 首次连接只读取 revision/epoch；节点内容由现有 loader 或 hello/resume 补同步。
-    primeCollaborationState()
+    primeCollaborationState(activeSession)
   }
 
   function disconnect() {
@@ -225,7 +233,7 @@ export function useCanvasRealtimeSync(options = {}) {
       try { socket.disconnect() } catch {}
       socket = null
     }
-    currentWorkflowId = null
+    activeSession = null
     connectionState.value = 'closed'
   }
 

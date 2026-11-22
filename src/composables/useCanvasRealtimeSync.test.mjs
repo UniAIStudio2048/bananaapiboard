@@ -293,3 +293,49 @@ test('切换后旧连接的租约消息仍属于原工作流，不能把新工�
   assert.deepEqual(events, [['lease', 'wf-1'], ['handover', 'wf-1'], ['saved', 'wf-1'], ['lease', 'wf-2']])
   sync.disconnect()
 })
+
+for (const switchBack of [false, true]) {
+  test('切换画布丢弃在途批次和旧连接消息，切回原画布=' + switchBack, async () => {
+    let active = 'B'
+    const store = makeFakeStore()
+    const sockets = []
+    let notifyStarted, finishBatch
+    const started = new Promise(resolve => { notifyStarted = resolve })
+    const response = new Promise(resolve => { finishBatch = resolve })
+    let batchCount = 0
+    const sync = useCanvasRealtimeSync({
+      getWorkflowId: () => active,
+      store,
+      api: {
+        async getWorkflowManifest() {
+          return { nodeIndex: Array.from({ length: 89 }, (_, i) => ({ id: 'b' + i, version: 1 })) }
+        },
+        async getWorkflowNodesBatch() {
+          batchCount++
+          notifyStarted()
+          return response
+        }
+      },
+      socketFactory(options) {
+        sockets.push(options)
+        return { connect() {}, disconnect() {} }
+      }
+    })
+    const pending = sync.__test__.resyncFromManifest()
+    await started
+    active = 'A'
+    sync.connect()
+    if (switchBack) {
+      active = 'B'
+      sync.connect()
+    }
+    sockets[0].onNodePatched('old-patch', {}, 1)
+    sockets[0].onOps([{ op: 'add', target: 'node', payload: { id: 'old-op' } }])
+    finishBatch({ nodes: [{ id: 'b0' }] })
+    await pending
+    sockets.at(-1).onNodePatched('current-patch', {}, 1)
+    assert.deepEqual(store.nodes.map(node => node.id), ['current-patch'])
+    assert.equal(batchCount, 1)
+    sync.disconnect()
+  })
+}
