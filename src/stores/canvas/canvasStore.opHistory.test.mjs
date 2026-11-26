@@ -11,7 +11,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const storeSrc = readFileSync(join(__dirname, 'canvasStore.js'), 'utf8')
 
 assert.match(storeSrc, /import\s*\{\s*createOpHistory\s*\}\s*from\s*['"]\.\/opHistory['"]/, 'canvasStore 必须导入 createOpHistory')
-assert.match(storeSrc, /const\s+opHistory\s*=\s*createOpHistory/, 'canvasStore 必须实例化 opHistory')
+assert.match(storeSrc, /let\s+opHistory\s*=\s*createOpHistory/, 'canvasStore 必须实例化可按标签切换的 opHistory')
 assert.match(storeSrc, /opHistory\.record\(/, 'saveHistory 必须调用 opHistory.record')
 assert.match(storeSrc, /opHistory\.undo\(/, 'undo 必须委托给 opHistory')
 assert.match(storeSrc, /opHistory\.redo\(/, 'redo 必须委托给 opHistory')

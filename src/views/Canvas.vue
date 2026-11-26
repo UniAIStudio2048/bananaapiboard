@@ -1282,8 +1282,8 @@ async function quickSaveWorkflow() {
     try {
       displayToast(translateUi('uiMessages.m91a18d716662'), 'info', 10000)
       
-      const { saveWorkflow } = await import('@/api/canvas/workflow')
       const spaceParams = teamStore.getSpaceParams('current')
+      const { saveWorkflow } = await import('@/api/canvas/workflow')
       
       await saveWorkflow({
         id: currentTab.workflowId,
@@ -1294,7 +1294,7 @@ async function quickSaveWorkflow() {
         ...workflowData
       })
       
-      canvasStore.markCurrentTabSaved()
+      canvasStore.markCurrentTabSaved(currentTab.workflowId, null, null, currentTab.id)
       persistManualSaveRecoverySnapshot()
       lastAutoSave.value = new Date()
       displayToast(translateUi('uiMessages.mdda64dc2bbe2', { value1: (currentTab.name) }), 'success', 2000)
@@ -1363,13 +1363,7 @@ function handleWorkflowSaved(workflow) {
   // 🔧 显示保存成功提示
   displayToast(translateUi('uiMessages.me14d603e9d29', { value1: (workflow.name) }), 'success', 2000)
 
-  // 更新当前标签名称和工作流ID
-  canvasStore.updateCurrentTabName(workflow.name)
-  canvasStore.updateCurrentTabDescription(workflow.description || '')
-  canvasStore.markCurrentTabSaved(workflow.id, workflow.workflow_uid, {
-    space_type: workflow.space_type,
-    team_id: workflow.team_id
-  })
+  canvasStore.markCurrentTabSaved(workflow.id, workflow.workflow_uid, workflow, workflow.client_tab_id)
   persistManualSaveRecoverySnapshot()
 
   // 启用自动保存
@@ -1462,14 +1456,12 @@ async function autoSaveWorkflow(options = {}) {
     return
   }
   
+  const spaceParams = teamStore.getSpaceParams('current')
   try {
     const [{ saveWorkflowRaw }, { serializeWorkflow }] = await Promise.all([
       import('@/api/canvas/workflow'),
       import('@/utils/workflowSerializer')
     ])
-
-    // 获取当前空间参数
-    const spaceParams = teamStore.getSpaceParams('current')
 
     // 🚀 序列化全部丢给 Worker，主线程不再被 JSON.stringify 卡 200-500ms
     const MAX_AUTO_SAVE_SIZE = 100 * 1024 * 1024 // 100MB
@@ -1492,7 +1484,7 @@ async function autoSaveWorkflow(options = {}) {
       }
       console.log(`[Canvas] autosave 序列化 ${(size / 1024).toFixed(1)}KB ${viaWorker ? '(worker)' : '(main)'} ${elapsed?.toFixed?.(1) || '?'}ms`)
       await saveWorkflowRaw(json)
-      canvasStore.markCurrentTabSaved()
+      canvasStore.markCurrentTabSaved(payload.id, null, null, currentTab.id)
       lastAutoSave.value = new Date()
       console.log(`[Canvas] 自动保存成功（更新, reason=${reason}）:`, currentTab.name)
     } else {
@@ -1517,11 +1509,7 @@ async function autoSaveWorkflow(options = {}) {
         
         // 更新标签信息
         if (result?.workflow?.id) {
-          canvasStore.markCurrentTabSaved(result.workflow.id, result.workflow.workflow_uid, {
-            space_type: result.workflow.space_type,
-            team_id: result.workflow.team_id
-          })
-          canvasStore.updateCurrentTabName(result.workflow.name)
+          canvasStore.markCurrentTabSaved(result.workflow.id, result.workflow.workflow_uid, result.workflow, currentTab.id)
           lastAutoSave.value = new Date()
           console.log(`[Canvas] 自动保存成功（新建草稿, reason=${reason}）:`, result.workflow.name)
           
@@ -2342,7 +2330,7 @@ async function persistCurrentWorkflowOnExit(reason = 'exit', options = {}) {
     try {
       const { saveWorkflow } = await import('@/api/canvas/workflow')
       await saveWorkflow(payload)
-      canvasStore.markCurrentTabSaved()
+      canvasStore.markCurrentTabSaved(payload.id, null, null, state.currentTab.id)
       lastAutoSave.value = new Date()
       console.log(`[Canvas] ${reason} 已更新已保存工作流: ${payload.name}`)
       return true

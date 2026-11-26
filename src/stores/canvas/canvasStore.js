@@ -83,7 +83,8 @@ export const useCanvasStore = defineStore('canvas', () => {
   
   // ========== 历史记录（撤销/重做） ==========
   // 🚀 op-based 历史栈：只存 diff，1000+ 节点画布历史内存降低 90%+
-  const opHistory = createOpHistory({ maxSize: 50 })
+  let opHistory = createOpHistory({ maxSize: 50 })
+  const historyByTab = new WeakMap()
   const historyStack = ref([])     // 兼容字段：长度反映 opHistory 栈深度
   const historyIndex = ref(-1)     // 当前历史位置（与 opHistory.index 同步）
   const maxHistoryLength = 20      // 🔧 进一步减小历史记录数，大画布性能优化
@@ -2392,6 +2393,7 @@ export const useCanvasStore = defineStore('canvas', () => {
     if (activeTabId.value !== tabId) {
       const currentTab = workflowTabs.value.find(t => t.id === activeTabId.value)
       if (currentTab) {
+        historyByTab.set(currentTab, { opHistory, lastHistorySaveTime })
         try {
           currentTab.nodes = cloneNodeDataValue(nodes.value) || []
           currentTab.edges = cloneNodeDataValue(edges.value) || []
@@ -2400,6 +2402,10 @@ export const useCanvasStore = defineStore('canvas', () => {
           console.error('[Canvas] 保存标签状态失败:', e)
         }
       }
+      const targetHistory = historyByTab.get(targetTab)
+      opHistory = targetHistory?.opHistory || createOpHistory({ maxSize: 50 })
+      lastHistorySaveTime = targetHistory?.lastHistorySaveTime || 0
+      syncHistoryRefs()
       activeTabId.value = tabId
     }
 
@@ -2450,6 +2456,7 @@ export const useCanvasStore = defineStore('canvas', () => {
       // 清空标签列表
       workflowTabs.value = []
       activeTabId.value = null
+      clearHistory()
       
       console.log('[Canvas] 已关闭最后一个标签，返回首页')
       return
@@ -2527,23 +2534,32 @@ export const useCanvasStore = defineStore('canvas', () => {
     }
   }
   
-  /**
-   * 标记当前标签已保存
-   */
-  function markCurrentTabSaved(workflowId = null, workflowUid = null, spaceMeta = null) {
-    const currentTab = workflowTabs.value.find(t => t.id === activeTabId.value)
-    if (currentTab) {
-      currentTab.hasChanges = false
-      if (workflowId) {
-        currentTab.workflowId = workflowId
-        currentTab.savedNodeVersions ??= captureNodeVersions(nodes.value)
-      }
-      if (workflowUid) {
-        currentTab.workflowUid = workflowUid
-      }
-      if (spaceMeta && typeof spaceMeta.space_type === 'string') {
-        currentTab.workflowSpaceType = spaceMeta.space_type === 'team' ? 'team' : 'personal'
-        currentTab.workflowTeamId = spaceMeta.space_type === 'team' ? spaceMeta.team_id : null
+  /** 保存请求完成后，按发起请求时的标签更新状态。 */
+  function markCurrentTabSaved(workflowId = null, workflowUid = null, metadata = null, tabId = activeTabId.value) {
+    const tab = workflowTabs.value.find(t => t.id === tabId)
+    if (!tab || (workflowId && tab.workflowId && tab.workflowId !== workflowId)) return
+
+    const isActive = tabId === activeTabId.value
+    tab.hasChanges = false
+    if (workflowId) {
+      tab.workflowId = workflowId
+      tab.savedNodeVersions ??= captureNodeVersions(isActive ? nodes.value : tab.nodes)
+    }
+    if (workflowUid) tab.workflowUid = workflowUid
+    if (typeof metadata?.name === 'string') tab.name = metadata.name
+    if (typeof metadata?.description === 'string') tab.description = metadata.description
+    if (typeof metadata?.space_type === 'string') {
+      tab.workflowSpaceType = metadata.space_type === 'team' ? 'team' : 'personal'
+      tab.workflowTeamId = metadata.space_type === 'team' ? metadata.team_id : null
+    }
+    if (isActive && workflowId) {
+      workflowMeta.value = {
+        ...(workflowMeta.value?.id === workflowId ? workflowMeta.value : {}),
+        id: workflowId,
+        workflow_uid: tab.workflowUid,
+        name: tab.name,
+        description: tab.description || '',
+        ...(metadata?.project_id ? { project_id: metadata.project_id } : {})
       }
     }
   }

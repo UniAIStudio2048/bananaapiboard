@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { parse } from '@babel/parser'
 import { sanitizeWorkflowForSave } from '../../utils/workflowSaveSanitizer.js'
 import { isStaleTaskResultForInFlightNode, TASK_RESULT_FIELDS } from '../../utils/canvasTaskResultGuard.js'
+import { createOpHistory } from './opHistory.js'
 
 const source = readFileSync(new URL('./canvasStore.js', import.meta.url), 'utf8')
 const ast = parse(source, { sourceType: 'module' })
@@ -23,7 +24,7 @@ function harness() {
   const workflowTabs = { value: [{ id: 'tab-a', workflowId: 'wf-a', savedNodeVersions: { media: 7, removed: 4 }, nodes: [{ id: 'media', version: 7, data: { output: { url: 'https://example.com/result.png' } } }] }, { id: 'tab-b', workflowId: 'wf-b', savedNodeVersions: { other: 2 }, nodes: [{ id: 'other', version: 2, data: {} }] }] }
   const context = {
     workflowTabs, activeTabId: { value: 'tab-a' }, nodes: { value: structuredClone(workflowTabs.value[0].nodes) },
-    edges: { value: [] }, viewport: { value: {} }, sanitizeWorkflowForSave, isStaleTaskResultForInFlightNode, TASK_RESULT_FIELDS,
+    edges: { value: [] }, viewport: { value: {} }, workflowMeta: { value: null }, sanitizeWorkflowForSave, isStaleTaskResultForInFlightNode, TASK_RESULT_FIELDS,
     getCurrentTab: () => workflowTabs.value.find(tab => tab.id === context.activeTabId.value), console: { warn() {} },
     requestAnimationFrame: callback => callback(), setTimeout: callback => callback(),
     createSkeletonNodes: nodes => structuredClone(nodes), cleanEdges: edges => edges,
@@ -35,6 +36,55 @@ function harness() {
   }
   return context
 }
+
+test('a delayed draft save binds the originating tab and preserves the active workflow', () => {
+  const h = harness()
+  const draft = h.workflowTabs.value[0]
+  draft.workflowId = null
+  draft.savedNodeVersions = null
+  h.activeTabId.value = 'tab-b'
+  h.workflowMeta.value = { id: 'wf-b', name: 'Active' }
+  h.nodes.value = structuredClone(h.workflowTabs.value[1].nodes)
+  h.workflowTabs.value[1].hasChanges = true
+
+  h.markCurrentTabSaved('new-wf', 'new-uid', { name: 'Draft A', space_type: 'personal' }, 'tab-a')
+
+  assert.equal(draft.workflowId, 'new-wf')
+  assert.equal(draft.name, 'Draft A')
+  assert.equal(draft.savedNodeVersions.media, 7)
+  assert.equal(h.workflowTabs.value[1].workflowId, 'wf-b')
+  assert.equal(h.workflowTabs.value[1].hasChanges, true)
+  assert.equal(h.workflowMeta.value.id, 'wf-b')
+})
+
+test('switching to a new workflow isolates undo and keeps the original tab graph', () => {
+  const h = harness()
+  const sourceTab = h.workflowTabs.value[0]
+  h.workflowTabs.value.push({ id: 'blank', nodes: [], edges: [], viewport: {} })
+  h.edges.value = [{ id: 'link', source: 'media', target: 'media' }]
+  const opHistory = createOpHistory({ maxSize: 50 })
+  opHistory.record({ nodes: h.nodes.value, edges: h.edges.value })
+  Object.assign(h, {
+    opHistory, createOpHistory, historyByTab: new WeakMap(), lastHistorySaveTime: 0,
+    syncHistoryRefs() {}, cloneNodeDataValue: structuredClone, syncTeamSpaceFromWorkflowTab() {},
+    selectedNodeId: { value: null }, selectedEdgeId: { value: null }, selectedNodeIds: { value: [] }
+  })
+  const fn = findFunction('switchToTab', ast)
+  const switchTab = runInNewContext(`(${source.slice(fn.start, fn.end)})`, h)
+
+  switchTab('blank')
+  assert.equal(h.nodes.value.length, 0)
+  assert.equal(h.edges.value.length, 0)
+  assert.notEqual(h.opHistory, opHistory)
+  assert.equal(h.opHistory.canUndo, false)
+  assert.equal(sourceTab.nodes[0].id, 'media')
+  assert.equal(sourceTab.edges[0].id, 'link')
+
+  switchTab('tab-a')
+  assert.equal(h.opHistory, opHistory)
+  assert.equal(h.nodes.value[0].id, 'media')
+  assert.equal(h.edges.value[0].id, 'link')
+})
 
 test('full-save baseline includes deleted nodes rather than inferring deletion from a stale snapshot', () => {
   const h = harness()

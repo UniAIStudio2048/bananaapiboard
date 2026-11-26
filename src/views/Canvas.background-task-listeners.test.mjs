@@ -158,7 +158,7 @@ test('Canvas manual save updates local recovery snapshots after the server save 
   assert.match(helperSource, /saveToHistory\(workflowData\)/, 'manual save should refresh recent history used after closing tabs')
 
   const quickSaveIndex = source.indexOf('async function quickSaveWorkflow()')
-  const quickMarkSavedIndex = source.indexOf('canvasStore.markCurrentTabSaved()', quickSaveIndex)
+  const quickMarkSavedIndex = source.indexOf('canvasStore.markCurrentTabSaved(currentTab.workflowId, null, null, currentTab.id)', quickSaveIndex)
   const quickPersistIndex = source.indexOf('persistManualSaveRecoverySnapshot()', quickSaveIndex)
   const quickSuccessToastIndex = source.indexOf("displayToast(translateUi('uiMessages.mdda64dc2bbe2', { value1: (currentTab.name) })", quickSaveIndex)
   assert.notEqual(quickSaveIndex, -1, 'Canvas should define quickSaveWorkflow')

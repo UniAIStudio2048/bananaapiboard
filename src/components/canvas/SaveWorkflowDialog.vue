@@ -533,14 +533,6 @@ async function handleSave() {
     ...workflowData
   }
 
-  // 🔧 立即更新 store 中的工作流元信息（乐观更新）
-  canvasStore.workflowMeta = {
-    id: idToSave || `temp-${Date.now()}`, // 临时 ID
-    name: nameToSave,
-    description: descToSave,
-    project_id: selectedProjectId.value || canvasStore.workflowMeta?.project_id || undefined
-  }
-
   // 🔧 立即关闭对话框，提升用户体验
   emit('close')
 
@@ -559,15 +551,6 @@ async function handleSave() {
       description: dataToSave.description
     }
 
-    // 更新store中的工作流元信息（使用真实 ID）
-    canvasStore.workflowMeta = {
-      id: savedWorkflow.id,
-      workflow_uid: savedWorkflow.workflow_uid,
-      name: savedWorkflow.name,
-      description: savedWorkflow.description,
-      project_id: dataToSave.project_id || savedWorkflow.project_id || undefined
-    }
-    
     // 🔧 保存成功，清除本地备份
     if (backupKey) {
       try {
@@ -578,7 +561,12 @@ async function handleSave() {
     }
 
     // 通知父组件：保存成功
-    emit('saved', savedWorkflow)
+    emit('saved', {
+      ...savedWorkflow,
+      description: savedWorkflow.description || '',
+      project_id: dataToSave.project_id || savedWorkflow.project_id,
+      client_tab_id: workflowData.clientTabId
+    })
 
   } catch (error) {
     console.error('[SaveDialog] 保存失败:', error)

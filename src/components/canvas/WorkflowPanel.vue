@@ -954,8 +954,6 @@ function handleSavedDescriptionInput(workflow, value) {
 
 // 新建工作流
 function handleNew() {
-  canvasStore.clearCanvas()
-  canvasStore.workflowMeta = null
   emit('new')
   emit('close')
 }

@@ -25,6 +25,7 @@ function harness(ok = true, conflictNodeVersions = null, options = {}) {
     getApiUrl: path => path, getAuthHeaders: () => ({}),
     prepareWorkflowSaveBody, isStaleTaskResultForInFlightNode, uploadCanvasFile: async () => { throw new Error('unexpected upload') },
     useCanvasStore: () => ({
+      getCurrentTab: () => ({ id: 'tab-a', workflowId: 'wf-a' }),
       applyWorkflowSaveVersions: value => applied.push(value),
       applyIncrementalNode: (node, opts) => remoteApplied.push({ node, opts }),
       setCollaborationState: value => collabStates.push(value),
@@ -114,11 +115,11 @@ test('a rejected manual save does not advance the node baseline', async () => {
 
 test('a legacy save retries once with the server node baseline', async () => {
   const h = harness(false, { media: 8 })
-  await h.context.saveWorkflow({ id: 'wf-a', baseNodeVersions: { media: 7 } })
+  await h.context.saveWorkflow({ id: 'wf-a', clientTabId: 'tab-a', baseNodeVersions: { media: 7 } })
   assert.equal(h.requests.length, 2)
   assert.deepEqual(h.requests[1].baseNodeVersions, { media: 8 })
   assert.deepEqual(JSON.parse(JSON.stringify(h.applied)), [
-    { node_versions: { media: 8 } },
+    { id: 'wf-a', client_tab_id: 'tab-a', node_versions: { media: 8 } },
     h.workflow
   ])
 })

@@ -21,6 +21,17 @@ const mediaNode = () => ({ id: 'media', version: 7, data: {
   _originalMedia: { sourceImages: ['https://example.com/source.png'], output: { url: 'https://example.com/result.png' } }
 } })
 
+test('creating from the workflow panel leaves the original canvas available to the tab switch', () => {
+  const events = []
+  const canvasStore = { workflowMeta: { id: 'existing' }, clearCanvas: () => assert.fail('clears the existing workflow') }
+  loadFunction('../components/canvas/WorkflowPanel.vue', 'handleNew', {
+    canvasStore,
+    emit: event => events.push(event)
+  })()
+  assert.equal(canvasStore.workflowMeta.id, 'existing')
+  assert.deepEqual(events, ['new', 'close'])
+})
+
 test('quick save exports a guarded snapshot with the original media and deletion baseline', async () => {
   const saved = []
   const tab = { id: 'tab', workflowId: 'wf', name: 'test', savedNodeVersions: { media: 7, deleted: 3 } }

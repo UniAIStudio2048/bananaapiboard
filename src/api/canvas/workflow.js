@@ -80,6 +80,8 @@ async function rebaseConflictingNodes(body, serverVersions) {
   try {
     const { useCanvasStore } = await import('@/stores/canvas/canvasStore')
     const store = useCanvasStore()
+    const tab = store.getCurrentTab?.()
+    if (tab?.workflowId !== body.id || (body.clientTabId && tab.id !== body.clientTabId)) return
     for (const patch of patches.values()) store.applyIncrementalNode?.(patch, { remote: true })
   } catch {
     // 非 Vue/测试环境不需要同步画布状态
@@ -234,7 +236,9 @@ async function saveWorkflowWithConflictRetry(jsonBody) {
       )) throw error
 
       await rebaseConflictingNodes(parsedBody, error.nodeVersions)
-      await syncSavedWorkflowVersions({ workflow: { node_versions: error.nodeVersions } })
+      await syncSavedWorkflowVersions({
+        workflow: { id: workflowId, client_tab_id: parsedBody.clientTabId, node_versions: error.nodeVersions }
+      })
       parsedBody.baseNodeVersions = error.nodeVersions
     }
   }
