@@ -30,6 +30,15 @@ export function readUtm(query = {}) {
   return { us: pick('utm_source'), um: pick('utm_medium'), uc: pick('utm_campaign') }
 }
 
+// 已登录时带上 Authorization，后端据此把访问记录关联到用户（访客渠道 → 注册 → 付费）
+export function buildCollectHeaders(tenantHeaders, token) {
+  return {
+    'Content-Type': 'application/json',
+    ...tenantHeaders,
+    ...(token ? { Authorization: `Bearer ${token}` } : {})
+  }
+}
+
 export function installSiteAnalytics(router, {
   send,
   storage = globalThis.localStorage,

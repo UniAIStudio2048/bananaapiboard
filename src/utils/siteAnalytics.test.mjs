@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { installSiteAnalytics, resolveSession, readUtm } from './siteAnalytics.js'
+import { installSiteAnalytics, resolveSession, readUtm, buildCollectHeaders } from './siteAnalytics.js'
 
 function memoryStorage(initial = {}) {
   const data = { ...initial }
@@ -97,6 +97,16 @@ const START = { path: '/', fullPath: '/', query: {}, matched: [] }
   router.go(route('/'), START)
   assert.equal(sent.length, 1)
   assert.equal(sent[0].e, true)
+}
+
+// 上报带登录态：已登录时附带 Authorization，后端才能把访问记录关联到用户；未登录不带
+{
+  const tenant = { 'X-Tenant-ID': 'tenant-a', 'X-Tenant-Key': 'key-a' }
+  assert.deepEqual(buildCollectHeaders(tenant, 'tok123'), {
+    'Content-Type': 'application/json', 'X-Tenant-ID': 'tenant-a', 'X-Tenant-Key': 'key-a', Authorization: 'Bearer tok123'
+  })
+  assert.deepEqual(buildCollectHeaders(tenant, null), { 'Content-Type': 'application/json', 'X-Tenant-ID': 'tenant-a', 'X-Tenant-Key': 'key-a' })
+  assert.deepEqual(buildCollectHeaders(tenant, ''), { 'Content-Type': 'application/json', 'X-Tenant-ID': 'tenant-a', 'X-Tenant-Key': 'key-a' })
 }
 
 console.log('siteAnalytics tests passed')

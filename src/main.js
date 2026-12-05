@@ -16,7 +16,7 @@ import { loadBrandConfig, getBrand, getTenantHeaders, getApiUrl } from './config
 import { refreshDocumentTitle } from './utils/pageTitle'
 import { clearAuthSession } from './api/client'
 import { captureSignupSource } from './utils/signupSource'
-import { installSiteAnalytics } from './utils/siteAnalytics'
+import { buildCollectHeaders, installSiteAnalytics } from './utils/siteAnalytics'
 
 // 🔧 防止 Vite HMR 失败时自动全页刷新（开发模式）
 // 当 HMR 无法热更新某个模块时，Vite 默认会 reload 整个页面
@@ -120,7 +120,7 @@ installSiteAnalytics(router, {
     fetch(getApiUrl('/api/analytics/collect'), {
       method: 'POST',
       keepalive: true,
-      headers: { 'Content-Type': 'application/json', ...getTenantHeaders() },
+      headers: buildCollectHeaders(getTenantHeaders(), localStorage.getItem('token')),
       body: JSON.stringify(payload)
     }).catch(() => {})
   }
