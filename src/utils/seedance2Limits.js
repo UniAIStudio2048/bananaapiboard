@@ -72,8 +72,13 @@ export function isSeedance25Model(modelConfig = {}) {
   return values.some(value => SEEDANCE25_MODEL_PATTERN.test(String(value || '')))
 }
 
+export function isFly4kSeedanceModel(modelConfig) {
+  return [modelConfig?.seedanceConfig?.model, modelConfig?.actualModel].some(model =>
+    /^doubao-seedance-(?:2\.0|2\.5(?:-flash)?)$/.test(model || ''))
+}
+
 export function getSeedance25ModeConstraints(modelConfig = {}, mode = '') {
-  if (!isSeedance25Model(modelConfig)) return null
+  if (isFly4kSeedanceModel(modelConfig) || !isSeedance25Model(modelConfig)) return null
   const constraints = SEEDANCE25_MODE_CONSTRAINTS[String(mode || '').trim()]
   if (!constraints) return null
   const { promptKeywords, ...requestConstraints } = constraints

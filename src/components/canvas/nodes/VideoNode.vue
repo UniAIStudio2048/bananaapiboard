@@ -104,6 +104,7 @@ import {
 } from '@/utils/seedanceMediaValidation'
 import {
   isSeedance25Model,
+  isFly4kSeedanceModel,
   getSeedance25ModeConstraints,
   resolveSeedance2Limits,
   validateSeedance25ModePrompt,
@@ -1542,8 +1543,9 @@ const seedance2Limits = computed(() => resolveSeedance2Limits(currentModelConfig
 // Seedance 2.0 模式选择
 const selectedSeedance2Mode = ref(props.data.seedance2Mode || 'text2video')
 const seedanceResolution = ref(props.data.seedanceResolution || '720p')
-const supportsSeedanceDraft = computed(() => currentModelConfig.value?.apiType === 'seedance-2.5' ||
-  (currentModelConfig.value?.apiType === 'seedance-2.0' && isSeedance25Model(currentModelConfig.value)))
+const supportsSeedanceDraft = computed(() => !isFly4kSeedanceModel(currentModelConfig.value) &&
+  (currentModelConfig.value?.apiType === 'seedance-2.5' ||
+    (currentModelConfig.value?.apiType === 'seedance-2.0' && isSeedance25Model(currentModelConfig.value))))
 const seedanceDraftEnabled = computed(() => supportsSeedanceDraft.value && props.data.seedanceDraftEnabled === true)
 const savingSeedanceDraft = ref(false)
 let didInitializeSeedance2Mode = Boolean(props.data.seedance2Mode)

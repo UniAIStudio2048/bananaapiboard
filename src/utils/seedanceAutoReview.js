@@ -1,4 +1,4 @@
-export const isAutoReviewConnected = provider => ['volcengine', 'stars_asset', 'tokenhub_asset'].includes(provider)
+export const isAutoReviewConnected = provider => ['volcengine', 'stars_asset', 'tokenhub_asset', 'fly4k_asset'].includes(provider)
 
 export function getAutoReviewMaterials(provider, model, nodeSettings = {}, preferences = {}) {
   const saved = preferences.canvas?.autoReviewMaterials?.[model]
