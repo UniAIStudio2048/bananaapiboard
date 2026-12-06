@@ -282,11 +282,12 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     'header header'
     'space content'
     'subuser content'
+    'edu content'
     'stats content'
     'nav content'
     'footer content';
@@ -294,6 +295,7 @@
 :root:root:root .profile-panel.is-expanded > .panel-header { grid-area: header; }
 :root:root:root .profile-panel.is-expanded > .space-switcher-section { grid-area: space; }
 :root:root:root .profile-panel.is-expanded > .profile-subuser-link { grid-area: subuser; }
+:root:root:root .profile-panel.is-expanded > .profile-edu-link { grid-area: edu; }
 :root:root:root .profile-panel.is-expanded > .quick-stats { grid-area: stats; }
 :root:root:root .profile-panel.is-expanded > .panel-nav {
   grid-area: nav;
@@ -319,7 +321,7 @@
     flex-direction: column;
     overflow-y: auto;
   }
-  :root:root:root .profile-panel.is-expanded > :is(.panel-header, .space-switcher-section, .profile-subuser-link, .quick-stats, .panel-nav, .panel-footer) { flex-shrink: 0; }
+  :root:root:root .profile-panel.is-expanded > :is(.panel-header, .space-switcher-section, .profile-subuser-link, .profile-edu-link, .quick-stats, .panel-nav, .panel-footer) { flex-shrink: 0; }
   :root:root:root .profile-panel.is-expanded > .panel-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
   :root:root:root .profile-panel.is-expanded > .panel-content { flex: 0 0 auto; overflow: visible; padding: 12px 16px; border-left: 0; }
 }
@@ -333,6 +335,17 @@
   text-decoration: none;
 }
 :root:root:root .profile-panel .profile-subuser-link:hover { background: var(--canvas-chrome-hover); }
+:root:root:root .profile-panel .profile-edu-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  color: var(--canvas-chrome-text);
+  font-size: 13px;
+  text-decoration: none;
+}
+:root:root:root .profile-panel .profile-edu-link:hover { background: var(--canvas-chrome-hover); }
+:root:root:root .profile-panel .profile-edu-link:focus-visible { outline: 2px solid var(--canvas-chrome-strong); outline-offset: -2px; }
 
 /* 账户资料、安全设置与团队空间使用统一的分组卡片。 */
 :root { --profile-card-bg: #202020; --profile-field-bg: #171717; }

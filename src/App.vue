@@ -10,6 +10,7 @@ import { getTheme, toggleTheme as toggleThemeUtil } from '@/utils/theme'
 import { getTenantHeaders, getBrand, loadBrandConfig, getApiUrl, loadModelEntitlements } from '@/config/tenant'
 import { useCurrencyDisplay } from '@/utils/currencyDisplay'
 import NotificationBar from '@/components/NotificationBar.vue'
+import EduImpersonationBanner from '@/components/edu/EduImpersonationBanner.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import IconSet from '@/components/common/IconSet.vue'
 import { formatPoints } from '@/utils/format'
@@ -243,7 +244,7 @@ const isCommunityLandingPage = computed(() => route.path === '/' && import.meta.
 const isCommunityPage = computed(() => route.path.startsWith('/community') || isCommunityLandingPage.value)
 const isHomeNoticeVisible = computed(() => route.path === '/' || route.path === '/community')
 const hasIcpFooterLinks = computed(() => Boolean(icpConfig.value.icp_number || icpConfig.value.icp_license_number || icpConfig.value.network_culture_license || icpConfig.value.broadcast_license))
-const isStandaloneSurface = computed(() => route.path === '/canvas' || route.path === '/admin/canvas-login' || route.path === '/workflows' || route.path === '/docs' || route.name === 'communityWorkflow' || route.name === 'workflowShare')
+const isStandaloneSurface = computed(() => route.path === '/canvas' || route.path === '/admin/canvas-login' || route.path === '/edu' || route.path === '/edu/join' || route.path === '/workflows' || route.path === '/docs' || route.name === 'communityWorkflow' || route.name === 'workflowShare')
 const isGlobalNavVisible = computed(() => route.path !== '/' && !isStandaloneSurface.value && !route.path.startsWith('/community'))
 const isIcpFooterVisible = computed(() => {
   const isThreeDLandingPage = route.path === '/' && !isCommunityLandingPage.value
@@ -255,6 +256,7 @@ const isIcpFooterVisible = computed(() => {
 
 <template>
   <div class="min-h-screen flex flex-col">
+    <EduImpersonationBanner />
     <!-- 导航栏 - 落地页、画布页、工作流页和社区页面不显示 -->
     <nav v-if="isGlobalNavVisible" class="glass sticky top-0 z-50 border-b border-slate-200/50 dark:border-dark-600/50">
       <div class="mx-auto" 

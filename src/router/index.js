@@ -71,6 +71,8 @@ const router = createRouter({
       component: WorkflowShare,
       meta: { get title() { return translateUi('uiMessages.m82d29589d2de') }, requiresAuth: false, noindex: true, referrer: 'no-referrer' }
     },
+    { path: '/edu', name: 'eduConsole', component: () => import('@/views/EduConsole.vue'), meta: { get title() { return translateUi('edu.title') }, requiresAuth: true } },
+    { path: '/edu/join', name: 'eduJoin', component: () => import('@/views/EduJoin.vue'), meta: { get title() { return translateUi('edu.join.title') }, requiresAuth: true, noindex: true, referrer: 'no-referrer' } },
     { path: '/subuser', name: 'subusers', component: () => import('@/views/Subusers.vue'), meta: { get title() { return translateUi('uiMessages.md19c97e3879d') }, requiresAuth: true } },
     {
       path: '/group',

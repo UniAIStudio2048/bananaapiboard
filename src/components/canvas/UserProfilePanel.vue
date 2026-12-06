@@ -7,7 +7,8 @@ import { openCheckout } from '@/utils/openCheckout'
  * 点击左侧工具栏的P按钮时弹出
  */
 import { ref, computed, watch, onMounted, inject, nextTick } from 'vue'
-import { ChevronLeft, LockKeyhole, Mail, Maximize2, Minimize2, Plus, UserRound, UsersRound } from '@lucide/vue'
+import { ChevronLeft, GraduationCap, LockKeyhole, Mail, Maximize2, Minimize2, Plus, UserRound, UsersRound } from '@lucide/vue'
+import { canOpenEduConsole } from '@/utils/eduEntry'
 import PhoneBinding from '@/components/auth/PhoneBinding.vue'
 import { useRouter } from 'vue-router'
 import { redeemVoucher as redeemVoucherApi, updateUserPreferences, clearAuthSession, invalidateMeCache } from '@/api/client'
@@ -1621,6 +1622,7 @@ const ledgerDisplayItems = computed(() => (Array.isArray(ledger.value) ? ledger.
           </div>
 
           <RouterLink v-if="userInfo && !userInfo.is_subuser && userInfo.has_subusers" to="/subuser" class="profile-subuser-link block p-3 text-emerald-500">{{ translateUi('uiMessages.md19c97e3879d') }}</RouterLink>
+          <RouterLink v-if="canOpenEduConsole(userInfo)" to="/edu" class="profile-edu-link"><GraduationCap :size="15" aria-hidden="true" />{{ translateUi('edu.entry') }}</RouterLink>
           <!-- 快捷数据 -->
           <div class="quick-stats">
             <button type="button" class="stat-item stat-action" @click="openAccountAction('convert'); closePanel()">
