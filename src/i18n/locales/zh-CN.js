@@ -7519,6 +7519,23 @@ export default {
     mbe82800ae6d3: "上传附件失败"
   },
 
+  subuserExport: {
+    title: '导出积分明细',
+    scope: '当前筛选共 {count} 个账号，按 {zone} 时区统计，包含结束日期。',
+    period: '日期范围',
+    byMonth: '按月',
+    custom: '自定义日期',
+    month: '月份',
+    start: '开始日期',
+    end: '结束日期',
+    download: '下载 Excel',
+    exporting: '正在导出…',
+    filename: '子用户积分明细',
+    invalidDates: '请选择有效的日期范围。',
+    noRecords: '所选账号在这个日期范围内没有积分明细。',
+    tooLarge: '明细超过 50,000 条，请缩小日期或账号范围。',
+    failed: '导出失败，请稍后重试。'
+  },
   communityUI: {
     "slide": "切换到第 {index} 张",
     "allCategories": "全部分类",

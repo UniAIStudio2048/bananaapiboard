@@ -1,5 +1,7 @@
 <script setup>
 import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
+import { triggerBlobDownload } from '@/api/client'
+import { subuserExportDates } from '@/utils/subuserExportDates'
 
 import { computed, onMounted, ref } from 'vue'
 
@@ -18,6 +20,15 @@ const search = ref('')
 const status = ref('')
 const page = ref(1)
 const total = ref(0)
+const appliedFilters = ref({ q: '', status: '' })
+const exportDialog = ref(null)
+const exportBusy = ref(false)
+const exportError = ref('')
+const exportMode = ref('month')
+const exportMonth = ref(new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit' }).format(new Date()))
+const exportStart = ref('')
+const exportEnd = ref('')
+const exportTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const groups = ref([])
 const modal = ref('')
 const target = ref(null)
@@ -41,13 +52,48 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const params = new URLSearchParams({ q: search.value, status: status.value, page: String(page.value) })
+    const filters = { q: search.value.trim(), status: status.value }
+    const params = new URLSearchParams({ ...filters, page: String(page.value) })
     const data = await props.request(`${base.value}?${params}`)
     users.value = data.users || []
     summary.value = data.summary || {}
     total.value = data.total || 0
+    appliedFilters.value = filters
     forbidden.value = false
   } catch (e) { notifyError(e) } finally { loading.value = false }
+}
+function openExport() {
+  exportError.value = ''
+  exportDialog.value.showModal()
+}
+async function exportLedger() {
+  if (exportBusy.value) return
+  const dates = exportMode.value === 'month'
+    ? subuserExportDates('month', exportMonth.value.trim())
+    : subuserExportDates('custom', exportStart.value, exportEnd.value)
+  if (!dates) {
+    exportError.value = translateUi('subuserExport.invalidDates')
+    return
+  }
+
+  exportBusy.value = true
+  exportError.value = ''
+  try {
+    const params = new URLSearchParams({ ...appliedFilters.value, start: dates.start, end: dates.end, timeZone: exportTimeZone })
+    const file = await props.request(`${base.value}/ledger-export?${params}`, { responseType: 'blob' })
+    if (file?.type !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || !file.size) {
+      throw new Error()
+    }
+    triggerBlobDownload(file, `${translateUi('subuserExport.filename')}_${dates.label}.xlsx`)
+    exportDialog.value.close()
+  } catch (error) {
+    const key = {
+      invalid_export_dates: 'invalidDates',
+      empty_export: 'noRecords',
+      export_too_large: 'tooLarge'
+    }[error.data?.error] || 'failed'
+    exportError.value = translateUi(`subuserExport.${key}`)
+  } finally { exportBusy.value = false }
 }
 async function loadLedger() {
   const data = await props.request(`${base.value}/${target.value.id}/ledger?page=${ledgerPage.value}`)
@@ -149,7 +195,17 @@ onMounted(loadHistorySettings)
       <div><h2 id="history-settings-title">{{ translateUi('uiMessages.m3d0138d4425c') }}</h2><p id="history-settings-description">{{ translateUi('uiMessages.mc1766e0b98f1') }}</p></div>
       <button type="button" class="history-switch" :class="{ enabled: historySettings?.history_delete_disabled }" role="switch" :aria-checked="!!historySettings?.history_delete_disabled" aria-labelledby="history-settings-title" aria-describedby="history-settings-description" :disabled="!historySettings || historySettingsBusy || forbidden" @click="toggleHistoryDeletion"><span></span></button>
     </section>
-    <form class="filters" @submit.prevent="page = 1; load()"><input v-model="search" :aria-label="translateUi('uiMessages.m7b2ad64627e3')" :placeholder="translateUi('uiMessages.m5645a9f7777c')" /><select v-model="status" :aria-label="translateUi('uiMessages.m449636a1fe8d')" @change="page = 1; load()"><option value="">{{ translateUi('uiMessages.m26cf194c6180') }}</option><option value="active">{{ translateUi('uiMessages.m296de0e31f8c') }}</option><option value="disabled">{{ translateUi('uiMessages.mca0ea6411578') }}</option><option value="deleted">{{ translateUi('uiMessages.m291746ed423f') }}</option></select><button :disabled="loading">{{ translateUi('uiMessages.mbcd6771e08ec') }}</button></form>
+    <form class="filters" @submit.prevent="page = 1; load()">
+      <input v-model="search" :aria-label="translateUi('uiMessages.m7b2ad64627e3')" :placeholder="translateUi('uiMessages.m5645a9f7777c')" />
+      <select v-model="status" :aria-label="translateUi('uiMessages.m449636a1fe8d')" @change="page = 1; load()">
+        <option value="">{{ translateUi('uiMessages.m26cf194c6180') }}</option>
+        <option value="active">{{ translateUi('uiMessages.m296de0e31f8c') }}</option>
+        <option value="disabled">{{ translateUi('uiMessages.mca0ea6411578') }}</option>
+        <option value="deleted">{{ translateUi('uiMessages.m291746ed423f') }}</option>
+      </select>
+      <button :disabled="loading">{{ translateUi('uiMessages.mbcd6771e08ec') }}</button>
+      <button v-if="!parentId" type="button" :disabled="loading || forbidden || !total || search.trim() !== appliedFilters.q || status !== appliedFilters.status" @click="openExport">{{ translateUi('subuserExport.title') }}</button>
+    </form>
     <div class="table-wrap"><table><thead><tr><th>{{ translateUi('uiMessages.m311bb313fdec') }}</th><th>{{ translateUi('uiMessages.m6320b4a8722a') }}</th><th>{{ translateUi('uiMessages.m728d5927901c') }}</th><th>{{ translateUi('uiMessages.m9b000b3bf539') }}</th><th>{{ translateUi('uiMessages.m5de975988513') }}</th><th>{{ translateUi('uiMessages.med31fbb483ee') }}</th></tr></thead><tbody>
       <tr v-if="loading"><td colspan="6" class="empty">{{ translateUi('uiMessages.m21bd738e0d71') }}</td></tr>
       <tr v-else-if="!users.length"><td colspan="6" class="empty">{{ forbidden ? translateUi('uiMessages.md6c5cbe139d3') : translateUi('uiMessages.m32c6b5aa22fb') }}</td></tr>
@@ -164,6 +220,30 @@ onMounted(loadHistorySettings)
       <div class="table-wrap"><table><thead><tr><th>{{ translateUi('uiMessages.m9b21e55ad327') }}</th><th>{{ translateUi('uiMessages.md6822b04178d') }}</th><th>{{ translateUi('uiMessages.m52a60d2c400b') }}</th><th>{{ translateUi('uiMessages.m3233f30c720c') }}</th><th>{{ translateUi('uiMessages.m9c2a28e8f98f') }}</th><th>{{ translateUi('uiMessages.m6320b4a8722a') }}</th><th>{{ translateUi('uiMessages.med31fbb483ee') }}</th></tr></thead><tbody><tr v-if="!details.allocations.length"><td colspan="7">{{ translateUi('uiMessages.m3998446278a4') }}</td></tr><tr v-for="allocation in details.allocations" :key="allocation.id"><td>{{ points(allocation.allocated_points) }}</td><td>{{ points(allocation.remaining_points) }}</td><td>{{ points(allocation.consumed_points) }}</td><td>{{ points(allocation.returned_points) }}</td><td>{{ date(allocation.expires_at) }}</td><td>{{ allocationStatus(allocation.status) }}</td><td><template v-if="!details.user.deleted_at && ['active','depleted'].includes(allocation.status)"><button :disabled="busy" @click="open('expiry', details.user, allocation)">{{ translateUi('uiMessages.m0a8f2343b1f4') }}</button><button v-if="Number(allocation.remaining_points) > 0" :disabled="busy" @click="open('revoke', details.user, allocation)">{{ translateUi('uiMessages.m72d2ea240004') }}</button></template></td></tr></tbody></table></div>
       <h3>{{ translateUi('user.pointsHistory') }}</h3><div class="table-wrap"><table><thead><tr><th>{{ translateUi('user.transactionTime') }}</th><th>{{ translateUi('uiMessages.med31fbb483ee') }}</th><th>{{ translateUi('uiMessages.m1d08a02a5b04') }}</th><th>{{ translateUi('uiMessages.m4262c45dc797') }}</th></tr></thead><tbody><tr v-for="item in ledgerItems" :key="item.id"><td>{{ date(item.created_at) }}</td><td>{{ item.type === 'subuser_expiry_change' ? translateUi('uiMessages.m0a8f2343b1f4') : item.type === 'group_inherit_reset' ? translateUi('uiMessages.m3c72986d32d9') : ledgerType(item.type) }}</td><td>{{ Number(item.value) > 0 ? '+' : '' }}{{ points(item.value) }}</td><td>{{ item.type === 'subuser_expiry_change' ? translateUi('uiMessages.md2d0f7c84c77') : item.memo }}</td></tr><tr v-if="!ledgerItems.length"><td colspan="4">{{ translateUi('uiMessages.m23e23d94a7d8') }}</td></tr></tbody></table></div><div class="pagination"><button :disabled="ledgerPage <= 1" @click="ledgerPage--; loadLedger().catch(notifyError)">{{ translateUi('uiMessages.mc9b9ae7a6144') }}</button><span>{{ ledgerPage }}</span><button :disabled="ledgerPage * 20 >= ledgerTotal" @click="ledgerPage++; loadLedger().catch(notifyError)">{{ translateUi('uiMessages.m8a8542f69648') }}</button></div>
     </section>
+    <dialog v-if="!parentId" ref="exportDialog" class="dialog export-dialog" aria-labelledby="subuser-export-title" @cancel="exportBusy && $event.preventDefault()">
+      <form @submit.prevent="exportLedger">
+        <h2 id="subuser-export-title">{{ translateUi('subuserExport.title') }}</h2>
+        <p>{{ translateUi('subuserExport.scope', { count: total, zone: exportTimeZone }) }}</p>
+        <p v-if="exportError" class="error" role="alert">{{ exportError }}</p>
+        <label>{{ translateUi('subuserExport.period') }}
+          <select v-model="exportMode" :disabled="exportBusy" autofocus>
+            <option value="month">{{ translateUi('subuserExport.byMonth') }}</option>
+            <option value="custom">{{ translateUi('subuserExport.custom') }}</option>
+          </select>
+        </label>
+        <label v-if="exportMode === 'month'">{{ translateUi('subuserExport.month') }}
+          <input v-model="exportMonth" type="month" placeholder="YYYY-MM" :disabled="exportBusy" required />
+        </label>
+        <template v-else>
+          <label>{{ translateUi('subuserExport.start') }}<input v-model="exportStart" type="date" :max="exportEnd || undefined" :disabled="exportBusy" required /></label>
+          <label>{{ translateUi('subuserExport.end') }}<input v-model="exportEnd" type="date" :min="exportStart || undefined" :disabled="exportBusy" required /></label>
+        </template>
+        <footer class="dialog-actions">
+          <button type="button" :disabled="exportBusy" @click="exportDialog.close()">{{ translateUi('common.cancel') }}</button>
+          <button class="primary" :disabled="exportBusy">{{ translateUi(exportBusy ? 'subuserExport.exporting' : 'subuserExport.download') }}</button>
+        </footer>
+      </form>
+    </dialog>
     <div v-if="modal" class="overlay" @click.self="!busy && (modal = '')"><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="subuser-dialog-title" @submit.prevent="submit"><h2 id="subuser-dialog-title">{{ labels[modal] }}<small v-if="target">{{ target.username }}</small></h2><p v-if="error" class="error" role="alert">{{ error }}</p>
       <template v-if="['create','edit'].includes(modal)"><label>{{ translateUi('auth.username') }}<input v-model="form.username" required maxlength="64" autocomplete="off" /></label><label>{{ translateUi('uiMessages.m3d75c5509585') }}<input v-model="form.email" type="email" maxlength="128" autocomplete="off" /></label></template>
       <label v-if="['create','password'].includes(modal)">{{ translateUi('auth.password') }}<input v-model="form.password" type="password" required minlength="6" maxlength="256" autocomplete="new-password" /></label>
@@ -179,5 +259,6 @@ onMounted(loadHistorySettings)
 <style scoped>
 .subuser-panel{--panel:#fff;--border:#e2e8f0;--muted:#64748b;max-width:1440px;margin:auto;padding:24px;color:#0f172a;font-size:14px}.heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}.heading h1{font-size:26px;font-weight:700}.heading h2,.dialog h2{font-size:20px;font-weight:650}p,small{color:var(--muted)}p{margin:8px 0;line-height:1.6}small{display:block;font-size:12px;margin-top:4px}button,input,select{font:inherit;border:1px solid var(--border);border-radius:8px;padding:9px 12px;background:var(--panel);color:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:hover:enabled{border-color:#10b981}.primary{background:#047857;color:white;border-color:#047857}.danger{color:#dc2626}.primary.danger{background:#b91c1c;color:white;border-color:#b91c1c}.overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:24px 0}.overview>div{background:var(--panel);border:1px solid var(--border);padding:20px;border-radius:12px}.overview span{color:var(--muted)}.overview strong{display:block;font-size:28px;margin:8px 0}.filters{display:flex;gap:10px;margin-bottom:16px}.filters input{flex:1;min-width:0}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--panel)}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th,td{padding:14px 16px;border-bottom:1px solid var(--border);vertical-align:top}th{font-weight:500;color:var(--muted);background:rgba(128,128,128,.04)}.actions{white-space:normal;min-width:260px;max-width:330px}.actions button,.details td button{padding:4px 7px;margin:2px;font-size:12px}.badge{color:#047857;background:#d1fae5;border-radius:20px;padding:3px 8px;font-size:12px}.blocked{color:#92400e;background:#fef3c7}.empty{text-align:center;padding:48px}.pagination{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:16px}.error{padding:12px;background:#fee2e2;color:#991b1b;border-radius:8px}.notice{padding:12px;background:#d1fae5;color:#065f46;border-radius:8px}.details{margin-top:32px;border-top:1px solid var(--border);padding-top:24px}.details h3{font-weight:600;margin:24px 0 12px}.overlay{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}.dialog{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:24px;width:480px;max-width:100%;max-height:90vh;overflow:auto;box-shadow:0 20px 60px #0003}.dialog label{display:block;font-weight:500;margin-top:16px}.dialog input,.dialog select{display:block;width:100%;margin-top:6px}.dialog .checkbox{display:flex;align-items:center;gap:8px}.checkbox input{width:auto;margin:0}.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}@media(max-width:700px){.subuser-panel{padding:16px}.overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.overview>div{padding:14px}.overview strong{font-size:23px}.filters{flex-wrap:wrap}.filters input{flex-basis:100%}.heading h1{font-size:22px}}.dark .subuser-panel,.canvas-theme-dark .subuser-panel{--panel:#172033;--border:#334155;--muted:#94a3b8;color:#e2e8f0}
 .admin-panel{--panel:#172033;--border:#334155;--muted:#94a3b8;color:#e2e8f0}
+.export-dialog{margin:auto;max-width:calc(100% - 32px);color:inherit}.export-dialog::backdrop{background:rgba(0,0,0,.55)}.dark .export-dialog,.canvas-theme-dark .export-dialog{color-scheme:dark}
 .history-settings{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 20px;margin-bottom:20px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}.history-settings h2{font-weight:600}.history-settings p{margin:6px 0 0;font-size:13px}.history-switch{flex-shrink:0;width:44px;height:26px;padding:3px;border:0;border-radius:20px;background:#94a3b8;transition:background .15s}.history-switch.enabled{background:#047857}.history-switch span{display:block;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}.history-switch.enabled span{transform:translateX(18px)}.history-switch:focus-visible{outline:2px solid #10b981;outline-offset:3px}
 </style>

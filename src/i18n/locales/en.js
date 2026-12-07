@@ -7529,6 +7529,23 @@ export default {
     mbe82800ae6d3: "Failed to upload attachment"
   },
 
+  subuserExport: {
+    title: 'Export points history',
+    scope: '{count} accounts match your filters. Dates use {zone} and include the end date.',
+    period: 'Date range',
+    byMonth: 'By month',
+    custom: 'Custom dates',
+    month: 'Month',
+    start: 'Start date',
+    end: 'End date',
+    download: 'Download Excel',
+    exporting: 'Exporting…',
+    filename: 'Subuser points history',
+    invalidDates: 'Select a valid date range.',
+    noRecords: 'These accounts have no points activity in the selected date range.',
+    tooLarge: 'The export exceeds 50,000 rows. Narrow the date or account filters.',
+    failed: 'Export failed. Please try again.'
+  },
   communityUI: {
     "slide": "Go to slide {index}",
     "allCategories": "All categories",

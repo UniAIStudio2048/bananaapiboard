@@ -595,7 +595,7 @@ export async function redeemVoucher(code) {
 
 // 通用 API 请求方法
 export async function apiRequest(path, options = {}) {
-  const { method = 'GET', body, json = true } = options
+  const { method = 'GET', body, json = true, responseType } = options
   
   const fetchOptions = {
     method,
@@ -627,6 +627,7 @@ export async function apiRequest(path, options = {}) {
   if (contentType && contentType.includes('application/json')) {
     return r.json()
   }
+  if (responseType === 'blob') return r.blob()
   return r.text()
 }
 
@@ -879,7 +880,7 @@ export async function smartDownload(url, filename) {
 /**
  * 用 Blob URL 触发浏览器下载（同源，download 属性一定生效）
  */
-function triggerBlobDownload(blob, filename) {
+export function triggerBlobDownload(blob, filename) {
   const blobUrl = URL.createObjectURL(blob)
   triggerUrlDownload(blobUrl, filename)
   setTimeout(() => {
