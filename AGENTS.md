@@ -2,6 +2,14 @@
 
 Use the default `main` branch for development unless the user explicitly asks to create a new development branch. Do not create feature branches proactively; only create one when the user clearly requests a new branch or isolated branch workflow.
 
+## 教育机构班级管理（edu）
+
+- 入口：画布个人面板的「班级管理」链接，仅 `canOpenEduConsole(me)`（`src/utils/eduEntry.js`）为真时显示，即 `/api/user/me` 的 `edu` 为机构主账号或老师；学生和普通用户不显示
+- 页面：`src/views/EduConsole.vue`（`/edu`）、`src/views/EduJoin.vue`（`/edu/join#code=`），组件在 `src/components/edu/`，接口封装 `src/api/edu.js`，样式 `src/styles/edu-console.css`（沿用画布中性主题变量）
+- 以学生身份查看：`src/utils/eduImpersonation.js` 把老师会话暂存在 `localStorage.edu_return_session`，`EduImpersonationBanner.vue` 在 `App.vue` 顶部提供一键返回
+- 文案在 `src/i18n/locales/zh-CN.js` 和 `en.js` 的 `edu` 命名空间，其他语言回退中文
+- 测试：`node --test src/utils/eduImpersonation.test.mjs`
+
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
