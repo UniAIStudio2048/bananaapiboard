@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ArrowLeft, GraduationCap, Plus, Users } from '@lucide/vue'
-import { t as translateUi } from '@/i18n'
+import { t as translateUi, currentLanguage } from '@/i18n'
 import { getMe } from '@/api/client'
 import { eduApi } from '@/api/edu'
 import { canOpenEduConsole } from '@/utils/eduEntry'
@@ -16,6 +16,7 @@ const me = ref(null)
 const loading = ref(true)
 const error = ref('')
 const classes = ref([])
+const ownerPermanentPoints = ref(null)
 const activeId = ref('')
 const view = ref('class')
 const creating = ref(false)
@@ -27,7 +28,9 @@ const isOwner = computed(() => me.value?.edu?.role === 'owner')
 const activeClass = computed(() => classes.value.find(item => item.id === activeId.value) || null)
 
 async function loadClasses() {
-  classes.value = (await eduApi.classes()).classes || []
+  const result = await eduApi.classes()
+  classes.value = result.classes || []
+  ownerPermanentPoints.value = result.owner_permanent_points ?? null
   if (!classes.value.some(item => item.id === activeId.value)) activeId.value = classes.value[0]?.id || ''
 }
 
@@ -63,7 +66,12 @@ onMounted(async () => {
     <header class="edu-topbar">
       <RouterLink to="/canvas" class="edu-btn ghost"><ArrowLeft :size="15" aria-hidden="true" />{{ translateUi('edu.backToCanvas') }}</RouterLink>
       <div class="edu-title"><GraduationCap :size="17" aria-hidden="true" /><span>{{ translateUi('edu.title') }}<template v-if="me?.edu?.org_name"> · {{ me.edu.org_name }}</template></span></div>
-      <span v-if="me?.edu" class="edu-role">{{ isOwner ? translateUi('edu.roleOwner') : translateUi('edu.roleTeacher') }}</span>
+      <span v-if="me?.edu" class="edu-role">
+        {{ isOwner ? translateUi('edu.roleOwner') : translateUi('edu.roleTeacher') }}
+        <span v-if="isOwner && ownerPermanentPoints !== null" class="edu-role-balance" aria-live="polite">
+          {{ translateUi('edu.ownerPermanentPoints', { points: ownerPermanentPoints.toLocaleString(currentLanguage, { maximumFractionDigits: 2 }) }) }}
+        </span>
+      </span>
     </header>
     <p v-if="loading" class="edu-empty" role="status">{{ translateUi('edu.loading') }}</p>
     <div v-else-if="error" class="edu-join"><div class="edu-alert error" role="alert">{{ error }}</div></div>

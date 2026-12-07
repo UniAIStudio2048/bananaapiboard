@@ -3,11 +3,13 @@ import { onMounted, ref } from 'vue'
 import { UserPlus, UserMinus } from '@lucide/vue'
 import { t as translateUi } from '@/i18n'
 import { eduApi } from '@/api/edu'
+import EduAccountPicker from './EduAccountPicker.vue'
 import EduModal from './EduModal.vue'
 
 const emit = defineEmits(['changed'])
 const teachers = ref([])
-const login = ref('')
+const accounts = ref([])
+const pickerKey = ref(0)
 const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
@@ -21,12 +23,13 @@ async function load() {
 }
 
 async function add() {
-  if (!login.value.trim()) return
+  if (busy.value || !accounts.value.length) return
   busy.value = true
   error.value = ''
   try {
-    await eduApi.addTeacher(login.value.trim())
-    login.value = ''
+    await eduApi.addTeacher(accounts.value[0].id)
+    accounts.value = []
+    pickerKey.value++
     await load()
     emit('changed')
   } catch (e) { error.value = e.message || translateUi('edu.genericError') } finally { busy.value = false }
@@ -51,9 +54,12 @@ onMounted(load)
   <section class="edu-section">
     <div class="edu-card">
       <div class="edu-card-head"><h2>{{ translateUi('edu.teachersTab') }}</h2></div>
-      <form class="edu-toolbar" @submit.prevent="add">
-        <input v-model="login" class="edu-input" :placeholder="translateUi('edu.teacherLogin')" :aria-label="translateUi('edu.teacherLogin')" maxlength="128" />
-        <button type="submit" class="edu-btn primary" :disabled="busy || !login.trim()"><UserPlus :size="15" aria-hidden="true" />{{ translateUi('edu.addTeacher') }}</button>
+      <form class="edu-teacher-search" @submit.prevent="add">
+        <EduAccountPicker :key="pickerKey" v-model="accounts" role="teacher" :disabled="busy">
+          <template #action>
+            <button type="submit" class="edu-btn primary" :disabled="busy || !accounts.length"><UserPlus :size="15" aria-hidden="true" />{{ translateUi('edu.addTeacher') }}</button>
+          </template>
+        </EduAccountPicker>
       </form>
       <p class="edu-muted">{{ translateUi('edu.teacherHint') }}</p>
       <div v-if="error" class="edu-alert error" role="alert">{{ error }}</div>

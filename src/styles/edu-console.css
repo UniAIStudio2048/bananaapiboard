@@ -19,7 +19,9 @@
 }
 .edu-title { display: flex; align-items: center; gap: 8px; color: var(--canvas-chrome-strong); font-size: 14px; font-weight: 600; min-width: 0; }
 .edu-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.edu-role { margin-left: auto; padding: 2px 8px; border: 1px solid var(--canvas-chrome-border); border-radius: 999px; color: var(--canvas-chrome-muted); font-size: 12px; }
+.edu-role { margin-left: auto; padding: 2px 8px; border: 1px solid var(--canvas-chrome-border); border-radius: 999px; color: var(--canvas-chrome-muted); font-size: 12px; white-space: nowrap; }
+.edu-role-balance { color: var(--canvas-chrome-text); font-variant-numeric: tabular-nums; }
+.edu-role-balance::before { content: '·'; margin-right: 4px; color: var(--canvas-chrome-muted); }
 .edu-layout { flex: 1; display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 0; }
 .edu-aside { display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; border-right: 1px solid var(--canvas-chrome-border); background: var(--canvas-chrome-surface); overflow-y: auto; }
 .edu-aside-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 8px; color: var(--canvas-chrome-muted); font-size: 12px; }
@@ -39,8 +41,8 @@
 .edu-muted { color: var(--canvas-chrome-muted); font-size: 12px; }
 .edu-empty { padding: 32px 16px; color: var(--canvas-chrome-muted); text-align: center; }
 .edu-empty p { margin: 0 0 12px; }
-/* 全局表单插件会把复选框改成蓝色自绘样式；这里恢复原生复选框并使用中性强调色 */
-:is(.edu-page, .edu-modal) input[type='checkbox'] { appearance: auto; width: 15px; height: 15px; margin: 0; accent-color: var(--canvas-chrome-strong); cursor: pointer; }
+/* 沿用原生选择控件和中性强调色。 */
+:is(.edu-page, .edu-modal) :is(input[type='checkbox'], input[type='radio']) { appearance: auto; width: 15px; height: 15px; margin: 0; accent-color: var(--canvas-chrome-strong); cursor: pointer; }
 .edu-modal-body > p, .edu-card p.edu-muted { margin: 0 0 12px; }
 .edu-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--canvas-chrome-border); border-radius: 7px; background: var(--canvas-chrome-surface); color: var(--canvas-chrome-text); font-size: 13px; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .edu-btn:hover:not(:disabled) { background: var(--canvas-chrome-hover); }
@@ -57,6 +59,9 @@
 .edu-input, .edu-textarea, .edu-select { width: 100%; padding: 7px 10px; border: 1px solid var(--canvas-chrome-border); border-radius: 7px; background: var(--canvas-bg-primary); color: var(--canvas-chrome-text); font-size: 13px; box-sizing: border-box; }
 .edu-input:focus, .edu-textarea:focus, .edu-select:focus { outline: none; border-color: var(--canvas-chrome-muted); }
 .edu-textarea { min-height: 140px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.edu-remark-input { min-height: 76px; font-family: inherit; }
+.edu-workbook-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.edu-workbook-summary { min-width: 0; overflow-wrap: anywhere; }
 .edu-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .edu-field label { color: var(--canvas-chrome-muted); font-size: 12px; }
 .edu-alert { padding: 8px 12px; border: 1px solid var(--canvas-chrome-border); border-radius: 7px; font-size: 13px; }
@@ -77,6 +82,7 @@
 .edu-table td { padding: 8px; border-bottom: 1px solid var(--canvas-chrome-border); vertical-align: middle; }
 .edu-table tr:hover td { background: color-mix(in srgb, var(--canvas-chrome-hover) 55%, transparent); }
 .edu-table .actions { display: flex; gap: 2px; justify-content: flex-end; }
+.edu-student-remark { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 5em; max-width: 22em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .edu-name { color: var(--canvas-chrome-strong); font-weight: 500; }
 .edu-tag { display: inline-block; padding: 1px 7px; border: 1px solid var(--canvas-chrome-border); border-radius: 999px; color: var(--canvas-chrome-muted); font-size: 11px; white-space: nowrap; }
 .edu-tag.warn { color: var(--canvas-accent-warning); }
@@ -84,6 +90,14 @@
 .edu-check-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; border: 1px solid var(--canvas-chrome-border); border-radius: 7px; }
 .edu-check-list label { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--canvas-chrome-border); cursor: pointer; }
 .edu-check-list label:last-child { border-bottom: 0; }
+.edu-account-picker { display: grid; gap: 8px; }
+.edu-account-picker-search { display: flex; gap: 8px; align-items: center; }
+.edu-account-picker-search .edu-input { flex: 1; min-width: 0; }
+.edu-account-picker > p.edu-muted { margin: 0; }
+.edu-account-picker-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; overflow-wrap: anywhere; }
+.edu-account-picker .edu-check-list input { flex-shrink: 0; }
+.edu-account-picker .edu-check-list label:hover { background: var(--canvas-chrome-hover); }
+.edu-teacher-search { max-width: 460px; margin-bottom: 12px; }
 .edu-list-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--canvas-chrome-border); }
 .edu-list-row:last-child { border-bottom: 0; }
 .edu-link-box { display: flex; gap: 8px; margin-bottom: 12px; }
@@ -106,4 +120,9 @@
   .edu-nav-item { width: auto; }
   .edu-main { padding: 16px 12px; }
   .edu-toolbar .edu-input { width: 100%; }
+}
+@media (max-width: 520px) {
+  .edu-role { text-align: right; }
+  .edu-role-balance { display: block; }
+  .edu-role-balance::before { content: none; }
 }

@@ -43,6 +43,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "^6.0.3",
     "three": "^0.182.0",
     "vue": "^3.4.29",
     "vue-router": "^4.2.5",
