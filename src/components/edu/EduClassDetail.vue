@@ -249,7 +249,7 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
         <h2>{{ classInfo.name }}</h2>
         <button type="button" class="edu-icon-btn" :title="translateUi('edu.rename')" :aria-label="translateUi('edu.rename')" @click="open('rename', null, { name: classInfo.name })"><Pencil :size="15" aria-hidden="true" /></button>
         <span class="edu-spacer" />
-        <button type="button" class="edu-btn danger" @click="open('deleteClass')"><Trash2 :size="15" aria-hidden="true" />{{ translateUi('edu.deleteClass') }}</button>
+        <button v-if="isOwner" type="button" class="edu-btn danger" @click="open('deleteClass')"><Trash2 :size="15" aria-hidden="true" />{{ translateUi('edu.deleteClass') }}</button>
       </div>
       <div class="edu-field">
         <label>{{ translateUi('edu.budget') }}</label>
@@ -265,10 +265,10 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
         <div class="edu-chips">
           <span v-for="teacher in classInfo.teachers" :key="teacher.id" class="edu-chip">
             {{ teacher.username }}
-            <button type="button" :title="translateUi('edu.remove')" :aria-label="translateUi('edu.remove')" @click="removeTeacher(teacher)"><X :size="12" aria-hidden="true" /></button>
+            <button v-if="isOwner" type="button" :title="translateUi('edu.remove')" :aria-label="translateUi('edu.remove')" @click="removeTeacher(teacher)"><X :size="12" aria-hidden="true" /></button>
           </span>
           <span v-if="!classInfo.teachers.length" class="edu-muted">{{ translateUi('edu.noClassTeachers') }}</span>
-          <button type="button" class="edu-btn" @click="open('teacher', null, { accounts: [] })"><UserPlus :size="14" aria-hidden="true" />{{ translateUi('edu.addClassTeacher') }}</button>
+          <button v-if="isOwner" type="button" class="edu-btn" @click="open('teacher', null, { accounts: [] })"><UserPlus :size="14" aria-hidden="true" />{{ translateUi('edu.addClassTeacher') }}</button>
         </div>
       </div>
     </div>

@@ -13,6 +13,7 @@ export const eduApi = {
   teacherCandidates: q => send(`/api/edu/teachers/candidates${query({ q })}`),
   addTeacher: userId => send('/api/edu/teachers', 'POST', { user_id: userId }),
   removeTeacher: userId => send(`/api/edu/teachers/${id(userId)}`, 'DELETE'),
+  allocateTeacherPoints: (userId, body) => send(`/api/edu/teachers/${id(userId)}/allocations`, 'POST', body),
 
   classes: () => send('/api/edu/classes'),
   createClass: body => send('/api/edu/classes', 'POST', body),

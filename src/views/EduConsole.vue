@@ -90,7 +90,7 @@ onMounted(async () => {
         </div>
       </nav>
       <main class="edu-main">
-        <EduTeacherManager v-if="view === 'teachers'" @changed="loadClasses" />
+        <EduTeacherManager v-if="isOwner && view === 'teachers'" @changed="loadClasses" />
         <EduClassDetail v-else-if="activeClass" :class-info="activeClass" :is-owner="isOwner" @changed="loadClasses" @deleted="onDeleted" />
         <div v-else class="edu-empty">
           <p>{{ translateUi('edu.noClasses') }}</p>
