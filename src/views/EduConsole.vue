@@ -7,6 +7,7 @@ import { eduApi } from '@/api/edu'
 import { canOpenEduConsole } from '@/utils/eduEntry'
 import EduClassDetail from '@/components/edu/EduClassDetail.vue'
 import EduTeacherManager from '@/components/edu/EduTeacherManager.vue'
+import EduStudentManager from '@/components/edu/EduStudentManager.vue'
 import EduModal from '@/components/edu/EduModal.vue'
 import '@/styles/canvas.css'
 import '@/styles/canvas-chrome.css'
@@ -87,10 +88,12 @@ onMounted(async () => {
         <p v-if="!classes.length" class="edu-muted" style="padding: 4px 10px">{{ translateUi('edu.noClasses') }}</p>
         <div v-if="isOwner" class="edu-aside-foot">
           <button type="button" class="edu-nav-item" :class="{ active: view === 'teachers' }" @click="view = 'teachers'"><Users :size="15" aria-hidden="true" /><span>{{ translateUi('edu.teachersTab') }}</span></button>
+          <button type="button" class="edu-nav-item" :class="{ active: view === 'students' }" @click="view = 'students'"><GraduationCap :size="15" aria-hidden="true" /><span>{{ translateUi('edu.studentsTab') }}</span></button>
         </div>
       </nav>
       <main class="edu-main">
         <EduTeacherManager v-if="isOwner && view === 'teachers'" @changed="loadClasses" />
+        <EduStudentManager v-else-if="isOwner && view === 'students'" @changed="loadClasses" />
         <EduClassDetail v-else-if="activeClass" :class-info="activeClass" :is-owner="isOwner" @changed="loadClasses" @deleted="onDeleted" />
         <div v-else class="edu-empty">
           <p>{{ translateUi('edu.noClasses') }}</p>

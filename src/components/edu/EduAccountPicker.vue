@@ -21,15 +21,23 @@ const multiple = computed(() => props.role === 'student')
 const searchLabel = computed(() => translateUi(props.role === 'teacher' ? 'edu.teacherLogin' : 'edu.searchStudents'))
 const keyword = computed(() => query.value.trim())
 const canSearch = computed(() => [...keyword.value].length >= 3)
+const browseTeachers = computed(() => props.role === 'teacher' && Boolean(props.classId) && !keyword.value)
 const selectedIds = computed(() => new Set(selected.value.map(item => item.id)))
 const options = computed(() => [...selected.value, ...matches.value.filter(item => !selectedIds.value.has(item.id))])
+const statusKey = computed(() => {
+  if (loading.value) return 'edu.loading'
+  if (browseTeachers.value) return matches.value.length ? 'edu.browseOrgTeachers' : 'edu.noOrgTeachersToAssign'
+  if (!canSearch.value) return 'edu.searchMinimum'
+  if (hasMore.value) return 'edu.moreCandidates'
+  return matches.value.length ? '' : 'edu.noCandidates'
+})
 
 watch(keyword, (value, _, onCleanup) => {
   matches.value = []
   error.value = ''
   hasMore.value = false
-  loading.value = canSearch.value
-  if (!canSearch.value) return
+  loading.value = canSearch.value || browseTeachers.value
+  if (!loading.value) return
 
   let active = true
   const timer = setTimeout(async () => {
@@ -46,9 +54,9 @@ watch(keyword, (value, _, onCleanup) => {
     } finally {
       if (active) loading.value = false
     }
-  }, 250)
+  }, browseTeachers.value ? 0 : 250)
   onCleanup(() => { active = false; clearTimeout(timer) })
-})
+}, { immediate: true })
 
 function select(item, checked) {
   if (!multiple.value) selected.value = [item]
@@ -68,8 +76,8 @@ onMounted(() => {
       <slot name="action" />
     </div>
     <p v-if="error" class="edu-alert error" role="alert">{{ error }}</p>
-    <p v-else-if="!canSearch || loading || !matches.length || hasMore" class="edu-muted" role="status">
-      {{ translateUi(!canSearch ? 'edu.searchMinimum' : loading ? 'edu.loading' : hasMore ? 'edu.moreCandidates' : 'edu.noCandidates') }}
+    <p v-else-if="statusKey" class="edu-muted" role="status">
+      {{ translateUi(statusKey) }}
     </p>
     <div v-if="options.length" class="edu-check-list" role="group" :aria-label="searchLabel">
       <label v-for="item in options" :key="item.id">

@@ -1630,6 +1630,7 @@ const ledgerDisplayItems = computed(() => (Array.isArray(ledger.value) ? ledger.
               <span class="stat-value">{{ formatPoints(getPermanentUserPoints(userInfo)) }}</span>
               <span class="stat-label">{{ t('user.permanentPoints') }}</span>
               <span v-if="userInfo?.is_subuser" class="col-span-2 text-xs text-gray-500" :title="translateUi('uiMessages.m19c5b9ec2a1c')">{{ translateUi('uiMessages.m11df74d8a241', { value1: (formatPoints(userInfo.subuser_points || 0)) }) }}</span>
+              <span v-else-if="userInfo?.edu?.role === 'teacher' && userInfo.subuser_points > 0" class="col-span-2 text-xs text-gray-500">{{ translateUi('edu.allocatedPointsLeft', { points: formatPoints(userInfo.subuser_points) }) }}</span>
             </button>
             <button type="button" class="stat-item stat-action" @click="openAccountAction('packages'); closePanel()">
               <span class="stat-icon" v-html="icons.star"></span>

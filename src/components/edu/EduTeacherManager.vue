@@ -72,6 +72,7 @@ async function allocatePoints() {
       name: teacher.username,
       points: result.amount.toLocaleString(currentLanguage.value, { maximumFractionDigits: 2 })
     })
+    await load()
     emit('changed')
   } catch (e) { allocationError.value = e.message || translateUi('edu.genericError') } finally { busy.value = false }
 }
@@ -101,12 +102,13 @@ onMounted(load)
           <span class="edu-muted">{{ teacher.email }}</span>
           <span class="edu-spacer" />
           <span class="edu-muted">{{ translateUi('edu.classCount', { count: teacher.class_count }) }}</span>
+          <span class="edu-muted">{{ translateUi('edu.allocatedPointsLeft', { points: Number(teacher.allocated_points || 0).toLocaleString(currentLanguage, { maximumFractionDigits: 2 }) }) }}</span>
           <button type="button" class="edu-btn" :disabled="busy" @click="openAllocation(teacher)"><Coins :size="15" aria-hidden="true" />{{ translateUi('edu.allocate') }}</button>
-          <button type="button" class="edu-icon-btn danger" :disabled="busy" :title="translateUi('edu.remove')" :aria-label="translateUi('edu.remove')" @click="confirming = teacher"><UserMinus :size="15" aria-hidden="true" /></button>
+          <button type="button" class="edu-icon-btn danger" :disabled="busy" :title="translateUi('edu.removeFromOrg')" :aria-label="translateUi('edu.removeFromOrg')" @click="confirming = teacher"><UserMinus :size="15" aria-hidden="true" /></button>
         </div>
       </div>
     </div>
-    <EduModal v-if="confirming" :title="translateUi('edu.remove')" @close="confirming = null">
+    <EduModal v-if="confirming" :title="translateUi('edu.removeFromOrg')" @close="confirming = null">
       {{ translateUi('edu.confirmRemoveTeacher', { name: confirming.username }) }}
       <template #footer>
         <button type="button" class="edu-btn" @click="confirming = null">{{ translateUi('edu.cancel') }}</button>
@@ -116,7 +118,7 @@ onMounted(load)
     <EduModal v-if="allocation" :title="translateUi('edu.allocateTeacherTitle', { name: allocation.teacher.username })" @close="closeAllocation">
       <form id="edu-teacher-allocation" @submit.prevent="allocatePoints">
         <div class="edu-field">
-          <label for="edu-teacher-amount">{{ translateUi('user.permanentPoints') }}</label>
+          <label for="edu-teacher-amount">{{ translateUi('edu.allocate') }}</label>
           <input id="edu-teacher-amount" v-model="allocation.amount" class="edu-input" type="number" min="0.01" step="0.01" required :disabled="busy" />
         </div>
         <p class="edu-muted">{{ translateUi('edu.teacherPointsHint') }}</p>

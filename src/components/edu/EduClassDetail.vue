@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { Ban, CircleCheck, Coins, Copy, Download, Eye, FileUp, KeyRound, Link, Pencil, ReceiptText, Trash2, Undo2, UserMinus, UserPlus, Users, X } from '@lucide/vue'
+import { Ban, CircleCheck, Coins, Copy, Download, Eye, FileUp, KeyRound, Link, Pencil, ReceiptText, StickyNote, Trash2, Undo2, UserMinus, UserPlus, Users, X } from '@lucide/vue'
 import { t as translateUi, currentLanguage } from '@/i18n'
 import { apiRequest, persistAuthSession } from '@/api/client'
 import { eduApi, newRequestId } from '@/api/edu'
@@ -8,6 +8,7 @@ import { startImpersonation } from '@/utils/eduImpersonation'
 import { readStudentWorkbook } from '@/utils/eduStudentWorkbook'
 import EduAccountPicker from './EduAccountPicker.vue'
 import EduModal from './EduModal.vue'
+import EduStudentNotes from './EduStudentNotes.vue'
 
 const props = defineProps({ classInfo: { type: Object, required: true }, isOwner: { type: Boolean, default: false } })
 const emit = defineEmits(['changed', 'deleted'])
@@ -43,7 +44,7 @@ const selectable = computed(() => filtered.value.filter(item => item.source !== 
 const allSelected = computed(() => selectable.value.length > 0 && selectable.value.every(item => selected.value.includes(item.id)))
 const selectedNames = computed(() => students.value.filter(item => selected.value.includes(item.id)).map(item => item.username))
 const sourceLabels = { created: 'edu.sourceCreated', invited: 'edu.sourceInvited', registered: 'edu.sourceRegistered' }
-const removeLabels = { created: 'edu.confirmRemoveStudent', invited: 'edu.confirmRemoveInvited', registered: 'edu.confirmRemoveRegistered' }
+const removeLabels = { created: 'edu.confirmRemoveStudent', invited: 'edu.confirmRemoveStudent', registered: 'edu.confirmRemoveRegistered' }
 
 function fail(e) { error.value = e?.message || translateUi('edu.genericError') }
 function reset() { error.value = ''; notice.value = ''; failures.value = [] }
@@ -158,14 +159,13 @@ async function addExisting() {
   } catch (e) { fail(e) } finally { busy.value = false }
 }
 function openProfile(item) {
-  const loginFields = item.source === 'registered' ? {} : {
+  open('profile', item, {
     username: item.username, email: item.email || '', phone: item.phone || '', student_number: item.student_number || ''
-  }
-  open('profile', item, { ...loginFields, remark: item.remark || '' })
+  })
 }
 function saveProfile() {
   const { target } = modal.value
-  const fields = ['username', 'email', 'phone', 'student_number', 'remark']
+  const fields = ['username', 'email', 'phone', 'student_number']
   const updates = Object.fromEntries(fields
     .filter(key => form.value[key] !== undefined && form.value[key] !== (target[key] || ''))
     .map(key => [key, form.value[key]]))
@@ -314,11 +314,12 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
               <td>{{ item.source === 'registered' ? '—' : points(item.subuser_points + item.points + item.package_points) }}</td>
               <td>{{ item.source === 'registered' ? '—' : `${points(item.class_allocated)} / ${points(item.class_remaining)}` }}</td>
               <td><span class="edu-tag" :class="studentStatus(item).tone">{{ studentStatus(item).label }}</span></td>
-              <td><span class="edu-student-remark" :title="item.remark || undefined">{{ item.remark || '—' }}</span></td>
+              <td><span class="edu-student-remark" :title="item.remark_preview || item.remark || undefined">{{ item.remark_preview || item.remark || '—' }}</span></td>
               <td>
                 <div class="actions">
                   <button v-if="item.source !== 'registered'" type="button" class="edu-icon-btn" :title="translateUi('edu.viewAsStudent')" :aria-label="translateUi('edu.viewAsStudent')" :disabled="item.disabled" @click="open('impersonate', item)"><Eye :size="15" aria-hidden="true" /></button>
-                  <button type="button" class="edu-icon-btn" :title="translateUi(item.source === 'registered' ? 'edu.editRemark' : 'edu.edit')" :aria-label="translateUi(item.source === 'registered' ? 'edu.editRemark' : 'edu.edit')" @click="openProfile(item)"><Pencil :size="15" aria-hidden="true" /></button>
+                  <button type="button" class="edu-icon-btn" :title="translateUi('edu.studentNotes')" :aria-label="translateUi('edu.studentNotes')" @click="open('notes', item)"><StickyNote :size="15" aria-hidden="true" /></button>
+                  <button v-if="item.source !== 'registered'" type="button" class="edu-icon-btn" :title="translateUi('edu.edit')" :aria-label="translateUi('edu.edit')" @click="openProfile(item)"><Pencil :size="15" aria-hidden="true" /></button>
                   <template v-if="item.source !== 'registered'">
                     <button type="button" class="edu-icon-btn" :title="translateUi('edu.password')" :aria-label="translateUi('edu.password')" @click="open('password', item, { password: '' })"><KeyRound :size="15" aria-hidden="true" /></button>
                     <button type="button" class="edu-icon-btn" :title="item.owner_disabled ? translateUi('edu.enable') : translateUi('edu.disable')" :aria-label="item.owner_disabled ? translateUi('edu.enable') : translateUi('edu.disable')" :disabled="busy" @click="toggleDisabled(item)">
@@ -336,11 +337,12 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
       </div>
     </div>
 
-    <EduModal v-if="modal" :title="{
+    <EduStudentNotes v-if="modal?.type === 'notes'" :class-id="classInfo.id" :student="modal.target" @close="close" @saved="load" />
+    <EduModal v-else-if="modal" :title="{
       rename: translateUi('edu.rename'), budget: translateUi('edu.editBudget'), deleteClass: translateUi('edu.deleteClass'),
       teacher: translateUi('edu.addClassTeacher'), create: translateUi('edu.createStudents'), add: translateUi('edu.pickStudents'),
       invite: translateUi('edu.invite'), allocate: translateUi('edu.allocate'), revoke: translateUi('edu.revoke'),
-      profile: translateUi(modal.target?.source === 'registered' ? 'edu.editRemark' : 'edu.edit'), password: translateUi('edu.password'), remove: translateUi('edu.removeFromClass'),
+      profile: translateUi('edu.edit'), password: translateUi('edu.password'), remove: translateUi('edu.removeFromClass'),
       delete: translateUi('edu.deleteAccount'), impersonate: translateUi('edu.viewAsStudent'), ledger: translateUi('edu.ledger')
     }[modal.type]" :wide="['create', 'invite', 'ledger'].includes(modal.type)" @close="close">
       <div v-if="error" class="edu-alert error" role="alert" style="margin-bottom: 12px">{{ error }}</div>
@@ -406,13 +408,10 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
         <div class="edu-field"><label for="edu-revoke-amount">{{ translateUi('edu.revokeAmount') }}</label><input id="edu-revoke-amount" v-model="form.amount" class="edu-input" type="number" min="0.01" step="0.01" /></div>
       </template>
       <template v-else-if="modal.type === 'profile'">
-        <template v-if="modal.target.source !== 'registered'">
-          <div class="edu-field"><label for="edu-username">{{ translateUi('edu.username') }}</label><input id="edu-username" v-model="form.username" class="edu-input" maxlength="64" required /></div>
-          <div class="edu-field"><label for="edu-email">{{ translateUi('edu.email') }}</label><input id="edu-email" v-model="form.email" class="edu-input" type="email" maxlength="128" /></div>
-          <div class="edu-field"><label for="edu-phone">{{ translateUi('edu.studentPhone') }}</label><input id="edu-phone" v-model="form.phone" class="edu-input" type="tel" maxlength="64" /></div>
-          <div class="edu-field"><label for="edu-student-number">{{ translateUi('edu.studentNumber') }}</label><input id="edu-student-number" v-model="form.student_number" class="edu-input" maxlength="64" /></div>
-        </template>
-        <div class="edu-field"><label for="edu-student-remark">{{ translateUi('edu.remark') }}</label><textarea id="edu-student-remark" v-model="form.remark" class="edu-textarea edu-remark-input" maxlength="500" /></div>
+        <div class="edu-field"><label for="edu-username">{{ translateUi('edu.username') }}</label><input id="edu-username" v-model="form.username" class="edu-input" maxlength="64" required /></div>
+        <div class="edu-field"><label for="edu-email">{{ translateUi('edu.email') }}</label><input id="edu-email" v-model="form.email" class="edu-input" type="email" maxlength="128" /></div>
+        <div class="edu-field"><label for="edu-phone">{{ translateUi('edu.studentPhone') }}</label><input id="edu-phone" v-model="form.phone" class="edu-input" type="tel" maxlength="64" /></div>
+        <div class="edu-field"><label for="edu-student-number">{{ translateUi('edu.studentNumber') }}</label><input id="edu-student-number" v-model="form.student_number" class="edu-input" maxlength="64" /></div>
       </template>
       <template v-else-if="modal.type === 'password'">
         <div class="edu-field"><label for="edu-password">{{ translateUi('edu.newPassword') }}</label><input id="edu-password" v-model="form.password" class="edu-input" type="text" autocomplete="new-password" minlength="6" /></div>
@@ -449,7 +448,7 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
         <button v-else-if="modal.type === 'add'" type="button" class="edu-btn primary" :disabled="busy || !form.accounts.length" @click="addExisting">{{ translateUi('edu.confirm') }}</button>
         <button v-else-if="modal.type === 'allocate'" type="button" class="edu-btn primary" :disabled="busy || !(Number(form.amount) > 0)" @click="allocate">{{ translateUi('edu.confirm') }}</button>
         <button v-else-if="modal.type === 'revoke'" type="button" class="edu-btn primary" :disabled="busy" @click="revoke">{{ translateUi('edu.confirm') }}</button>
-        <button v-else-if="modal.type === 'profile'" type="button" class="edu-btn primary" :disabled="busy || (modal.target.source !== 'registered' && !form.username?.trim())" @click="saveProfile">{{ translateUi('edu.save') }}</button>
+        <button v-else-if="modal.type === 'profile'" type="button" class="edu-btn primary" :disabled="busy || !form.username?.trim()" @click="saveProfile">{{ translateUi('edu.save') }}</button>
         <button v-else-if="modal.type === 'password'" type="button" class="edu-btn primary" :disabled="busy || (form.password || '').length < 6" @click="savePassword">{{ translateUi('edu.save') }}</button>
         <button v-else-if="modal.type === 'remove'" type="button" class="edu-btn primary" :disabled="busy" @click="removeFromClass">{{ translateUi('edu.confirm') }}</button>
         <button v-else-if="modal.type === 'delete'" type="button" class="edu-btn primary" :disabled="busy" @click="deleteAccount">{{ translateUi('edu.confirm') }}</button>
