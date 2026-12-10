@@ -1,4 +1,5 @@
 <script setup>
+import { formatResolution } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
@@ -8983,6 +8984,12 @@ const isVideoMuted = ref(false)
 const frameCaptureBusy = ref(false)
 const detectedVideoDimensions = ref(null)
 
+// 节点标题右侧显示原始视频分辨率
+const mediaResolutionText = computed(() => {
+  const detected = detectedVideoDimensions.value
+  return formatResolution(detected?.width || props.data?.videoWidth, detected?.height || props.data?.videoHeight)
+})
+
 // 全屏预览状态
 const isFullscreenPreview = ref(false)
 
@@ -10833,7 +10840,8 @@ function toggleFullscreenPlayback() {
       </button>
     </div>
     
-    <!-- 节点标签 -->
+    <!-- 节点标签（右侧显示原始分辨率） -->
+    <div class="node-label-row">
     <div 
       v-if="!isEditingLabel" 
       class="node-label"
@@ -10853,6 +10861,8 @@ function toggleFullscreenPlayback() {
       @click.stop
       @mousedown.stop
     />
+    <span v-if="mediaResolutionText" class="node-resolution" :title="mediaResolutionText">{{ mediaResolutionText }}</span>
+    </div>
     
     <!-- 节点主体 -->
     <div class="node-wrapper">
@@ -12509,6 +12519,29 @@ function toggleFullscreenPlayback() {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
+}
+
+/* 节点标题行右侧的原始分辨率 */
+.node-label-row {
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.node-resolution {
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  line-height: 20px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--canvas-text-tertiary, #8a8a8a);
+  opacity: 0.85;
+  pointer-events: none;
 }
 
 /* 节点标签 */

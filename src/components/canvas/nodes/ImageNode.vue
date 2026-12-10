@@ -1,4 +1,5 @@
 <script setup>
+import { formatResolution, loadImageNaturalSize } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi } from '@/i18n'
 
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
@@ -15,7 +16,7 @@ defineOptions({
  * - 选中输出节点时：底部弹出配置面板
  */
 import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'
-import { Upload, ImagePlus, Film, Layers, PanelsTopLeft, ChevronRight, SquareMousePointer } from '@lucide/vue'
+import { Upload, ImagePlus, Film, Layers, PanelsTopLeft, ChevronRight, SquareMousePointer, SquarePen } from '@lucide/vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useCanvasStore, useUploadManager } from '@/stores/canvas'
 import { useModelStatsStore } from '@/stores/canvas/modelStatsStore'
@@ -87,6 +88,12 @@ import CanvasNodeImage from '../CanvasNodeImage.vue'
 import ElementEditOverlay from '../ElementEditOverlay.vue'
 import { buildElementEditRequest } from '@/utils/canvasElementEditGeometry.js'
 import { getElementEditConfig } from '@/api/canvas/elementEdit.js'
+import LayerCompositionPreview from '../LayerCompositionPreview.vue'
+import { getLayerSeparationConfig, mergeLayerComposition, startLayerSeparation } from '@/api/canvas/layerSeparation.js'
+import { resumeLayerSeparationJob, trackLayerSeparationJob } from '@/utils/layerSeparationJobs.js'
+import { toMergePayload } from '@/utils/layerComposition.js'
+const LayerSeparationPanel = defineAsyncComponent(() => import('../LayerSeparationPanel.vue'))
+const LayerCompositionEditor = defineAsyncComponent(() => import('../LayerCompositionEditor.vue'))
 import { findClosestAspectRatio } from '@/utils/aspectRatio.js'
 const PanoramaPreviewModal = defineAsyncComponent(() => import('../PanoramaPreviewModal.vue'))
 import ModelIcon from '../../common/ModelIcon.vue'
@@ -388,6 +395,16 @@ const showElementEditOverlay = ref(false)
 const elementEditBusy = ref(false)
 const elementEditError = ref('')
 const elementEditConfiguredModel = ref('')
+// 图层分离：选区面板、图层编辑器
+const showLayerSeparationPanel = ref(false)
+const layerSeparationBusy = ref(false)
+const layerSeparationError = ref('')
+const layerSeparationConfig = ref(null)
+const layerSeparationSourceUrl = ref('')
+const layerSeparationTargetNodeId = ref(null)
+const showLayerEditor = ref(false)
+const showLayerMenu = ref(false)
+const layerMerging = ref(false)
 
 // 🚀 性能优化：画布拖拽状态（用于降低渲染质量）
 const isCanvasDragging = ref(false)
@@ -1337,7 +1354,7 @@ function checkAndRestoreBackgroundTasks() {
   
   // 如果节点状态是 processing 但没有任何关联的后台任务，说明轮询丢失了
   // 多角度生成节点有独立轮询机制（pollMultiangleTask），不走 backgroundTaskManager
-  if (props.data?.status === 'processing' && props.data?.extractedFromVideo !== true && props.data?.sourceType !== 'multiangle' && props.data?.localProcessing !== 'spot-heal' && props.data?.taskType !== 'image-hd' && props.data?.taskType !== 'image-panorama' && props.data?.taskType !== 'image-cutout' && nodeTasks.filter(t => (t.type === 'image' || t.type === 'image-hd' || t.type === 'image-panorama' || t.type === 'image-cutout') && (t.status === 'processing' || t.status === 'pending')).length === 0) {
+  if (props.data?.status === 'processing' && props.data?.extractedFromVideo !== true && props.data?.sourceType !== 'multiangle' && props.data?.localProcessing !== 'spot-heal' && props.data?.taskType !== 'image-hd' && props.data?.taskType !== 'image-panorama' && props.data?.taskType !== 'image-cutout' && props.data?.taskType !== 'layer-separation' && nodeTasks.filter(t => (t.type === 'image' || t.type === 'image-hd' || t.type === 'image-panorama' || t.type === 'image-cutout') && (t.status === 'processing' || t.status === 'pending')).length === 0) {
     console.log(`[ImageNode] 节点 ${props.id} 状态为 processing 但无关联任务, 重置为 error`)
     canvasStore.updateNodeData(props.id, {
       status: 'error',
@@ -1348,6 +1365,7 @@ function checkAndRestoreBackgroundTasks() {
 
 onMounted(() => {
   nodeGeometryDisposed = false
+  resumeLayerSeparationJob(canvasStore, { id: props.id, data: props.data })
   restoreDigitalHumanAssetReference()
   elapsedTimeTimer = setInterval(() => {
     elapsedTimeNow.value = Date.now()
@@ -2228,6 +2246,233 @@ async function handleElementEditGenerate(payload) {
   }
 }
 
+// ========== 图层分离 ==========
+const layerComposition = computed(() => props.data?.layerComposition || null)
+const hasLayerComposition = computed(() => layerComposition.value?.status === 'ready' && Array.isArray(layerComposition.value.layers))
+
+
+// 图层分离按租户后台的计费方式统一计费（固定 / 按图层），按用户分组的图片倍率换算
+const layerSeparationBilling = computed(() => {
+  const config = layerSeparationConfig.value || {}
+  const rate = getUserNodeRate('image')
+  return {
+    mode: config.billingMode === 'fixed' ? 'fixed' : 'per_layer',
+    fixed: roundPoints((Number(config.fixedPoints) || 0) * rate),
+    layer: roundPoints((Number(config.layerPoints) || 0) * rate),
+    redraw: roundPoints((Number(config.redrawPoints) || 0) * rate)
+  }
+})
+
+async function ensureLayerSeparationConfig() {
+  const config = await getLayerSeparationConfig()
+  layerSeparationConfig.value = config
+  if (!config?.enabled) throw new Error(translateUi('layerSeparation.notConfigured'))
+  return config
+}
+
+async function openLayerSeparationPanel(sourceUrl, targetNodeId = null) {
+  showImageEditMenu.value = false
+  showLayerMenu.value = false
+  if (!sourceUrl) {
+    showToast(translateUi('uiMessages.m94fe7287211d'), 'error')
+    return
+  }
+  try {
+    await ensureLayerSeparationConfig()
+  } catch (error) {
+    showToast(error.message || translateUi('layerSeparation.notConfigured'), 'error')
+    return
+  }
+  layerSeparationError.value = ''
+  layerSeparationSourceUrl.value = sourceUrl
+  layerSeparationTargetNodeId.value = targetNodeId
+  showLayerSeparationPanel.value = true
+  // 上方留给工具条，下方留给输入面板
+  nextTick(() => focusNodeForLayerTool({ top: 130, bottom: 290 }))
+}
+
+function handleToolbarLayerSeparation() {
+  openLayerSeparationPanel(currentImageUrl.value)
+}
+
+// 模型需要可公网访问的地址：blob/data 先上传，本地文件重新上传
+async function resolveLayerSeparationSource(url) {
+  if (url.startsWith('blob:') || url.startsWith('data:')) {
+    const blob = await (await fetch(url)).blob()
+    const urls = await uploadImages([new File([blob], `layer_source_${Date.now()}.png`, { type: blob.type || 'image/png' })])
+    if (!urls?.[0]) throw new Error(translateUi('uiMessages.m7e89af7db6ea'))
+    return urls[0]
+  }
+  if (needsReupload(url)) return reuploadToCloud(url)
+  return url
+}
+
+function nodeTitleOf(data) {
+  return String(data?.title || data?.label || '').trim() || translateUi('canvas.nodeConfig.imageInput.label')
+}
+
+// 在本节点右侧新建下游图片节点并连线
+function addDownstreamImageNode(data, offsetIndex = 0) {
+  const currentNode = canvasStore.nodes.find(node => node.id === props.id)
+  if (!currentNode) return null
+  const nodeId = `layer_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  canvasStore.addNode({
+    id: nodeId,
+    type: 'image',
+    position: { x: currentNode.position.x + (nodeWidth.value || 380) + 100, y: currentNode.position.y + offsetIndex * 60 },
+    data
+  })
+  canvasStore.addEdge({
+    id: `edge-${props.id}-${nodeId}-${Date.now()}`,
+    source: props.id,
+    target: nodeId,
+    sourceHandle: 'output',
+    targetHandle: 'input',
+    type: 'smoothstep'
+  })
+  return nodeId
+}
+
+async function handleLayerSeparationSubmit({ selections, prompt }) {
+  if (layerSeparationBusy.value) return
+  layerSeparationBusy.value = true
+  layerSeparationError.value = ''
+  try {
+    const image = await resolveLayerSeparationSource(layerSeparationSourceUrl.value)
+    const { jobId } = await startLayerSeparation({ image, selections, prompt })
+    const request = { selections, prompt }
+    let nodeId = layerSeparationTargetNodeId.value
+    if (nodeId) {
+      // 重新分离：覆盖本节点的图层与排版，已合并出的下游节点不受影响
+      canvasStore.updateNodeData(nodeId, {
+        status: 'processing',
+        processingStartedAt: Date.now(),
+        progress: translateUi('layerSeparation.splitting'),
+        taskType: 'layer-separation',
+        error: null,
+        layerComposition: { ...(layerComposition.value || {}), status: 'processing', jobId, request }
+      })
+    } else {
+      const title = translateUi('layerSeparation.outputName', { name: nodeTitleOf(props.data) })
+      nodeId = addDownstreamImageNode({
+        label: title,
+        title,
+        status: 'processing',
+        processingStartedAt: Date.now(),
+        progress: translateUi('layerSeparation.splitting'),
+        taskType: 'layer-separation',
+        sourceType: 'layer-separation',
+        sourceNodeId: props.id,
+        layerComposition: { status: 'processing', jobId, sourceNodeId: props.id, request }
+      })
+      if (!nodeId) throw new Error(translateUi('uiMessages.m6296f3cc1c28'))
+    }
+    trackLayerSeparationJob({
+      canvasStore,
+      nodeId,
+      jobId,
+      onDone: ({ error, failedLayers }) => {
+        if (error) showToast(error.message || translateUi('layerSeparation.splitFailed'), 'error')
+        else if (failedLayers?.length) showToast(translateUi('layerSeparation.partialSuccess', { count: failedLayers.length }), 'warning')
+        else showToast(translateUi('layerSeparation.splitSuccess'), 'success')
+      }
+    })
+    showLayerSeparationPanel.value = false
+    canvasStore.selectNode?.(nodeId)
+  } catch (error) {
+    layerSeparationError.value = error.message || translateUi('layerSeparation.splitFailed')
+  } finally {
+    layerSeparationBusy.value = false
+  }
+}
+
+async function openLayerEditor() {
+  showImageEditMenu.value = false
+  if (!hasLayerComposition.value) return
+  showLayerEditor.value = true
+  // 下方留给操作条，右侧留给图层列表
+  nextTick(() => focusNodeForLayerTool({ top: 110, bottom: 180, right: 280 }))
+  // 重绘按配置的模型计费，编辑器内展示单价
+  ensureLayerSeparationConfig().catch(() => {})
+}
+
+// 原位编辑期间选中其他节点即退出编辑（点画布空白不退出）
+watch(() => canvasStore.selectedNodeId, id => {
+  if (!id || id === props.id) return
+  if (showLayerEditor.value) showLayerEditor.value = false
+  if (showLayerSeparationPanel.value && !layerSeparationBusy.value) showLayerSeparationPanel.value = false
+})
+
+// 把节点图片居中并缩放到可用区域内（四周为浮动工具条、面板预留的屏幕边距）
+function focusNodeForLayerTool({ top = 80, bottom = 80, left = 60, right = 60 } = {}) {
+  const anchor = getElementEditAnchorRect()
+  const paneEl = nodeRef.value?.closest?.('.vue-flow')
+  if (!anchor || !paneEl || !anchor.width || !anchor.height) return
+  const pane = paneEl.getBoundingClientRect()
+  const viewport = getViewport()
+  const flowX = (anchor.left - pane.left - viewport.x) / viewport.zoom
+  const flowY = (anchor.top - pane.top - viewport.y) / viewport.zoom
+  const flowWidth = anchor.width / viewport.zoom
+  const flowHeight = anchor.height / viewport.zoom
+  const availableWidth = Math.max(160, pane.width - left - right)
+  const availableHeight = Math.max(160, pane.height - top - bottom)
+  const zoom = Math.max(0.2, Math.min(2, availableWidth / flowWidth, availableHeight / flowHeight))
+  setViewport({
+    x: left + availableWidth / 2 - (flowX + flowWidth / 2) * zoom,
+    y: top + availableHeight / 2 - (flowY + flowHeight / 2) * zoom,
+    zoom
+  }, { duration: 360 })
+}
+
+function handleLayerCompositionChange(composition) {
+  canvasStore.updateNodeData(props.id, { layerComposition: composition })
+}
+
+// 合并：按当前排版生成新图片放到下游节点，本节点保留图层，随时可再次调整
+async function handleLayerMerge(composition) {
+  if (layerMerging.value) return
+  layerMerging.value = true
+  try {
+    canvasStore.updateNodeData(props.id, { layerComposition: composition })
+    const result = await mergeLayerComposition(toMergePayload(composition))
+    const title = translateUi('layerSeparation.mergedName', { name: nodeTitleOf(props.data) })
+    const nodeId = addDownstreamImageNode({
+      label: title,
+      title,
+      status: 'success',
+      sourceType: 'layer-merge',
+      sourceNodeId: props.id,
+      output: { type: 'image', url: result.url, urls: [result.url] }
+    })
+    // 保持本节点的原位编辑，可继续调整后再次合并出新的下游节点
+    if (!nodeId) throw new Error(translateUi('layerSeparation.mergeFailed'))
+    invalidateCanvasHistory()
+    showToast(translateUi('layerSeparation.mergeSuccess'), 'success')
+  } catch (error) {
+    showToast(error.message || translateUi('layerSeparation.mergeFailed'), 'error')
+  } finally {
+    layerMerging.value = false
+  }
+}
+
+function handleLayerExport(layer) {
+  addDownstreamImageNode({
+    label: layer.label || translateUi('layerSeparation.layer'),
+    title: layer.label || translateUi('layerSeparation.layer'),
+    status: 'success',
+    sourceType: 'layer-export',
+    sourceNodeId: props.id,
+    isTransparent: true,
+    output: { type: 'image', url: layer.url, urls: [layer.url] }
+  }, 1)
+  showToast(translateUi('layerSeparation.exported'), 'success')
+}
+
+function handleLayerReseparate() {
+  showLayerEditor.value = false
+  openLayerSeparationPanel(layerComposition.value?.sourceUrl || currentImageUrl.value, props.id)
+}
+
 function handleToolbarRepaint() {
   console.log('[ImageNode] 工具栏：重绘', props.id)
   enterEditMode('repaint') // 使用蒙版绘制进行重绘
@@ -2667,6 +2912,7 @@ function closeCutoutOptions() {
 
 // 点击外部区域关闭抠图选项弹窗
 function handleClickOutside(event) {
+  if (showLayerMenu.value && !event.target.closest('.layer-menu-wrapper')) showLayerMenu.value = false
   if (showImageEditMenu.value) {
     const menu = event.target.closest('.image-edit-dropdown')
     const trigger = event.target.closest('.image-edit-menu-wrapper')
@@ -4344,6 +4590,28 @@ const outputImages = computed(() => {
 
 // 源图片（上传的）
 const sourceImages = computed(() => props.data.sourceImages || [])
+
+// 节点标题右侧显示原图分辨率（需在 sourceImages/outputImages 定义之后，immediate 会立即读取）：图层分离结果 → 节点记录的原始尺寸 → 读取原图测量
+const measuredImageSize = ref(null)
+watch(() => currentImageUrl.value, url => {
+  measuredImageSize.value = null
+  if (!url || layerComposition.value?.width || props.data?.originalWidth || props.data?.imageWidth) return
+  const original = getOriginalImageUrl(url) || url
+  const target = original.startsWith('/api/') ? getApiUrl(original) : original
+  loadImageNaturalSize(target).then(size => {
+    if (currentImageUrl.value === url) measuredImageSize.value = size
+  })
+}, { immediate: true })
+const mediaResolutionText = computed(() => {
+  if (!currentImageUrl.value) return ''
+  const composition = layerComposition.value
+  if (composition?.width && composition?.height) return formatResolution(composition.width, composition.height)
+  const data = props.data || {}
+  const width = data.originalWidth || data.imageWidth
+  const height = data.originalHeight || data.imageHeight
+  if (width && height) return formatResolution(width, height)
+  return measuredImageSize.value ? formatResolution(measuredImageSize.value.width, measuredImageSize.value.height) : ''
+})
 
 const previewDevicePixelRatio = computed(() => {
   if (typeof window === 'undefined') return 1
@@ -7828,7 +8096,45 @@ async function handleDrop(event) {
     />
     
     <!-- 图片工具栏（高清为左侧第一项） -->
-    <div v-show="showToolbar && !showElementEditOverlay" class="image-toolbar">
+    <div v-show="showToolbar && !showElementEditOverlay && !showLayerEditor && !showLayerSeparationPanel" class="image-toolbar">
+      <!-- 图层分离：已分离的节点显示「编辑图层」下拉（含再次图层分离），否则只显示「图层分离」 -->
+      <div v-if="hasLayerComposition" class="toolbar-btn-wrapper layer-menu-wrapper">
+        <button
+          class="toolbar-btn"
+          :class="{ active: showLayerMenu }"
+          :title="translateUi('layerSeparation.editLayers')"
+          @mousedown.stop.prevent="showLayerMenu = !showLayerMenu"
+          @click.stop.prevent
+        >
+          <Layers :size="16" :stroke-width="1.5" />
+          <span>{{ translateUi('layerSeparation.editLayers') }}</span>
+          <svg class="toolbar-dropdown-arrow" :class="{ open: showLayerMenu }" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div v-if="showLayerMenu" class="image-edit-dropdown" @click.stop.prevent @mousedown.stop.prevent>
+          <button class="image-edit-dropdown-item" @click="showLayerMenu = false; openLayerEditor()">
+            <SquarePen :size="16" :stroke-width="1.5" />
+            <span>{{ translateUi('layerSeparation.editLayers') }}</span>
+          </button>
+          <button class="image-edit-dropdown-item" data-feature-id="image-tool:layerSeparation" @click="showLayerMenu = false; handleToolbarLayerSeparation()">
+            <Layers :size="16" :stroke-width="1.5" />
+            <span>{{ translateUi('layerSeparation.title') }}</span>
+          </button>
+        </div>
+      </div>
+      <button
+        v-else
+        class="toolbar-btn"
+        data-feature-id="image-tool:layerSeparation"
+        :title="translateUi('layerSeparation.title')"
+        @mousedown.stop.prevent="handleToolbarLayerSeparation"
+        @click.stop.prevent
+      >
+        <Layers :size="16" :stroke-width="1.5" />
+        <span>{{ translateUi('layerSeparation.title') }}</span>
+      </button>
+      <div class="toolbar-divider"></div>
       <button
         class="toolbar-btn"
         :title="translateUi('uiMessages.med01d6ef6071')"
@@ -8160,6 +8466,20 @@ async function handleDrop(event) {
       @generate="handleElementEditGenerate"
     />
 
+    <LayerSeparationPanel
+      v-if="showLayerSeparationPanel"
+      :image-url="layerSeparationSourceUrl"
+      :busy="layerSeparationBusy"
+      :error="layerSeparationError"
+      :billing-mode="layerSeparationBilling.mode"
+      :fixed-cost="layerSeparationBilling.fixed"
+      :layer-cost="layerSeparationBilling.layer"
+      :max-selections="layerSeparationConfig?.maxLayers || 6"
+      :get-anchor-rect="getElementEditAnchorRect"
+      @close="!layerSeparationBusy && (showLayerSeparationPanel = false)"
+      @submit="handleLayerSeparationSubmit"
+    />
+
     <div v-if="showSeedanceQuickBadge" class="seedance-review-badge" :class="{ expired: seedanceQuickAssetStatus === 'expired' }">
       {{ seedanceQuickBadgeText }}
     </div>
@@ -8199,7 +8519,8 @@ async function handleDrop(event) {
       @apply-angle="handlePose3DApplyAngle"
     />
     
-    <!-- 节点标签 -->
+    <!-- 节点标签（右侧显示原始分辨率） -->
+    <div class="node-label-row">
     <div 
       v-if="!isEditingLabel" 
       class="node-label"
@@ -8219,6 +8540,8 @@ async function handleDrop(event) {
       @click.stop
       @mousedown.stop
     />
+    <span v-if="mediaResolutionText" class="node-resolution" :title="mediaResolutionText">{{ mediaResolutionText }}</span>
+    </div>
     
     <!-- 节点主体 -->
     <div class="node-wrapper" ref="nodeWrapperRef">
@@ -8398,6 +8721,7 @@ async function handleDrop(event) {
               }"
             >
               <button
+                v-if="!showLayerEditor"
                 type="button"
                 class="preview-output-image-btn output-image-action-btn"
                 :title="translateUi('uiMessages.me29abde62fe1')"
@@ -8413,7 +8737,7 @@ async function handleDrop(event) {
                 </svg>
               </button>
               <button
-                v-if="!props.data?.readonly"
+                v-if="!props.data?.readonly && !showLayerEditor"
                 type="button"
                 class="replace-output-image-btn output-image-action-btn"
                 :title="translateUi('uiMessages.mdbc39d0565e7')"
@@ -8444,6 +8768,18 @@ async function handleDrop(event) {
                 />
                 <div v-else class="image-placeholder preview-image" />
               </template>
+              <LayerCompositionEditor
+                v-if="showLayerEditor && hasLayerComposition"
+                :composition="layerComposition"
+                :layer-cost="layerSeparationBilling.redraw"
+                :merging="layerMerging"
+                @close="showLayerEditor = false"
+                @change="handleLayerCompositionChange"
+                @merge="handleLayerMerge"
+                @export-layer="handleLayerExport"
+                @reseparate="handleLayerReseparate"
+              />
+              <LayerCompositionPreview v-else-if="hasLayerComposition && isNodeVisible" :composition="layerComposition" />
               <div v-if="data._editSaving" class="edit-saving-badge">
                 <svg class="edit-saving-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>
                 {{ translateUi('uiMessages.ma1a1720d3eb5') }}
@@ -8535,7 +8871,7 @@ async function handleDrop(event) {
     <!-- 底部配置面板（仅输出节点选中时显示，拖动和缩放时隐藏） -->
     <Teleport to="body" :disabled="!isConfigPanelExpanded">
     <div
-      v-if="showConfigPanel"
+      v-if="showConfigPanel && !showLayerEditor && !showLayerSeparationPanel"
       ref="configPanelRef"
       class="config-panel"
       :class="{
@@ -9717,6 +10053,29 @@ async function handleDrop(event) {
   height: 20px;
   background: #3a3a3a;
   margin: 0 6px;
+}
+
+/* 节点标题行右侧的原始分辨率 */
+.node-label-row {
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.node-resolution {
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  line-height: 20px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--canvas-text-tertiary, #8a8a8a);
+  opacity: 0.85;
+  pointer-events: none;
 }
 
 /* 节点标签 */
