@@ -91,7 +91,7 @@ import { getElementEditConfig } from '@/api/canvas/elementEdit.js'
 import LayerCompositionPreview from '../LayerCompositionPreview.vue'
 import { getLayerSeparationConfig, mergeLayerComposition, startLayerSeparation } from '@/api/canvas/layerSeparation.js'
 import { resumeLayerSeparationJob, trackLayerSeparationJob } from '@/utils/layerSeparationJobs.js'
-import { toMergePayload } from '@/utils/layerComposition.js'
+import { isEditableTextLayer, layerColorFilter, needsRenderedLayerMerge, toMergePayload } from '@/utils/layerComposition.js'
 const LayerSeparationPanel = defineAsyncComponent(() => import('../LayerSeparationPanel.vue'))
 const LayerCompositionEditor = defineAsyncComponent(() => import('../LayerCompositionEditor.vue'))
 import { findClosestAspectRatio } from '@/utils/aspectRatio.js'
@@ -2388,13 +2388,20 @@ async function handleLayerSeparationSubmit({ selections, prompt }) {
 
 async function openLayerEditor() {
   showImageEditMenu.value = false
-  if (!hasLayerComposition.value) return
+  if (!hasLayerComposition.value || props.data?.readonly) return
   showLayerEditor.value = true
   // 下方留给操作条，右侧留给图层列表
   nextTick(() => focusNodeForLayerTool({ top: 110, bottom: 180, right: 280 }))
   // 重绘按配置的模型计费，编辑器内展示单价
   ensureLayerSeparationConfig().catch(() => {})
 }
+
+watch(() => layerComposition.value?.status, (status, previousStatus) => {
+  if (status !== 'ready' || previousStatus !== 'processing' || props.data?.readonly) return
+  if (canvasStore.selectedNodeId && canvasStore.selectedNodeId !== props.id) return
+  canvasStore.selectNode(props.id)
+  openLayerEditor()
+}, { flush: 'post' })
 
 // 原位编辑期间选中其他节点即退出编辑（点画布空白不退出）
 watch(() => canvasStore.selectedNodeId, id => {
@@ -2434,7 +2441,15 @@ async function handleLayerMerge(composition) {
   layerMerging.value = true
   try {
     canvasStore.updateNodeData(props.id, { layerComposition: composition })
-    const result = await mergeLayerComposition(toMergePayload(composition))
+    let result
+    if (needsRenderedLayerMerge(composition.layers)) {
+      const { renderLayerCompositionPng } = await import('@/utils/layerCompositionRender.js')
+      const blob = await renderLayerCompositionPng(composition)
+      result = await uploadCanvasMedia(new File([blob], 'layer-composition.png', { type: 'image/png' }), 'image')
+    } else {
+      result = await mergeLayerComposition(toMergePayload(composition))
+    }
+    const keepEditing = showLayerEditor.value && canvasStore.selectedNodeId === props.id
     const title = translateUi('layerSeparation.mergedName', { name: nodeTitleOf(props.data) })
     const nodeId = addDownstreamImageNode({
       label: title,
@@ -2446,6 +2461,7 @@ async function handleLayerMerge(composition) {
     })
     // 保持本节点的原位编辑，可继续调整后再次合并出新的下游节点
     if (!nodeId) throw new Error(translateUi('layerSeparation.mergeFailed'))
+    if (keepEditing) canvasStore.selectNode(props.id)
     invalidateCanvasHistory()
     showToast(translateUi('layerSeparation.mergeSuccess'), 'success')
   } catch (error) {
@@ -2455,17 +2471,28 @@ async function handleLayerMerge(composition) {
   }
 }
 
-function handleLayerExport(layer) {
-  addDownstreamImageNode({
-    label: layer.label || translateUi('layerSeparation.layer'),
-    title: layer.label || translateUi('layerSeparation.layer'),
-    status: 'success',
-    sourceType: 'layer-export',
-    sourceNodeId: props.id,
-    isTransparent: true,
-    output: { type: 'image', url: layer.url, urls: [layer.url] }
-  }, 1)
-  showToast(translateUi('layerSeparation.exported'), 'success')
+async function handleLayerExport(layer) {
+  try {
+    let url = layer.url
+    if (isEditableTextLayer(layer) || layerColorFilter(layer) !== 'none') {
+      const { renderLayerPng } = await import('@/utils/layerCompositionRender.js')
+      const blob = await renderLayerPng(layer)
+      const result = await uploadCanvasMedia(new File([blob], 'layer.png', { type: 'image/png' }), 'image')
+      url = result.url
+    }
+    const nodeId = addDownstreamImageNode({
+      label: layer.label || translateUi('layerSeparation.layer'),
+      title: layer.label || translateUi('layerSeparation.layer'),
+      status: 'success',
+      sourceType: 'layer-export',
+      sourceNodeId: props.id,
+      isTransparent: true,
+      output: { type: 'image', url, urls: [url] }
+    }, 1)
+    if (nodeId) showToast(translateUi('layerSeparation.exported'), 'success')
+  } catch (error) {
+    showToast(error.message || translateUi('layerSeparation.exportFailed'), 'error')
+  }
 }
 
 function handleLayerReseparate() {
@@ -8771,6 +8798,7 @@ async function handleDrop(event) {
               <LayerCompositionEditor
                 v-if="showLayerEditor && hasLayerComposition"
                 :composition="layerComposition"
+                :title="nodeTitleOf(props.data)"
                 :layer-cost="layerSeparationBilling.redraw"
                 :merging="layerMerging"
                 @close="showLayerEditor = false"

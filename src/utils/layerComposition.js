@@ -78,21 +78,72 @@ export function fitLayerToCanvas(layer, canvasWidth, canvasHeight) {
 export function resizeLayerFromCorner(start, corner, dx, dy, keepRatio = true) {
   const signX = corner.includes('left') ? -1 : 1
   const signY = corner.includes('top') ? -1 : 1
-  let width = Math.max(MIN_LAYER_SIZE, start.width + signX * dx)
-  let height = Math.max(MIN_LAYER_SIZE, start.height + signY * dy)
+  const angle = (start.rotation || 0) * Math.PI / 180
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const localDx = dx * cos + dy * sin
+  const localDy = -dx * sin + dy * cos
+  let width = Math.max(MIN_LAYER_SIZE, start.width + signX * localDx)
+  let height = Math.max(MIN_LAYER_SIZE, start.height + signY * localDy)
   if (keepRatio) {
     const ratio = start.width / start.height
     const scale = Math.max(width / start.width, height / start.height)
     width = Math.max(MIN_LAYER_SIZE, start.width * scale)
     height = Math.max(MIN_LAYER_SIZE, width / ratio)
   }
-  const x = signX < 0 ? start.x + start.width - width : start.x
-  const y = signY < 0 ? start.y + start.height - height : start.y
+  const centerDx = signX * (width - start.width) / 2
+  const centerDy = signY * (height - start.height) / 2
+  const x = start.x + (start.width - width) / 2 + centerDx * cos - centerDy * sin
+  const y = start.y + (start.height - height) / 2 + centerDx * sin + centerDy * cos
   return { ...start, x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
 }
 
 export function rotateLayer(layer, degrees = 90) {
   return { ...layer, rotation: (((Number(layer.rotation) || 0) + degrees) % 360 + 360) % 360 }
+}
+
+export function rotateLayerFromPointer(layer, center, start, current) {
+  const startAngle = Math.atan2(start.y - center.y, start.x - center.x)
+  const currentAngle = Math.atan2(current.y - center.y, current.x - center.x)
+  const { rotation } = rotateLayer(layer, (currentAngle - startAngle) * 180 / Math.PI)
+  return { rotation: Math.round(rotation * 10) / 10 % 360 }
+}
+
+// 分离模型识别出的文字仍然是一张透明图片。新建文字层才没有图片 URL。
+export function isEditableTextLayer(layer) {
+  return layer?.type === 'text' && !layer.url
+}
+
+export function layerColorValues({ hue = 0, saturation = 100, brightness = 100 }) {
+  return { hue, saturation, brightness }
+}
+
+export function layerColorFilter(layer) {
+  const { hue, saturation, brightness } = layerColorValues(layer)
+  if (hue === 0 && saturation === 100 && brightness === 100) return 'none'
+  return `hue-rotate(${hue}deg) saturate(${saturation}%) brightness(${brightness}%)`
+}
+
+export function needsRenderedLayerMerge(layers) {
+  return layers.length > 50 || layers.some(layer => layer.visible !== false && (isEditableTextLayer(layer) || layerColorFilter(layer) !== 'none'))
+}
+
+export function layerPercentStyle(layer, index, width, height) {
+  return {
+    left: `${layer.x / width * 100}%`,
+    top: `${layer.y / height * 100}%`,
+    width: `${layer.width / width * 100}%`,
+    height: `${layer.height / height * 100}%`,
+    transform: `rotate(${layer.rotation || 0}deg)`,
+    zIndex: index + 1
+  }
+}
+
+export function layerContentStyle(layer) {
+  return {
+    transform: `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
+    filter: layerColorFilter(layer)
+  }
 }
 
 // 提交合并时只带服务端需要的字段

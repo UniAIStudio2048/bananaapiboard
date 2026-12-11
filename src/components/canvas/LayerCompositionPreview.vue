@@ -1,5 +1,7 @@
 <script setup>
 import { computed } from 'vue'
+import LayerTextContent from './LayerTextContent.vue'
+import { isEditableTextLayer, layerContentStyle, layerPercentStyle } from '@/utils/layerComposition.js'
 
 // 图层分离节点的实时排版预览：按百分比定位，随节点尺寸缩放，与 object-fit: contain 的原图对齐
 const props = defineProps({
@@ -8,18 +10,7 @@ const props = defineProps({
 
 const width = computed(() => Number(props.composition.width) || 1)
 const height = computed(() => Number(props.composition.height) || 1)
-const visibleLayers = computed(() => (props.composition.layers || []).filter(layer => layer.visible !== false && layer.url))
-
-function layerStyle(layer, index) {
-  return {
-    left: `${layer.x / width.value * 100}%`,
-    top: `${layer.y / height.value * 100}%`,
-    width: `${layer.width / width.value * 100}%`,
-    height: `${layer.height / height.value * 100}%`,
-    transform: `rotate(${layer.rotation || 0}deg) scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-    zIndex: index + 1
-  }
-}
+const visibleLayers = computed(() => (props.composition.layers || []).filter(layer => layer.visible !== false && (layer.url || isEditableTextLayer(layer))))
 </script>
 
 <template>
@@ -32,15 +23,15 @@ function layerStyle(layer, index) {
         alt=""
         draggable="false"
       />
-      <img
+      <div
         v-for="(layer, index) in visibleLayers"
         :key="layer.id"
         class="lcp-layer"
-        :src="layer.url"
-        :style="layerStyle(layer, index)"
-        alt=""
-        draggable="false"
-      />
+        :style="layerPercentStyle(layer, index, width, height)"
+      >
+        <LayerTextContent v-if="isEditableTextLayer(layer)" :layer="layer" :style="layerContentStyle(layer)" />
+        <img v-else :src="layer.url" :style="layerContentStyle(layer)" alt="" draggable="false" />
+      </div>
     </div>
   </div>
 </template>
@@ -50,5 +41,6 @@ function layerStyle(layer, index) {
 .lcp-frame { position: relative; flex: none; overflow: hidden;
   background: repeating-conic-gradient(rgba(128, 128, 128, 0.18) 0% 25%, transparent 0% 50%) 50% / 12px 12px; }
 .lcp-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
-.lcp-layer { position: absolute; object-fit: fill; transform-origin: center center; }
+.lcp-layer { position: absolute; transform-origin: center center; }
+.lcp-layer img { display: block; width: 100%; height: 100%; object-fit: fill; }
 </style>

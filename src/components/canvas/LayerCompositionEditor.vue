@@ -1,6 +1,6 @@
 <script setup>
 import { t as translateUi } from '@/i18n'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ArrowDownToLine,
   ArrowUpToLine,
@@ -19,8 +19,10 @@ import {
   Redo2,
   RefreshCw,
   RotateCw,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  Type,
   Undo2,
   X,
   Zap
@@ -30,22 +32,38 @@ import { startLayerRedraw, waitForLayerJob } from '@/api/canvas/layerSeparation.
 import {
   duplicateLayer,
   fitLayerToCanvas,
+  isEditableTextLayer,
+  layerColorFilter,
+  layerColorValues,
+  layerContentStyle,
+  layerPercentStyle,
   reorderLayer,
   resizeLayerFromCorner,
   rotateLayer,
+  rotateLayerFromPointer,
   updateLayer
 } from '@/utils/layerComposition.js'
+import { renderLayerCompositionPsd, renderLayerPng } from '@/utils/layerCompositionRender.js'
+import { LAYER_TEXT_FONTS } from '@/utils/layerText.js'
+import harmonyFontLicenseUrl from '@/assets/layer-fonts/LICENSE-HarmonyOS-Sans.txt?url'
+import LayerTextContent from './LayerTextContent.vue'
 
 // 原位编辑：图层直接在画布节点上拖动/缩放（随画布缩放平移），
 // 浮动工具条、图层列表和底部操作条按节点在屏幕上的位置定位，保持固定大小。
 const props = defineProps({
   composition: { type: Object, required: true },
+  title: { type: String, default: '' },
   layerCost: { type: Number, default: 0 },
   merging: { type: Boolean, default: false }
 })
 const emit = defineEmits(['close', 'change', 'merge', 'export-layer', 'reseparate'])
 
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+const COLOR_CONTROLS = [
+  { key: 'hue', min: -180, max: 180, unit: '°' },
+  { key: 'saturation', min: 0, max: 200, unit: '%' },
+  { key: 'brightness', min: 0, max: 200, unit: '%' }
+]
 const layers = ref([])
 const background = ref(null)
 const selectedId = ref(null)
@@ -60,7 +78,12 @@ const messageIsError = ref(false)
 const confirmReseparate = ref(false)
 const frameRef = ref(null)
 const frameRect = ref(null)
+const colorOpen = ref(false)
+const exportingPsd = ref(false)
+const layerDraft = ref({})
+const textInput = ref(null)
 let gesture = null
+let editingTextId = null
 let rafId = 0
 
 function load() {
@@ -77,21 +100,14 @@ watch(() => `${props.composition.jobId || ''}|${props.composition.status || ''}`
 const width = computed(() => Number(props.composition.width) || 1)
 const height = computed(() => Number(props.composition.height) || 1)
 const selected = computed(() => layers.value.find(layer => layer.id === selectedId.value) || null)
+const selectedText = computed(() => isEditableTextLayer(selected.value))
+const selectedFontUnavailable = computed(() => selected.value?.fontFamily && !LAYER_TEXT_FONTS.some(font => font.family === selected.value.fontFamily))
+const selectedDraft = computed(() => ({ ...selected.value, ...layerDraft.value }))
+const selectedColors = computed(() => layerColorValues(selectedDraft.value))
 const orderedForList = computed(() => layers.value.slice().reverse())
 const failedLayers = computed(() => props.composition.failedLayers || [])
 // 屏幕像素 / 原图像素（含画布缩放）
 const screenScale = computed(() => frameRect.value ? frameRect.value.width / width.value : 1)
-
-function percentStyle(layer, index) {
-  return {
-    left: `${layer.x / width.value * 100}%`,
-    top: `${layer.y / height.value * 100}%`,
-    width: `${layer.width / width.value * 100}%`,
-    height: `${layer.height / height.value * 100}%`,
-    transform: `rotate(${layer.rotation || 0}deg) scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`,
-    zIndex: index + 1
-  }
-}
 
 const viewportClamp = (value, size, max) => Math.max(8, Math.min(value, max - size - 8))
 
@@ -100,9 +116,11 @@ const toolbarStyle = computed(() => {
   const layer = selected.value
   if (!rect || !layer) return null
   const k = screenScale.value
+  const angle = (layer.rotation || 0) * Math.PI / 180
+  const halfHeight = (Math.abs(layer.width * Math.sin(angle)) + Math.abs(layer.height * Math.cos(angle))) / 2
   return {
-    left: `${rect.left + (layer.x + layer.width / 2) * k}px`,
-    top: `${Math.max(64, rect.top + layer.y * k - 10)}px`
+    left: `${viewportClamp(rect.left + (layer.x + layer.width / 2) * k - 156, 312, window.innerWidth) + 156}px`,
+    top: `${Math.max(64, rect.top + (layer.y + layer.height / 2 - halfHeight) * k - 32)}px`
   }
 })
 const bottomBarStyle = computed(() => {
@@ -117,7 +135,7 @@ const panelStyle = computed(() => {
   const rect = frameRect.value
   if (!rect) return null
   return {
-    left: `${viewportClamp(rect.right + 14, 220, window.innerWidth)}px`,
+    left: `${viewportClamp(rect.right + 14, 248, window.innerWidth)}px`,
     top: `${viewportClamp(rect.top, 120, window.innerHeight)}px`
   }
 })
@@ -204,7 +222,7 @@ function duplicate(id = selectedId.value) {
 }
 
 function toggleVisible(id) {
-  apply(updateLayer(layers.value, id, layer => ({ visible: !layer.visible })))
+  apply(updateLayer(layers.value, id, layer => ({ visible: layer.visible === false })))
 }
 
 function toggleBackground() {
@@ -212,39 +230,112 @@ function toggleBackground() {
 }
 
 function selectLayer(id) {
-  if (selectedId.value !== id) redrawOpen.value = false
+  if (selectedId.value !== id) {
+    redrawOpen.value = false
+    colorOpen.value = false
+    layerDraft.value = {}
+    editingTextId = null
+  }
   selectedId.value = id
   contextMenu.value = null
 }
 
+async function addTextLayer() {
+  const text = translateUi('layerSeparation.newText')
+  const textWidth = Math.max(4, Math.round(width.value * 0.6))
+  const textHeight = Math.max(4, Math.round(height.value * 0.16))
+  const layer = {
+    id: `text_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`, type: 'text', label: text, text,
+    fontFamily: LAYER_TEXT_FONTS[0].family, color: '#ffffff', visible: true,
+    x: Math.round((width.value - textWidth) / 2), y: Math.round((height.value - textHeight) / 2),
+    width: textWidth, height: textHeight
+  }
+  apply([...layers.value, layer])
+  selectLayer(layer.id)
+  await nextTick()
+  textInput.value?.focus()
+  textInput.value?.select()
+}
+
+function previewAdjustment(key, value) {
+  layerDraft.value = { ...layerDraft.value, [key]: value }
+}
+
+function commitAdjustment(key, value) {
+  layerDraft.value = {}
+  if (!selected.value || selected.value[key] === value) return
+  patchSelected({ [key]: value })
+}
+
+function editText(text) {
+  const layer = selected.value
+  if (!layer || layer.text === text) return
+  const label = text.trim().split('\n')[0] || translateUi('layerSeparation.newText')
+  const next = updateLayer(layers.value, layer.id, { label, text })
+  // 一次连续输入共用一条撤销记录，每次输入都同步更新画布节点。
+  if (editingTextId !== layer.id) {
+    editingTextId = layer.id
+    apply(next)
+  } else {
+    layers.value = next
+    emitChange()
+  }
+}
+
+function commitRotation(event) {
+  const angle = event.target.valueAsNumber
+  if (!Number.isFinite(angle)) {
+    event.target.value = selected.value.rotation || 0
+    return
+  }
+  const { rotation } = rotateLayer({ rotation: 0 }, angle)
+  event.target.value = rotation
+  if (rotation !== (selected.value.rotation || 0)) patchSelected({ rotation })
+}
+
 // ---------- 拖动与缩放（在节点上进行，屏幕位移按画布缩放换算回原图像素） ----------
 function startGesture(event, layer, corner = null) {
-  if (event.button !== 0 || redrawing.value[layer.id]) return
+  if (event.button !== 0 || gesture || redrawing.value[layer.id]) return
+  const rect = frameRect.value
+  if (!rect) return
   selectLayer(layer.id)
-  gesture = { id: layer.id, corner, startX: event.clientX, startY: event.clientY, start: { ...layer }, before: snapshot(), moved: false }
+  const scale = screenScale.value
+  const center = { x: rect.left + (layer.x + layer.width / 2) * scale, y: rect.top + (layer.y + layer.height / 2) * scale }
+  const pointer = { x: event.clientX, y: event.clientY }
+  gesture = { id: layer.id, pointerId: event.pointerId, corner, pointer, center, scale, start: { ...layer }, before: snapshot(), moved: false }
   window.addEventListener('pointermove', onGestureMove)
   window.addEventListener('pointerup', endGesture)
   window.addEventListener('pointercancel', endGesture)
 }
 
 function onGestureMove(event) {
-  if (!gesture) return
-  if (!gesture.moved && Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 2) return
+  if (!gesture || event.pointerId !== gesture.pointerId) return
+  const moveX = event.clientX - gesture.pointer.x
+  const moveY = event.clientY - gesture.pointer.y
+  if (!gesture.moved && Math.hypot(moveX, moveY) < 2) return
   gesture.moved = true
-  const dx = (event.clientX - gesture.startX) / screenScale.value
-  const dy = (event.clientY - gesture.startY) / screenScale.value
-  const next = gesture.corner
-    ? resizeLayerFromCorner(gesture.start, gesture.corner, dx, dy, !event.shiftKey)
-    : { ...gesture.start, x: Math.round(gesture.start.x + dx), y: Math.round(gesture.start.y + dy) }
+  const { start, corner, scale, center, pointer } = gesture
+  if (corner === 'rotate') {
+    const next = rotateLayerFromPointer(start, center, pointer, { x: event.clientX, y: event.clientY })
+    layers.value = updateLayer(layers.value, gesture.id, next)
+    return
+  }
+  const dx = moveX / scale
+  const dy = moveY / scale
+  const next = corner
+    ? resizeLayerFromCorner(start, corner, dx, dy, !event.shiftKey)
+    : { x: Math.round(start.x + dx), y: Math.round(start.y + dy) }
   layers.value = updateLayer(layers.value, gesture.id, next)
 }
 
-function endGesture() {
+function endGesture(event) {
+  if (event && gesture && event.pointerId !== gesture.pointerId) return
   window.removeEventListener('pointermove', onGestureMove)
   window.removeEventListener('pointerup', endGesture)
   window.removeEventListener('pointercancel', endGesture)
   if (gesture?.moved) {
     undoStack.value.push(gesture.before)
+    if (undoStack.value.length > 100) undoStack.value.shift()
     redoStack.value = []
     emitChange()
   }
@@ -252,9 +343,7 @@ function endGesture() {
 }
 
 function onFramePointerDown() {
-  selectedId.value = null
-  redrawOpen.value = false
-  contextMenu.value = null
+  selectLayer(null)
 }
 
 function openContextMenu(event, layer) {
@@ -278,16 +367,47 @@ function runMenu(action) {
 
 // ---------- 图层工具 ----------
 async function downloadLayer(layer = selected.value) {
-  if (!layer?.url) return
-  const name = `${(layer.label || 'layer').replace(/[\\/:*?"<>|]/g, '_')}.png`
+  if (!layer) return
+  const name = `${safeFileName(layer.label || translateUi('layerSeparation.layer'))}.png`
+  const render = isEditableTextLayer(layer) || layerColorFilter(layer) !== 'none'
   try {
+    if (render) {
+      saveBlob(await renderLayerPng(layer), name)
+      return
+    }
     const response = await fetch(layer.url, { mode: 'cors' })
     if (!response.ok) throw new Error(String(response.status))
-    const href = URL.createObjectURL(await response.blob())
-    Object.assign(document.createElement('a'), { href, download: name }).click()
-    setTimeout(() => URL.revokeObjectURL(href), 1000)
+    saveBlob(await response.blob(), name)
   } catch {
-    window.open(layer.url, '_blank', 'noopener')
+    if (render) setMessage(translateUi('layerSeparation.exportFailed'), true)
+    else window.open(layer.url, '_blank', 'noopener')
+  }
+}
+
+function safeFileName(name) {
+  return name.replace(/[\\/:*?"<>|]/g, '_')
+}
+
+function saveBlob(blob, name) {
+  const href = URL.createObjectURL(blob)
+  Object.assign(document.createElement('a'), { href, download: name }).click()
+  setTimeout(() => URL.revokeObjectURL(href), 1000)
+}
+
+async function downloadPsd() {
+  if (exportingPsd.value) return
+  exportingPsd.value = true
+  setMessage('')
+  try {
+    const blob = await renderLayerCompositionPsd(currentComposition(), {
+      background: translateUi('layerSeparation.background'),
+      layer: translateUi('layerSeparation.layer')
+    })
+    saveBlob(blob, `${safeFileName(props.title || translateUi('layerSeparation.layers'))}.psd`)
+  } catch {
+    setMessage(translateUi('layerSeparation.psdFailed'), true)
+  } finally {
+    exportingPsd.value = false
   }
 }
 
@@ -340,7 +460,8 @@ function merge() {
 // ---------- 键盘（捕获阶段拦截，避免触发画布自身的撤销、删除等快捷键） ----------
 function onKeydown(event) {
   const tag = event.target?.tagName
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || event.target?.isContentEditable) {
+  if (event.target?.classList?.contains('lce-rotation-handle') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) {
     if (event.key === 'Escape') event.target.blur()
     return
   }
@@ -351,7 +472,8 @@ function onKeydown(event) {
     if (contextMenu.value) contextMenu.value = null
     else if (confirmReseparate.value) confirmReseparate.value = false
     else if (redrawOpen.value) redrawOpen.value = false
-    else if (selectedId.value) selectedId.value = null
+    else if (colorOpen.value) colorOpen.value = false
+    else if (selectedId.value) selectLayer(null)
     else emit('close')
   } else if (mod && key.toLowerCase() === 'z') {
     event.shiftKey ? redo() : undo()
@@ -416,28 +538,46 @@ onBeforeUnmount(() => {
       />
       <div
         v-for="(layer, index) in layers"
-        v-show="layer.visible"
+        v-show="layer.visible !== false"
         :key="layer.id"
         class="lce-layer nodrag nopan"
-        :class="{ selected: layer.id === selectedId, busy: !!redrawing[layer.id] }"
-        :style="percentStyle(layer, index)"
+        :class="{ busy: !!redrawing[layer.id] }"
+        :style="layerPercentStyle(layer, index, width, height)"
         @pointerdown.stop="startGesture($event, layer)"
         @mousedown.stop
         @contextmenu.prevent.stop="openContextMenu($event, layer)"
       >
-        <img :src="layer.url" alt="" draggable="false" />
-        <template v-if="layer.id === selectedId && !redrawing[layer.id]">
+        <LayerTextContent
+          v-if="isEditableTextLayer(layer)"
+          :layer="layer.id === selectedId ? selectedDraft : layer"
+          :style="layerContentStyle(layer)"
+        />
+        <img v-else :src="layer.url" :style="layerContentStyle(layer.id === selectedId ? selectedDraft : layer)" alt="" draggable="false" />
+        <span v-if="redrawing[layer.id]" class="lce-layer-busy"><span class="lce-spinner" /></span>
+      </div>
+      <div v-if="selected && selected.visible !== false" class="lce-selection nodrag nopan" :style="layerPercentStyle(selected, layers.length, width, height)">
+        <template v-if="!redrawing[selected.id]">
           <span
             v-for="corner in CORNERS"
             :key="corner"
             class="lce-handle"
             :class="corner"
             role="presentation"
-            @pointerdown.stop="startGesture($event, layer, corner)"
+            @pointerdown.stop="startGesture($event, selected, corner)"
             @mousedown.stop
           />
+          <button
+            type="button"
+            class="lce-rotation-handle"
+            :title="translateUi('layerSeparation.freeRotation')"
+            :aria-label="translateUi('layerSeparation.freeRotation')"
+            @pointerdown.stop.prevent="startGesture($event, selected, 'rotate')"
+            @mousedown.stop
+            @click.stop="$event.detail === 0 && patchSelected(rotateLayer)"
+            @keydown.left.stop.prevent="patchSelected(layer => rotateLayer(layer, -1))"
+            @keydown.right.stop.prevent="patchSelected(layer => rotateLayer(layer, 1))"
+          ><RotateCw :size="11" :stroke-width="1.7" /></button>
         </template>
-        <span v-if="redrawing[layer.id]" class="lce-layer-busy"><span class="lce-spinner" /></span>
       </div>
       <div class="lce-locked-hint"><Lock :size="11" :stroke-width="1.8" />{{ translateUi('layerSeparation.backgroundLocked') }}</div>
     </div>
@@ -447,17 +587,26 @@ onBeforeUnmount(() => {
         <!-- 选中图层的浮动工具条 -->
         <div v-if="selected && toolbarStyle" class="lce-toolbar" :style="toolbarStyle" @pointerdown.stop @wheel.stop>
           <div class="lce-toolbar-row">
-            <button type="button" class="lce-text-btn" :class="{ active: redrawOpen }" :disabled="!!redrawing[selected.id]" @click="openRedraw">
+            <button v-if="!selectedText" type="button" class="lce-text-btn" :class="{ active: redrawOpen }" :disabled="!!redrawing[selected.id]" @click="openRedraw">
               <Sparkles :size="15" :stroke-width="1.6" />{{ redrawing[selected.id] || translateUi('layerSeparation.redraw') }}
             </button>
-            <span class="lce-divider" />
+            <span v-if="!selectedText" class="lce-divider" />
             <button type="button" class="lce-icon-btn" :title="translateUi('layerSeparation.rotate')" :aria-label="translateUi('layerSeparation.rotate')" @click="patchSelected(rotateLayer)"><RotateCw :size="15" :stroke-width="1.6" /></button>
+            <label class="lce-angle">
+              <input type="number" :value="selected.rotation || 0" step="0.1" :aria-label="translateUi('layerSeparation.rotationAngle')" @change="commitRotation" @keydown.enter.prevent="$event.target.blur()" />°
+            </label>
+            <button
+              v-if="!selectedText"
+              type="button" class="lce-icon-btn" :class="{ active: colorOpen }"
+              :title="translateUi('layerSeparation.adjustColor')" :aria-label="translateUi('layerSeparation.adjustColor')" :aria-expanded="colorOpen"
+              @click="colorOpen = !colorOpen"
+            ><SlidersHorizontal :size="15" :stroke-width="1.6" /></button>
             <button type="button" class="lce-icon-btn" :title="translateUi('layerSeparation.flipHorizontal')" :aria-label="translateUi('layerSeparation.flipHorizontal')" @click="patchSelected(layer => ({ flipX: !layer.flipX }))"><FlipHorizontal2 :size="15" :stroke-width="1.6" /></button>
             <button type="button" class="lce-icon-btn" :title="translateUi('layerSeparation.flipVertical')" :aria-label="translateUi('layerSeparation.flipVertical')" @click="patchSelected(layer => ({ flipY: !layer.flipY }))"><FlipVertical2 :size="15" :stroke-width="1.6" /></button>
             <button type="button" class="lce-icon-btn" :title="translateUi('common.download')" :aria-label="translateUi('common.download')" @click="downloadLayer()"><Download :size="15" :stroke-width="1.6" /></button>
             <button type="button" class="lce-icon-btn" :title="translateUi('layerSeparation.fitCanvas')" :aria-label="translateUi('layerSeparation.fitCanvas')" @click="patchSelected(layer => fitLayerToCanvas(layer, width, height))"><Maximize2 :size="15" :stroke-width="1.6" /></button>
           </div>
-          <form v-if="redrawOpen" class="lce-redraw" @submit.prevent="submitRedraw">
+          <form v-if="redrawOpen && !selectedText" class="lce-redraw" @submit.prevent="submitRedraw">
             <input
               v-model="redrawPrompt"
               class="lce-redraw-input"
@@ -474,20 +623,67 @@ onBeforeUnmount(() => {
 
         <!-- 图层列表 -->
         <aside v-if="panelStyle" class="lce-panel" :style="panelStyle" @pointerdown.stop @wheel.stop>
-          <h3 class="lce-panel-title"><Layers :size="13" :stroke-width="1.6" />{{ translateUi('layerSeparation.layers') }}</h3>
+          <div class="lce-panel-header">
+            <h3 class="lce-panel-title"><Layers :size="13" :stroke-width="1.6" />{{ translateUi('layerSeparation.layers') }}</h3>
+            <button type="button" class="lce-text-btn lce-psd" :disabled="exportingPsd" @click="downloadPsd">
+              <span v-if="exportingPsd" class="lce-spinner" />
+              <Download v-else :size="13" :stroke-width="1.6" />{{ translateUi('layerSeparation.downloadPsd') }}
+            </button>
+          </div>
+          <div v-if="selectedText" :key="selectedId" class="lce-properties">
+            <label class="lce-text-field">
+              {{ translateUi('layerSeparation.textContent') }}
+              <textarea
+                ref="textInput" rows="2" maxlength="300" :value="selected.text"
+                @input="editText($event.target.value)" @blur="editingTextId = null"
+              />
+            </label>
+            <label>
+              {{ translateUi('layerSeparation.fontFamily') }}
+              <select :value="selected.fontFamily || LAYER_TEXT_FONTS[0].family" @change="commitAdjustment('fontFamily', $event.target.value)">
+                <option v-if="selectedFontUnavailable" :value="selected.fontFamily" disabled>{{ translateUi('layerSeparation.fontUnavailable', { font: selected.fontFamily }) }}</option>
+                <option v-for="font in LAYER_TEXT_FONTS" :key="font.family" :value="font.family">{{ translateUi(`layerSeparation.${font.label}`) }}</option>
+              </select>
+            </label>
+            <a v-if="selected.fontFamily === 'HarmonyOS Sans SC'" class="lce-note" :href="harmonyFontLicenseUrl" download="LICENSE-HarmonyOS-Sans.txt">HarmonyOS Sans SC © 2021 Huawei Device Co., Ltd.</a>
+            <label>
+              {{ translateUi('layerSeparation.textColor') }}
+              <input type="color" :value="selectedDraft.color" @input="previewAdjustment('color', $event.target.value)" @change="commitAdjustment('color', $event.target.value)" />
+            </label>
+          </div>
+          <div v-else-if="selected && colorOpen" class="lce-properties">
+            <label v-for="control in COLOR_CONTROLS" :key="control.key" class="lce-color-control">
+              {{ translateUi(`layerSeparation.${control.key}`) }}
+              <input
+                type="range" :min="control.min" :max="control.max" :value="selectedColors[control.key]"
+                :aria-label="translateUi(`layerSeparation.${control.key}`)"
+                @input="previewAdjustment(control.key, $event.target.valueAsNumber)"
+                @change="commitAdjustment(control.key, $event.target.valueAsNumber)"
+              />
+              <output>{{ selectedColors[control.key] }}{{ control.unit }}</output>
+            </label>
+            <button type="button" class="lce-text-btn lce-reset-color" :disabled="layerColorFilter(selectedDraft) === 'none'" @click="patchSelected({ hue: 0, saturation: 100, brightness: 100 })">{{ translateUi('common.reset') }}</button>
+          </div>
           <ul class="lce-list">
             <li
-              v-for="layer in orderedForList"
+              v-for="(layer, index) in orderedForList"
               :key="layer.id"
               class="lce-row"
-              :class="{ selected: layer.id === selectedId, hidden: !layer.visible }"
+              :class="{ selected: layer.id === selectedId, hidden: layer.visible === false }"
               @click="selectLayer(layer.id)"
               @contextmenu.prevent="openContextMenu($event, layer)"
             >
-              <span class="lce-row-thumb"><img :src="layer.url" alt="" /></span>
-              <span class="lce-row-label" :title="layer.text || layer.label">{{ layer.label || translateUi('layerSeparation.layer') }}</span>
-              <button type="button" class="lce-icon-btn small" :title="layer.visible ? translateUi('layerSeparation.hide') : translateUi('layerSeparation.show')" :aria-label="layer.visible ? translateUi('layerSeparation.hide') : translateUi('layerSeparation.show')" @click.stop="toggleVisible(layer.id)">
-                <Eye v-if="layer.visible" :size="14" :stroke-width="1.6" /><EyeOff v-else :size="14" :stroke-width="1.6" />
+              <button type="button" class="lce-row-select" :aria-pressed="layer.id === selectedId" @click.stop="selectLayer(layer.id)">
+                <span class="lce-row-thumb">
+                  <Type v-if="isEditableTextLayer(layer)" :size="16" :stroke-width="1.6" />
+                  <img v-else :src="layer.url" :style="{ filter: layerColorFilter(layer) }" alt="" />
+                </span>
+                <span class="lce-row-label" :title="layer.text || layer.label">{{ layer.label || translateUi('layerSeparation.layer') }}</span>
+              </button>
+              <button type="button" class="lce-icon-btn small" :disabled="index === 0" :title="translateUi('layerSeparation.moveUp')" :aria-label="translateUi('layerSeparation.moveUp')" @click.stop="reorder('up', layer.id)"><ChevronUp :size="14" :stroke-width="1.6" /></button>
+              <button type="button" class="lce-icon-btn small" :disabled="index === orderedForList.length - 1" :title="translateUi('layerSeparation.moveDown')" :aria-label="translateUi('layerSeparation.moveDown')" @click.stop="reorder('down', layer.id)"><ChevronDown :size="14" :stroke-width="1.6" /></button>
+              <button type="button" class="lce-icon-btn small" :title="translateUi(layer.visible !== false ? 'layerSeparation.hide' : 'layerSeparation.show')" :aria-label="translateUi(layer.visible !== false ? 'layerSeparation.hide' : 'layerSeparation.show')" @click.stop="toggleVisible(layer.id)">
+                <Eye v-if="layer.visible !== false" :size="14" :stroke-width="1.6" /><EyeOff v-else :size="14" :stroke-width="1.6" />
               </button>
             </li>
             <li v-if="background" class="lce-row locked" :class="{ hidden: background.visible === false }">
@@ -511,6 +707,7 @@ onBeforeUnmount(() => {
           <button type="button" class="lce-icon-btn" :title="translateUi('layerSeparation.undo')" :aria-label="translateUi('layerSeparation.undo')" :disabled="!undoStack.length" @click="undo"><Undo2 :size="15" :stroke-width="1.6" /></button>
           <button type="button" class="lce-icon-btn" :title="translateUi('layerSeparation.redo')" :aria-label="translateUi('layerSeparation.redo')" :disabled="!redoStack.length" @click="redo"><Redo2 :size="15" :stroke-width="1.6" /></button>
           <span class="lce-divider" />
+          <button type="button" class="lce-btn" @click="addTextLayer"><Type :size="15" :stroke-width="1.6" />{{ translateUi('layerSeparation.addText') }}</button>
           <button type="button" class="lce-btn" @click="confirmReseparate = true"><RefreshCw :size="14" :stroke-width="1.6" />{{ translateUi('layerSeparation.reseparate') }}</button>
           <button type="button" class="lce-btn primary" :disabled="merging" @click="merge">
             <span v-if="merging" class="lce-spinner" />{{ merging ? translateUi('layerSeparation.merging') : translateUi('layerSeparation.merge') }}
@@ -554,13 +751,18 @@ onBeforeUnmount(() => {
 .lce-layer { position: absolute; cursor: move; transform-origin: center center; }
 .lce-layer img { width: 100%; height: 100%; display: block; object-fit: fill; pointer-events: none; }
 .lce-layer:hover { outline: 1px solid rgba(255, 255, 255, 0.7); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
-.lce-layer.selected { outline: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+.lce-selection { position: absolute; pointer-events: none; outline: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
 .lce-layer.busy { cursor: progress; }
-.lce-handle { position: absolute; width: 9px; height: 9px; background: #fff; border: 1px solid #171717; border-radius: 2px; }
+.lce-handle { position: absolute; width: 9px; height: 9px; background: #fff; border: 1px solid #171717; border-radius: 2px; pointer-events: auto; }
 .lce-handle.top-left { left: -5px; top: -5px; cursor: nwse-resize; }
 .lce-handle.top-right { right: -5px; top: -5px; cursor: nesw-resize; }
 .lce-handle.bottom-left { left: -5px; bottom: -5px; cursor: nesw-resize; }
 .lce-handle.bottom-right { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.lce-rotation-handle { position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); display: grid; place-items: center;
+  width: 18px; height: 18px; padding: 0; border: 1px solid #171717; border-radius: 50%; background: #fff; color: #171717; cursor: grab; pointer-events: auto; }
+.lce-rotation-handle::after { content: ''; position: absolute; bottom: 100%; width: 1px; height: 10px; background: #fff; pointer-events: none; }
+.lce-rotation-handle:active { cursor: grabbing; }
+.lce-rotation-handle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .lce-layer-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.4); color: #fff; }
 .lce-locked-hint { position: absolute; left: 8px; top: 8px; z-index: 900; display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 8px;
   background: rgba(23, 23, 23, 0.72); color: #f2f2f2; font-size: 12px; line-height: 18px; pointer-events: none; }
@@ -600,7 +802,7 @@ onBeforeUnmount(() => {
 }
 .lce-chrome button { font: inherit; color: inherit; border: 0; background: transparent; cursor: pointer; }
 .lce-chrome button:disabled { cursor: not-allowed; opacity: 0.4; }
-.lce-chrome button:focus-visible, .lce-redraw-input:focus-visible { outline: 2px solid var(--lce-text-secondary); outline-offset: 1px; }
+.lce-chrome :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--lce-text-secondary); outline-offset: 1px; }
 
 .lce-toolbar, .lce-panel, .lce-bottom, .lce-menu { position: fixed; z-index: 940; }
 .lce-toolbar { z-index: 943; transform: translate(-50%, -100%); display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; }
@@ -613,17 +815,32 @@ onBeforeUnmount(() => {
 .lce-icon-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; flex: none; }
 .lce-icon-btn.small { width: 24px; height: 24px; }
 .lce-text-btn { height: 30px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; }
-.lce-icon-btn:hover:not(:disabled), .lce-text-btn:hover:not(:disabled), .lce-text-btn.active { background: var(--lce-hover); }
+.lce-icon-btn:hover:not(:disabled), .lce-text-btn:hover:not(:disabled), .lce-icon-btn.active, .lce-text-btn.active { background: var(--lce-hover); }
+.lce-angle { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; color: var(--lce-text-secondary); }
+.lce-angle input { width: 46px; height: 26px; padding: 0 3px; border: 0; border-radius: 6px; background: var(--lce-input); color: var(--lce-text); text-align: right; font: inherit; appearance: textfield; }
+.lce-angle input::-webkit-inner-spin-button { appearance: none; }
 
-.lce-panel { width: 220px; max-height: 60vh; overflow-y: auto; padding: 10px 8px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
+.lce-panel { width: min(248px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto; padding: 8px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
+.lce-panel-header { display: flex; align-items: center; justify-content: space-between; }
 .lce-panel-title { margin: 0 4px; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--lce-text-secondary); }
+.lce-panel-header .lce-psd { height: 26px; padding: 0 6px; font-size: 12px; }
+.lce-properties { display: grid; gap: 6px; padding: 6px 4px 8px; border-bottom: 1px solid var(--lce-border); }
+.lce-properties label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--lce-text-secondary); }
+.lce-properties .lce-text-field { align-items: stretch; flex-direction: column; }
+.lce-properties :is(textarea, select) { min-width: 0; padding: 4px 6px; border: 1px solid var(--lce-border); border-radius: 6px; background: var(--lce-input); color: var(--lce-text); font: inherit; }
+.lce-properties textarea { resize: vertical; }
+.lce-properties input[type='color'] { width: 28px; height: 24px; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.lce-color-control input { min-width: 0; flex: 1; accent-color: var(--lce-invert-bg); }
+.lce-color-control output { width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.lce-properties .lce-reset-color { justify-self: end; height: 24px; font-size: 12px; }
 .lce-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.lce-row { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px; border-radius: 8px; cursor: pointer; }
+.lce-row { display: flex; align-items: center; gap: 3px; min-height: 38px; padding: 0 4px; border-radius: 8px; cursor: pointer; }
 .lce-row:hover { background: var(--lce-hover); }
 .lce-row.selected { background: var(--lce-active); }
-.lce-row.locked { cursor: default; }
+.lce-row.locked { cursor: default; gap: 8px; }
+.lce-row .lce-row-select { display: flex; align-items: center; flex: 1; min-width: 0; gap: 8px; padding: 0; text-align: start; }
 .lce-row.hidden .lce-row-thumb, .lce-row.hidden .lce-row-label { opacity: 0.4; }
-.lce-row-thumb { width: 30px; height: 30px; flex: none; border-radius: 6px; overflow: hidden; border: 1px solid var(--lce-border);
+.lce-row-thumb { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 6px; overflow: hidden; border: 1px solid var(--lce-border);
   background: repeating-conic-gradient(var(--lce-input) 0% 25%, var(--lce-panel) 0% 50%) 50% / 8px 8px; }
 .lce-row-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .lce-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -632,8 +849,8 @@ onBeforeUnmount(() => {
 .lce-note.warn { color: var(--lce-warn); }
 
 .lce-bottom { transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: calc(100vw - 16px); }
-.lce-bar { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 6px; border-radius: 14px; white-space: nowrap; }
-.lce-hint { margin: 0; padding: 0 8px; white-space: nowrap; text-align: center; color: var(--lce-text-secondary); font-size: 12px; line-height: 18px; text-shadow: 0 0 4px var(--lce-panel); }
+.lce-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; min-height: 46px; padding: 4px 6px; border-radius: 14px; white-space: nowrap; }
+.lce-hint { margin: 0; padding: 0 8px; text-align: center; color: var(--lce-text-secondary); font-size: 12px; line-height: 18px; text-shadow: 0 0 4px var(--lce-panel); }
 .lce-hint.error { color: var(--lce-danger); }
 .lce-btn { height: 32px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; background: var(--lce-hover) !important; flex: none; }
 .lce-btn.primary { background: var(--lce-invert-bg) !important; color: var(--lce-invert-text) !important; }

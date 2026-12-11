@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as compositionUtils from './layerComposition.js'
 import {
   buildLayerComposition,
   reorderLayer,
@@ -51,4 +52,30 @@ test('rotation wraps and merge payload strips editor-only fields', () => {
   const payload = toMergePayload({ width: 1, height: 1, background: { url: 'bg', visible: false, fallback: true }, layers: [{ url: 'u', x: 1, y: 2, width: 3, height: 4, rotation: 0, flipX: true, flipY: false, visible: true, label: 'x' }] })
   assert.deepEqual(payload.background, { url: 'bg', visible: false })
   assert.equal('label' in payload.layers[0], false)
+})
+
+test('free rotation follows the pointer around the layer center across the angle seam', () => {
+  const { rotateLayerFromPointer } = compositionUtils
+  assert.equal(rotateLayerFromPointer({ rotation: 350 }, { x: 40, y: 30 }, { x: 50, y: 30 }, { x: 40, y: 40 }).rotation, 80)
+  assert.equal(rotateLayerFromPointer({ rotation: 10 }, { x: 0, y: 0 }, { x: -10, y: 1 }, { x: -10, y: -1 }).rotation, 21.4)
+})
+
+test('resizing a rotated layer respects its local axes and keeps the opposite corner fixed', () => {
+  const layer = { x: 10, y: 10, width: 20, height: 10, rotation: 90 }
+  assert.deepEqual(resizeLayerFromCorner(layer, 'bottom-right', -5, 10), {
+    x: 3, y: 13, width: 30, height: 15, rotation: 90
+  })
+})
+
+test('color adjustments default to neutral and distinguish editable text from separated text images', () => {
+  const { isEditableTextLayer, layerColorFilter, needsRenderedLayerMerge } = compositionUtils
+  const extracted = { type: 'text', url: 'generated.png', text: 'OCR text' }
+  const text = { type: 'text', text: 'Editable' }
+  assert.equal(isEditableTextLayer(extracted), false)
+  assert.equal(isEditableTextLayer(text), true)
+  assert.equal(layerColorFilter(extracted), 'none')
+  assert.equal(layerColorFilter({ hue: 45, saturation: 125, brightness: 90 }), 'hue-rotate(45deg) saturate(125%) brightness(90%)')
+  assert.equal(needsRenderedLayerMerge([extracted, { ...text, visible: false }]), false)
+  assert.equal(needsRenderedLayerMerge([extracted, text]), true)
+  assert.equal(needsRenderedLayerMerge([{ ...extracted, hue: 45 }]), true)
 })
