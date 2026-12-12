@@ -969,11 +969,9 @@ export default {
       audioDuration: 'Use readable audio clips up to {seconds} seconds each.',
       outputDuration: 'Choose a whole number between 2 and {seconds} seconds.',
       mp4Only: 'Use MP4 files for video references.',
-      seedInteger: 'The seed must be an integer.',
       promptRequired: 'Enter a prompt.',
       textOnly: 'Text-to-video accepts a prompt only. Switch modes or remove the reference media.',
-      audio: 'Generate audio',
-      referenceTaskType: 'Reference task type'
+      audio: 'Generate audio'
     },
     nodeConfig: {
       textInput: { label: 'Text', desc: 'Scripts, ads, brand copy' },

@@ -263,7 +263,6 @@ const wan3ModeOpen = ref(true)
 const wan3AdvancedOpen = ref(false)
 const wan3Duration = ref(5)
 const wan3GenerateAudio = ref(true)
-const grsaiReferenceTaskType = ref('')
 const wan3PromptExtend = ref(false)
 const wan3Watermark = ref(false)
 const wan3Seed = ref('')
@@ -750,7 +749,6 @@ watch(model, (newModel) => {
     const wan3Config = modelConfig.routerbeeConfig || modelConfig.wan3Config || {}
     wan3Duration.value = Number(wan3Config.duration || durations[0] || 5)
     wan3GenerateAudio.value = wan3Config.audio !== false
-    grsaiReferenceTaskType.value = wan3Config.referenceTaskType || ''
     wan3PromptExtend.value = wan3Config.promptExtend === true
     wan3Watermark.value = wan3Config.watermark === true
     wan3Seed.value = ''
@@ -1732,7 +1730,7 @@ async function generateVideo() {
       }
     }
     const normalizedSeed = wan3Seed.value.trim()
-    if (normalizedSeed && (grsai ? !Number.isSafeInteger(Number(normalizedSeed)) : (!/^\d+$/.test(normalizedSeed) || Number(normalizedSeed) > 2147483647))) {
+    if (!grsai && normalizedSeed && (!/^\d+$/.test(normalizedSeed) || Number(normalizedSeed) > 2147483647)) {
       error.value = translateUi('uiMessages.m395ec91a9915')
       return
     }
@@ -1894,9 +1892,8 @@ async function generateVideo() {
     if (isWan3Model.value) {
       formData.append('seedance_mode', wan3Mode.value)
       formData.append('wan3_audio', wan3GenerateAudio.value ? 'true' : 'false')
-      if (grsaiLimits.value && grsaiReferenceTaskType.value.trim()) formData.append('grsai_reference_task_type', grsaiReferenceTaskType.value.trim())
       formData.append('wan3_prompt_extend', wan3PromptExtend.value ? 'true' : 'false')
-      if (wan3Seed.value.trim()) {
+      if (!grsaiLimits.value && wan3Seed.value.trim()) {
         formData.append('seed', wan3Seed.value.trim())
       }
       if (wan3Mode.value === 'image2video_first' || wan3Mode.value === 'image2video_first_last') {
@@ -3542,8 +3539,7 @@ onUnmounted(() => {
                   <label class="flex items-center justify-between cursor-pointer"><span class="text-xs text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mb311c8ba2968') }}</span><input v-model="wan3GenerateAudio" type="checkbox" class="rounded accent-amber-600" /></label>
                   <label v-if="currentModelConfig?.apiType !== 'grsai-wan3'" class="flex items-center justify-between cursor-pointer"><span class="text-xs text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mad47a10ae688') }}</span><input v-model="wan3PromptExtend" type="checkbox" class="rounded accent-amber-600" /></label>
                   <label v-if="currentModelConfig?.apiType !== 'grsai-wan3'" class="flex items-center justify-between cursor-pointer"><span class="text-xs text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.m6a6a8b31ada2') }}</span><input v-model="wan3Watermark" type="checkbox" class="rounded accent-amber-600" /></label>
-                  <label v-if="grsaiLimits" class="block text-xs text-slate-600 dark:text-slate-400">{{ translateUi('canvas.grsai.referenceTaskType') }}<input v-model="grsaiReferenceTaskType" type="text" class="input text-xs py-1.5" placeholder="auto" /></label>
-                  <div><label class="text-xs text-slate-600 dark:text-slate-400 block mb-1">{{ translateUi('uiMessages.m82b5a4e61a42') }}</label><input v-model="wan3Seed" inputmode="numeric" class="input text-xs py-1.5" :placeholder="translateUi('uiMessages.m4920f0881182')" /></div>
+                  <div v-if="!grsaiLimits"><label class="text-xs text-slate-600 dark:text-slate-400 block mb-1">{{ translateUi('uiMessages.m82b5a4e61a42') }}</label><input v-model="wan3Seed" inputmode="numeric" class="input text-xs py-1.5" :placeholder="translateUi('uiMessages.m4920f0881182')" /></div>
                 </div>
               </div>
             </div>

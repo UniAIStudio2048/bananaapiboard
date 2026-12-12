@@ -1675,16 +1675,14 @@ const currentMinimaxH3ModeConfig = computed(() => {
 const isWan3Model = computed(() => ['wan3', 'atlascloud-wan3', 'wavespeed-wan3', 'siray-wan3', 'grsai-wan3'].includes(currentModelConfig.value?.apiType))
 const isOfficialWan3Model = computed(() => currentModelConfig.value?.apiType === 'wan3')
 const isRouterBeeWan3Model = computed(() => currentModelConfig.value?.apiType === 'routerbee-wan3')
-const grsaiSeed = ref(props.data.grsaiSeed ?? '')
 const grsaiAudio = ref(props.data.grsaiAudio ?? null)
-const grsaiReferenceTaskType = ref(props.data.grsaiReferenceTaskType ?? '')
 const grsaiLimits = computed(() => getGrsaiVideoLimits(currentModelConfig.value))
 const grsaiAudioEnabled = computed({
   get: () => grsaiAudio.value ?? currentModelConfig.value?.wan3Config?.audio ?? true,
   set: value => { grsaiAudio.value = value }
 })
-watch([grsaiSeed, grsaiAudio, grsaiReferenceTaskType], ([seed, audio, referenceTaskType]) => {
-  canvasStore.updateNodeData(props.id, { grsaiSeed: seed, grsaiAudio: audio, grsaiReferenceTaskType: referenceTaskType })
+watch(grsaiAudio, audio => {
+  canvasStore.updateNodeData(props.id, { grsaiAudio: audio })
 })
 const selectedWan3Mode = ref(props.data.wan3Mode || 'text2video')
 const wan3PromptExtend = ref(props.data.wan3PromptExtend === true)
@@ -6325,9 +6323,7 @@ async function sendGenerateRequest(nodeId, finalPrompt, finalImages, capturedSta
     formData.append('seedance_mode', wan3Mode)
     const orderedVideos = capturedState.referenceVideos || referenceVideos.value || []
     if (grsai) {
-      if (capturedState.grsaiSeed !== '' && capturedState.grsaiSeed != null) formData.append('seed', String(capturedState.grsaiSeed))
       formData.append('wan3_audio', String(capturedState.grsaiAudio))
-      if (capturedState.grsaiReferenceTaskType) formData.append('grsai_reference_task_type', capturedState.grsaiReferenceTaskType)
       if (grsaiModeAcceptsVideo(wan3Mode) && orderedVideos.length) formData.append('reference_videos', JSON.stringify(orderedVideos))
     }
     if (capturedState.apiType === 'wavespeed-wan3') {
@@ -7493,10 +7489,6 @@ async function handleGenerate(options = {}) {
         await showAlert(t('canvas.grsai.mp4Only'), t('common.info'))
         return
       }
-      if (grsaiSeed.value !== '' && !Number.isSafeInteger(Number(grsaiSeed.value))) {
-        await showAlert(t('canvas.grsai.seedInteger'), t('common.info'))
-        return
-      }
       if (wan3Mode === 'multimodal_ref' && referenceAudioCount) {
         const urls = [...referenceAudios.value]
         const controller = new AbortController()
@@ -7693,9 +7685,7 @@ async function handleGenerate(options = {}) {
       minimaxH3Mode: isMinimaxH3Model.value ? (selectedMinimaxH3Mode.value || minimaxH3DefaultMode.value) : '',
       wan3Mode: isWan3Model.value ? selectedWan3Mode.value : '',
       wan3PromptExtend: isOfficialWan3Model.value ? wan3PromptExtend.value : false,
-      grsaiSeed: grsaiSeed.value,
       grsaiAudio: grsaiLimits.value ? grsaiAudioEnabled.value : undefined,
-      grsaiReferenceTaskType: grsaiLimits.value ? grsaiReferenceTaskType.value.trim() : '',
       wan3File: isWan3Model.value ? wan3File.value : null,
       wan3Link: isWan3Model.value ? wan3Link.value : '',
       routerbeeWan3Mode: isRouterBeeWan3Model.value ? selectedRouterBeeWan3Mode.value : '',
@@ -7763,10 +7753,8 @@ async function handleGenerate(options = {}) {
     minimaxH3Mode: isMinimaxH3Model.value ? (selectedMinimaxH3Mode.value || minimaxH3DefaultMode.value) : '',
     wan3Mode: isWan3Model.value ? selectedWan3Mode.value : '',
     wan3PromptExtend: isOfficialWan3Model.value ? wan3PromptExtend.value : false,
-    grsaiSeed: grsaiSeed.value,
     grsaiLimits: grsaiLimits.value,
     grsaiAudio: grsaiAudioEnabled.value,
-    grsaiReferenceTaskType: grsaiReferenceTaskType.value.trim(),
     wan3File: isWan3Model.value ? wan3File.value : null,
     wan3Link: isWan3Model.value ? wan3Link.value : '',
     routerbeeWan3Mode: isRouterBeeWan3Model.value ? selectedRouterBeeWan3Mode.value : '',
@@ -12418,12 +12406,6 @@ function toggleFullscreenPlayback() {
       <div v-if="grsaiLimits" class="sd2-mode-section">
         <div v-if="selectedWan3Mode === 'multimodal_ref'" class="sd2-mode-desc">{{ t('canvas.grsai.limits', { images: grsaiLimits.maxImages, videos: grsaiLimits.maxVideos, audios: grsaiLimits.maxAudios, seconds: grsaiLimits.maxMediaSeconds }) }}</div>
         <label class="sd2-mode-desc"><input v-model="grsaiAudioEnabled" class="nodrag" type="checkbox" @mousedown.stop /> {{ t('canvas.grsai.audio') }}</label>
-        <label class="sd2-mode-desc">{{ translateUi('uiMessages.m4afb147a0424') }}
-          <input v-model="grsaiSeed" type="number" step="1" :placeholder="translateUi('uiMessages.m4920f0881182')" class="nodrag nowheel" style="width: 100%; color: inherit; background: transparent; border: 1px solid var(--canvas-border, #8884); border-radius: 6px; padding: 4px 6px;" @mousedown.stop @keydown.stop />
-        </label>
-        <label v-if="selectedWan3Mode === 'multimodal_ref'" class="sd2-mode-desc">{{ t('canvas.grsai.referenceTaskType') }}
-          <input v-model="grsaiReferenceTaskType" type="text" :placeholder="currentModelConfig?.wan3Config?.referenceTaskType || 'auto'" class="nodrag nowheel" style="width: 100%; color: inherit; background: transparent; border: 1px solid var(--canvas-border, #8884); border-radius: 6px; padding: 4px 6px;" @mousedown.stop @keydown.stop />
-        </label>
       </div>
 
       <!-- RouterBee Wan 3.0 独立四模式提示 -->

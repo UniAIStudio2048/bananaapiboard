@@ -28,6 +28,12 @@ test('万相 3.0 的 4 秒 480P 请求传递百炼字段', () => {
   assert.match(source, /formData\.append\('wan3_links', JSON\.stringify\(\[wan3Link\.value\.trim\(\)\]\)\)/)
 })
 
+test('GR 使用后台参数，其他万相渠道仍可填写随机种子', () => {
+  assert.doesNotMatch(source, /grsai_reference_task_type|v-model="grsaiReferenceTaskType"/)
+  assert.match(source, /if \(!grsaiLimits\.value && wan3Seed\.value\.trim\(\)\)/)
+  assert.match(source, /v-if="!grsaiLimits"[^>]*>[^\n]*v-model="wan3Seed"/)
+})
+
 test('万相 3.0 在提交前限制输入组合，且其 UI 可配置所有官方模式', () => {
   assert.match(source, /if \(isWan3Model\.value\) \{/)
   assert.match(source, localizedPattern(/万相 3\.0 首尾帧不能与参考素材、文件或网页链接同时使用/))

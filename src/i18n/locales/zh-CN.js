@@ -968,11 +968,9 @@ export default {
       audioDuration: '请连接可读取的音频，每段最多 {seconds} 秒。',
       outputDuration: '生成时长须为 2 至 {seconds} 秒的整数。',
       mp4Only: '参考视频仅支持 MP4。',
-      seedInteger: '随机种子须为整数。',
       promptRequired: '请输入提示词。',
       textOnly: '文生视频只接收提示词，请切换模式或移除参考素材。',
-      audio: '生成音频',
-      referenceTaskType: '参考任务类型'
+      audio: '生成音频'
     },
     nodeConfig: {
       textInput: { label: '文本', desc: '脚本、广告词、品牌文案' },

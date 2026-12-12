@@ -18,7 +18,7 @@ test('Grsai retains internal model routing and four selectable modes', () => {
   assert.deepEqual(Array.from(selector.options, item => item.value), ['text2video', 'image2video_first', 'image2video_first_last', 'multimodal_ref'])
 })
 
-test('Grsai sends captured image, audio and MP4 references, seed zero and the explicit audio setting', () => {
+test('Grsai sends captured references and audio settings without overriding model parameters', () => {
   const start = source.indexOf("  if (['wan3', 'atlascloud-wan3', 'wavespeed-wan3', 'siray-wan3', 'grsai-wan3'].includes(capturedState.apiType))")
   assert.ok(start > 0)
   const end = source.indexOf("\n  if (capturedState.apiType === 'routerbee-wan3')", start)
@@ -30,12 +30,13 @@ test('Grsai sends captured image, audio and MP4 references, seed zero and the ex
     currentModelConfig: ref({ apiType: 'grsai-wan3' }), selectedWan3Mode: ref('text2video'), referenceVideos: ref([]), referenceAudios: ref([]), console: { log() {} }
   })
   assert.equal(formData.get('seedance_mode'), 'multimodal_ref')
-  assert.equal(formData.get('seed'), '0')
+  assert.equal(formData.has('seed'), false)
   assert.deepEqual(JSON.parse(formData.get('reference_images')), ['https://example.com/cup.png'])
   assert.deepEqual(JSON.parse(formData.get('reference_audios')), ['https://example.com/audio.wav'])
   assert.deepEqual(JSON.parse(formData.get('reference_videos')), ['https://example.com/motion.mp4'])
   assert.equal(formData.get('wan3_audio'), 'false')
-  assert.equal(formData.get('grsai_reference_task_type'), 'auto')
+  assert.equal(formData.has('grsai_reference_task_type'), false)
+  assert.doesNotMatch(source, /v-model="grsai(?:Seed|ReferenceTaskType)"/)
 })
 
 test('GR canvas uses provider limits and quotes the sum of reference and output seconds', () => {
