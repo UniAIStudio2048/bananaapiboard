@@ -126,8 +126,9 @@ test('resolveBilledReferenceVideoCount：万相 3.0 仅参考/编辑/延长模�
   // 首帧/首尾帧/文生模式不提交视频，后端不乘倍率
   assert.equal(resolveBilledReferenceVideoCount({ config, mode: 'image2video_first', referenceVideoCount: 1 }), 0)
   assert.equal(resolveBilledReferenceVideoCount({ config, mode: 'text2video', referenceVideoCount: 1 }), 0)
-  // grsai-wan3 不提交参考视频
-  assert.equal(resolveBilledReferenceVideoCount({ config: { apiType: 'grsai-wan3' }, mode: 'multimodal_ref', referenceVideoCount: 1 }), 0)
+  assert.equal(resolveBilledReferenceVideoCount({ config: { apiType: 'grsai-wan3' }, mode: 'multimodal_ref', referenceVideoCount: 8 }), 5)
+  assert.equal(resolveBilledReferenceVideoCount({ config: { apiType: 'grsai-wan3', actualModel: 'happywan' }, mode: 'multimodal_ref', referenceVideoCount: 11 }), 10)
+  assert.equal(resolveBilledReferenceVideoCount({ config: { apiType: 'grsai-wan3' }, mode: 'text2video', referenceVideoCount: 1 }), 0)
 })
 
 test('resolveBilledReferenceVideoCount：RouterBee 万相 / Wan 按提交规则计数，其他模型取上游视频数', () => {

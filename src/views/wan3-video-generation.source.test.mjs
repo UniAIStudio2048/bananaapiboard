@@ -62,8 +62,8 @@ test('万相 3.0 本地媒体采用官方图像、视频和音频规格', () => 
   assert.match(source, /shortSide < 240 \|\| longSide > 8000 \|\| longSide \/ shortSide > 8/)
   assert.match(source, /metadata\.duration < 1 \|\| metadata\.duration > 15/)
   assert.match(source, /metadata\.width < 240 \|\| metadata\.height < 240 \|\| metadata\.width > 4096 \|\| metadata\.height > 4096/)
-  assert.match(source, /isWan3Model\.value \? \(dur < 1 \|\| dur > seedanceAudioMax\)/)
-  assert.match(source, /const seedanceAudioMax = isWan3Model\.value \? 15/)
+  assert.match(source, /dur > seedanceAudioMax \|\| \(!grsai && dur < \(isWan3Model\.value \? 1 : 2\)\)/)
+  assert.match(source, /const seedanceAudioMax = grsai\?\.maxMediaSeconds \?\? \(isWan3Model\.value \? 15/)
 })
 
 test('万相 3.0 的非文生模式允许留空提示词，由媒体素材单独驱动生成', () => {

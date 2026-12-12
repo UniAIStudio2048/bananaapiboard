@@ -1,4 +1,5 @@
 import { formatPoints } from './format.js'
+import { getGrsaiVideoLimits, grsaiModeAcceptsVideo } from './grsaiVideo.js'
 
 /**
  * 解析视频输入个数对应的分档倍率，与后端结算保持一致。
@@ -69,9 +70,11 @@ function clampMaxVideos(value) {
 export function resolveBilledReferenceVideoCount({ config, mode, referenceVideoCount } = {}) {
   const count = Math.max(0, Math.floor(Number(referenceVideoCount) || 0))
   const apiType = config?.apiType
+  const grsaiLimits = getGrsaiVideoLimits(config)
+  if (grsaiLimits) return grsaiModeAcceptsVideo(mode) ? Math.min(count, grsaiLimits.maxVideos) : 0
   if (WAN3_API_TYPES.includes(apiType)) {
     if (!WAN3_VIDEO_REFERENCE_MODES.includes(mode)) return 0
-    const maxVideos = apiType === 'grsai-wan3' ? 0 : clampMaxVideos(config?.wan3Config?.maxVideos)
+    const maxVideos = clampMaxVideos(config?.wan3Config?.maxVideos)
     return Math.min(count, maxVideos)
   }
   if (apiType === 'routerbee-wan3') {

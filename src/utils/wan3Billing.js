@@ -20,12 +20,13 @@ export function estimateWan3Points(config, resolution, duration, referenceDurati
   const multiplierConfig = Array.isArray(config.videoInputMultipliers)
     ? { videoInputMultipliers: config.videoInputMultipliers }
     : config
-  return (inputSeconds + outputSeconds) * costPerSecond * resolveVideoInputMultiplier(multiplierConfig, referenceDurations.length)
+  const inputMultiplier = config.apiType === 'grsai-wan3' ? 1 : resolveVideoInputMultiplier(multiplierConfig, referenceDurations.length)
+  return (inputSeconds + outputSeconds) * costPerSecond * inputMultiplier
 }
 
-export function readWan3ReferenceDuration(url, signal) {
+export function readWan3ReferenceDuration(url, signal, type = 'video') {
   return new Promise((resolve) => {
-    const video = document.createElement('video')
+    const video = document.createElement(type)
     const timeout = setTimeout(() => finish(), 10000)
     const abort = () => finish()
     function finish(duration) {

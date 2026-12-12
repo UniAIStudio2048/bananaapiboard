@@ -28,6 +28,7 @@ import { formatPoints } from '@/utils/format'
 import { formatVideoNodePoints } from '@/utils/canvasVideoPointsDisplay'
 import { applyNodeRateToPoints, getUserNodeRate } from '@/utils/userGroupRate'
 import { estimateWan3Points, getWan3OutputEstimate, readWan3ReferenceDuration } from '@/utils/wan3Billing'
+import { getGrsaiVideoLimits, grsaiModeAcceptsVideo, isGrsaiVideoReference } from '@/utils/grsaiVideo'
 import { getTotalUserPoints } from '@/utils/points'
 import { config as tenantConfig, getTenantConfigVersion, getTenantHeaders, isModelEnabled, getModelDisplayName, getApiUrl, getAvailableVideoModels, isSoraCharacterLibraryEnabled } from '@/config/tenant'
 import { uploadImages, getVideoHdTaskStatus, getVideoTaskStatus } from '@/api/canvas/nodes'
@@ -1675,7 +1676,16 @@ const isWan3Model = computed(() => ['wan3', 'atlascloud-wan3', 'wavespeed-wan3',
 const isOfficialWan3Model = computed(() => currentModelConfig.value?.apiType === 'wan3')
 const isRouterBeeWan3Model = computed(() => currentModelConfig.value?.apiType === 'routerbee-wan3')
 const grsaiSeed = ref(props.data.grsaiSeed ?? '')
-watch(grsaiSeed, value => canvasStore.updateNodeData(props.id, { grsaiSeed: value }))
+const grsaiAudio = ref(props.data.grsaiAudio ?? null)
+const grsaiReferenceTaskType = ref(props.data.grsaiReferenceTaskType ?? '')
+const grsaiLimits = computed(() => getGrsaiVideoLimits(currentModelConfig.value))
+const grsaiAudioEnabled = computed({
+  get: () => grsaiAudio.value ?? currentModelConfig.value?.wan3Config?.audio ?? true,
+  set: value => { grsaiAudio.value = value }
+})
+watch([grsaiSeed, grsaiAudio, grsaiReferenceTaskType], ([seed, audio, referenceTaskType]) => {
+  canvasStore.updateNodeData(props.id, { grsaiSeed: seed, grsaiAudio: audio, grsaiReferenceTaskType: referenceTaskType })
+})
 const selectedWan3Mode = ref(props.data.wan3Mode || 'text2video')
 const wan3PromptExtend = ref(props.data.wan3PromptExtend === true)
 const showWan3AdvancedOptions = ref(false)
@@ -2408,6 +2418,11 @@ function buildOmniReferenceUrls(images = referenceImages.value, videos = referen
 // 可用的时长选项（优先从模型配置的 durations 数组获取，兼容从 pointsCost 计算）
 const availableDurations = computed(() => {
   const configuredDurations = currentModelConfig.value?.durations
+  if (grsaiLimits.value) {
+    const supported = Array.from({ length: grsaiLimits.value.maxDuration - 1 }, (_, index) => index + 2)
+    const configured = configuredDurations?.filter(seconds => supported.includes(Number(seconds)))
+    return configured?.length ? configured : supported
+  }
   if (Array.isArray(configuredDurations)) {
     // 显式空数组表示该模型不提供时长选择；非空时尊重管理后台的具体配置。
     // MiniMax 海螺：分辨率限制可选时长（1080P 仅 6 秒，与 9000 后台显示一致）
@@ -3742,6 +3757,7 @@ const billedReferenceVideoCount = computed(() => {
 
 // 当前实际输入视频个数对应的分档倍率（与后端 resolveVideoInputMultiplier 一致）
 const videoInputMultiplier = computed(() => {
+  if (grsaiLimits.value) return 1
   return resolveVideoInputMultiplier(currentModelConfig.value, billedReferenceVideoCount.value)
 })
 
@@ -6302,11 +6318,18 @@ async function sendGenerateRequest(nodeId, finalPrompt, finalImages, capturedSta
   if (['wan3', 'atlascloud-wan3', 'wavespeed-wan3', 'siray-wan3', 'grsai-wan3'].includes(capturedState.apiType)) {
     const wan3Mode = capturedState.wan3Mode || selectedWan3Mode.value
     const wan3Config = currentModelConfig.value?.wan3Config || {}
-    const maxImages = Math.min(10, Math.max(0, Number(wan3Config.maxImages) || 10))
-    const maxVideos = capturedState.apiType === 'grsai-wan3' ? 0 : Math.min(5, Math.max(0, Number(wan3Config.maxVideos) || 5))
-    const maxAudios = Math.min(5, Math.max(0, Number(wan3Config.maxAudios) || 5))
+    const grsai = capturedState.grsaiLimits
+    const maxImages = grsai?.maxImages ?? Math.min(10, Math.max(0, Number(wan3Config.maxImages) || 10))
+    const maxVideos = grsai?.maxVideos ?? Math.min(5, Math.max(0, Number(wan3Config.maxVideos) || 5))
+    const maxAudios = grsai?.maxAudios ?? Math.min(5, Math.max(0, Number(wan3Config.maxAudios) || 5))
     formData.append('seedance_mode', wan3Mode)
-    if (capturedState.apiType === 'grsai-wan3' && capturedState.grsaiSeed !== '' && capturedState.grsaiSeed != null) formData.append('seed', String(capturedState.grsaiSeed))
+    const orderedVideos = capturedState.referenceVideos || referenceVideos.value || []
+    if (grsai) {
+      if (capturedState.grsaiSeed !== '' && capturedState.grsaiSeed != null) formData.append('seed', String(capturedState.grsaiSeed))
+      formData.append('wan3_audio', String(capturedState.grsaiAudio))
+      if (capturedState.grsaiReferenceTaskType) formData.append('grsai_reference_task_type', capturedState.grsaiReferenceTaskType)
+      if (grsaiModeAcceptsVideo(wan3Mode) && orderedVideos.length) formData.append('reference_videos', JSON.stringify(orderedVideos))
+    }
     if (capturedState.apiType === 'wavespeed-wan3') {
       formData.append('wan3_audio', wan3Config.audio === false ? 'false' : 'true')
       formData.append('wan3_prompt_extend', wan3Config.promptExtend === true ? 'true' : 'false')
@@ -6324,8 +6347,7 @@ async function sendGenerateRequest(nodeId, finalPrompt, finalImages, capturedSta
       if (finalImages.length > 0) {
         formData.append('reference_images', JSON.stringify(finalImages.slice(0, maxImages)))
       }
-      const orderedVideos = capturedState.referenceVideos || referenceVideos.value || []
-      if (orderedVideos.length > 0) {
+      if (!grsai && orderedVideos.length > 0) {
         formData.append('reference_videos', JSON.stringify(orderedVideos.slice(0, maxVideos)))
       }
       const orderedAudios = capturedState.referenceAudios || referenceAudios.value || []
@@ -6394,8 +6416,8 @@ async function sendGenerateRequest(nodeId, finalPrompt, finalImages, capturedSta
     console.log('[VideoNode] Coze 视频工作流参考媒体 | 首帧:', finalImages.length > 0, '视频:', cozeReferenceVideos.length, '音频:', cozeReferenceAudios.length)
   }
   
-  // 所有模型都通过 image_urls 传递参考图片（后端兼容 + 作为 Seedance 2.0 reference_images 的备用）
-  if (finalImages.length > 0) {
+  // GR 模式已写入独立的首尾帧或参考图字段。
+  if (capturedState.apiType !== 'grsai-wan3' && finalImages.length > 0) {
     for (const imageUrl of finalImages) {
       formData.append('image_urls', imageUrl)
     }
@@ -7182,6 +7204,11 @@ async function handleGenerate(options = {}) {
     finalPrompt = escapePromptTags(finalPrompt)
   }
 
+  if (grsaiLimits.value && !String(finalPrompt || '').trim()) {
+    await showAlert(t('canvas.grsai.promptRequired'), t('common.info'))
+    return
+  }
+
   if (isWan3Model.value || isRouterBeeWan3Model.value) {
     const index = findMissingVideoMention(finalPrompt, referenceVideos.value.length)
     if (index !== null) {
@@ -7209,7 +7236,7 @@ async function handleGenerate(options = {}) {
     return
   }
   
-  // 校验参考视频与生成视频合计时长
+  // 校验参考视频与生成视频合计时长，GR 只限制参考视频总时长。
   let validatedVideoDuration
   const outputSeconds = Number(selectedDuration.value || 10)
   if (!isHeygenFlow && (isWan3Model.value || isRouterBeeWan3Model.value) && outputSeconds > 0) {
@@ -7230,8 +7257,12 @@ async function handleGenerate(options = {}) {
         await showAlert(translateUi('uiMessages.m856c308013df'), translateUi('common.info'))
         return
       }
-      const totalSeconds = durations.reduce((total, seconds) => total + seconds, outputSeconds)
-      if (totalSeconds > 30 + 1e-9) {
+      const inputSeconds = durations.reduce((total, seconds) => total + seconds, 0)
+      if (grsaiLimits.value && inputSeconds > grsaiLimits.value.maxMediaSeconds) {
+        await showAlert(t('canvas.grsai.videoDuration', { seconds: grsaiLimits.value.maxMediaSeconds }), t('common.info'))
+        return
+      }
+      if (!grsaiLimits.value && inputSeconds + outputSeconds > 30 + 1e-9) {
         await showAlert(uiLanguage.value?.startsWith('zh')
           ? '该模型的参考视频秒数+生成秒数不能大于30秒，如参考视频较长建议裁剪后分段生成。'
           : 'Reference videos and generated output must total 30 seconds or less. For long references, trim them and generate the video in segments.',
@@ -7442,6 +7473,47 @@ async function handleGenerate(options = {}) {
     const referenceVideoCount = referenceVideos.value.length
     const referenceAudioCount = referenceAudios.value.length
     const hasFrameOrReferenceMedia = finalImages.length > 0 || referenceVideoCount > 0 || referenceAudioCount > 0
+    const grsai = grsaiLimits.value
+    if (grsai) {
+      const limitInfo = { images: grsai.maxImages, videos: grsai.maxVideos, audios: grsai.maxAudios, seconds: grsai.maxMediaSeconds }
+      const rawDuration = Number(selectedDuration.value)
+      if (!Number.isInteger(rawDuration) || rawDuration < 2 || rawDuration > grsai.maxDuration) {
+        await showAlert(t('canvas.grsai.outputDuration', { seconds: grsai.maxDuration }), t('common.info'))
+        return
+      }
+      if (wan3Mode === 'text2video' && hasFrameOrReferenceMedia) {
+        await showAlert(t('canvas.grsai.textOnly'), t('common.info'))
+        return
+      }
+      if (referenceVideoCount > grsai.maxVideos || referenceAudioCount > grsai.maxAudios || finalImages.length > grsai.maxImages) {
+        await showAlert(t('canvas.grsai.limits', limitInfo), t('common.info'))
+        return
+      }
+      if (referenceVideos.value.some(url => !isGrsaiVideoReference(url))) {
+        await showAlert(t('canvas.grsai.mp4Only'), t('common.info'))
+        return
+      }
+      if (grsaiSeed.value !== '' && !Number.isSafeInteger(Number(grsaiSeed.value))) {
+        await showAlert(t('canvas.grsai.seedInteger'), t('common.info'))
+        return
+      }
+      if (wan3Mode === 'multimodal_ref' && referenceAudioCount) {
+        const urls = [...referenceAudios.value]
+        const controller = new AbortController()
+        isGenerating.value = true
+        try {
+          const durations = await Promise.all(urls.map(url => readWan3ReferenceDuration(toSameOriginUrl(url), controller.signal, 'audio')))
+          if (grsai !== grsaiLimits.value || wan3Mode !== selectedWan3Mode.value ||
+              urls.length !== referenceAudios.value.length || urls.some((url, index) => url !== referenceAudios.value[index])) return
+          if (durations.some(seconds => !seconds || seconds > grsai.maxMediaSeconds)) {
+            await showAlert(t('canvas.grsai.audioDuration', limitInfo), t('common.info'))
+            return
+          }
+        } finally {
+          isGenerating.value = false
+        }
+      }
+    }
 
     if (wan3FileUrl && wan3LinkUrl) {
       await showAlert(translateUi('uiMessages.m069ddbb2a457'), translateUi('uiMessages.m85c0ccd2f097'))
@@ -7467,7 +7539,7 @@ async function handleGenerate(options = {}) {
         }
       }
     } else if (wan3Mode === 'image2video_first') {
-      if (wan3FileUrl || wan3LinkUrl || referenceVideoCount > 0 || referenceAudioCount > 0) {
+      if (wan3FileUrl || wan3LinkUrl || (!grsai && referenceVideoCount > 0) || referenceAudioCount > 0) {
         await showAlert(translateUi('uiMessages.m2f14c75a3c53'), translateUi('uiMessages.m85c0ccd2f097'))
         return
       }
@@ -7476,7 +7548,7 @@ async function handleGenerate(options = {}) {
         return
       }
     } else if (wan3Mode === 'image2video_first_last') {
-      if (wan3FileUrl || wan3LinkUrl || referenceVideoCount > 0 || referenceAudioCount > 0) {
+      if (wan3FileUrl || wan3LinkUrl || (!grsai && referenceVideoCount > 0) || referenceAudioCount > 0) {
         await showAlert(translateUi('uiMessages.m2f14c75a3c53'), translateUi('uiMessages.m85c0ccd2f097'))
         return
       }
@@ -7494,9 +7566,9 @@ async function handleGenerate(options = {}) {
         return
       }
       const wan3Config = currentModelConfig.value?.wan3Config || {}
-      const maxImages = Math.min(10, Math.max(0, Number(wan3Config.maxImages) || 10))
-      const maxVideos = currentModelConfig.value?.apiType === 'grsai-wan3' ? 0 : Math.min(5, Math.max(0, Number(wan3Config.maxVideos) || 5))
-      const maxAudios = Math.min(5, Math.max(0, Number(wan3Config.maxAudios) || 5))
+      const maxImages = grsai?.maxImages ?? Math.min(10, Math.max(0, Number(wan3Config.maxImages) || 10))
+      const maxVideos = grsai?.maxVideos ?? Math.min(5, Math.max(0, Number(wan3Config.maxVideos) || 5))
+      const maxAudios = grsai?.maxAudios ?? Math.min(5, Math.max(0, Number(wan3Config.maxAudios) || 5))
       if (finalImages.length === 0 && referenceVideoCount === 0 && referenceAudioCount === 0) {
         await showAlert(translateUi('uiMessages.mf45306b5c0da'), translateUi('uiMessages.m5d20c1abb059'))
         return
@@ -7622,6 +7694,8 @@ async function handleGenerate(options = {}) {
       wan3Mode: isWan3Model.value ? selectedWan3Mode.value : '',
       wan3PromptExtend: isOfficialWan3Model.value ? wan3PromptExtend.value : false,
       grsaiSeed: grsaiSeed.value,
+      grsaiAudio: grsaiLimits.value ? grsaiAudioEnabled.value : undefined,
+      grsaiReferenceTaskType: grsaiLimits.value ? grsaiReferenceTaskType.value.trim() : '',
       wan3File: isWan3Model.value ? wan3File.value : null,
       wan3Link: isWan3Model.value ? wan3Link.value : '',
       routerbeeWan3Mode: isRouterBeeWan3Model.value ? selectedRouterBeeWan3Mode.value : '',
@@ -7690,6 +7764,9 @@ async function handleGenerate(options = {}) {
     wan3Mode: isWan3Model.value ? selectedWan3Mode.value : '',
     wan3PromptExtend: isOfficialWan3Model.value ? wan3PromptExtend.value : false,
     grsaiSeed: grsaiSeed.value,
+    grsaiLimits: grsaiLimits.value,
+    grsaiAudio: grsaiAudioEnabled.value,
+    grsaiReferenceTaskType: grsaiReferenceTaskType.value.trim(),
     wan3File: isWan3Model.value ? wan3File.value : null,
     wan3Link: isWan3Model.value ? wan3Link.value : '',
     routerbeeWan3Mode: isRouterBeeWan3Model.value ? selectedRouterBeeWan3Mode.value : '',
@@ -12338,10 +12415,14 @@ function toggleFullscreenPlayback() {
         </div>
       </template>
 
-      <div v-if="currentModelConfig?.apiType === 'grsai-wan3'" class="sd2-mode-section">
-        <div class="sd2-mode-desc">{{ translateUi('uiMessages.m51e9e97b21b1') }}</div>
+      <div v-if="grsaiLimits" class="sd2-mode-section">
+        <div v-if="selectedWan3Mode === 'multimodal_ref'" class="sd2-mode-desc">{{ t('canvas.grsai.limits', { images: grsaiLimits.maxImages, videos: grsaiLimits.maxVideos, audios: grsaiLimits.maxAudios, seconds: grsaiLimits.maxMediaSeconds }) }}</div>
+        <label class="sd2-mode-desc"><input v-model="grsaiAudioEnabled" class="nodrag" type="checkbox" @mousedown.stop /> {{ t('canvas.grsai.audio') }}</label>
         <label class="sd2-mode-desc">{{ translateUi('uiMessages.m4afb147a0424') }}
           <input v-model="grsaiSeed" type="number" step="1" :placeholder="translateUi('uiMessages.m4920f0881182')" class="nodrag nowheel" style="width: 100%; color: inherit; background: transparent; border: 1px solid var(--canvas-border, #8884); border-radius: 6px; padding: 4px 6px;" @mousedown.stop @keydown.stop />
+        </label>
+        <label v-if="selectedWan3Mode === 'multimodal_ref'" class="sd2-mode-desc">{{ t('canvas.grsai.referenceTaskType') }}
+          <input v-model="grsaiReferenceTaskType" type="text" :placeholder="currentModelConfig?.wan3Config?.referenceTaskType || 'auto'" class="nodrag nowheel" style="width: 100%; color: inherit; background: transparent; border: 1px solid var(--canvas-border, #8884); border-radius: 6px; padding: 4px 6px;" @mousedown.stop @keydown.stop />
         </label>
       </div>
 

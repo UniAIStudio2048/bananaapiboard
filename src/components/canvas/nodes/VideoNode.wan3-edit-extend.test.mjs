@@ -17,7 +17,7 @@ for (const mode of ['video_edit', 'video_extend']) {
     const formData = new FormData()
     runInNewContext(source.slice(start, end), { translateUi, uiLanguage,
       formData, finalImages: ['https://example.com/hat.png'],
-      capturedState: { apiType: 'wan3', wan3Mode: mode,
+      capturedState: { apiType: 'wan3', wan3Mode: mode, wan3PromptExtend: true,
         referenceVideos: ['https://example.com/original.mp4'], referenceAudios: ['https://example.com/voice.mp3'] },
       selectedWan3Mode: ref('text2video'), currentModelConfig: ref({ apiType: 'unrelated' }),
       referenceVideos: ref(['https://example.com/new.mp4']), referenceAudios: ref([]), console: { log() {} }
@@ -27,7 +27,7 @@ for (const mode of ['video_edit', 'video_extend']) {
     assert.deepEqual(JSON.parse(formData.get('reference_videos')), ['https://example.com/original.mp4'])
     assert.deepEqual(JSON.parse(formData.get('reference_audios')), ['https://example.com/voice.mp3'])
     assert.equal(formData.has('first_frame_image'), false)
-    assert.equal(formData.has('wan3_prompt_extend'), false, 'channel controls prompt extension on the server')
+    assert.equal(formData.get('wan3_prompt_extend'), 'true')
   })
 
   test(`Wan3 ${mode} rejects missing video before submission`, async () => {
@@ -37,7 +37,7 @@ for (const mode of ['video_edit', 'video_extend']) {
     const result = await runInNewContext(`(async () => { if (true) { ${source.slice(validationStart, validationEnd)}; return 'accepted' })()`, { translateUi, uiLanguage,
       selectedWan3Mode: ref(mode), wan3File: ref(null), wan3Link: ref(''),
       referenceVideos: ref([]), referenceAudios: ref([]), finalImages: ['hat.png'],
-      currentModelConfig: ref({ apiType: 'wan3' }), showAlert: async message => alerts.push(message)
+      currentModelConfig: ref({ apiType: 'wan3' }), grsaiLimits: ref(null), showAlert: async message => alerts.push(message)
     })
     assert.equal(result, undefined)
     assert.match(alerts[0], localizedPattern(/至少.*视频/))
@@ -55,6 +55,8 @@ test('canvas blocks only combined reference and output durations greater than 30
     [[7.25, 8], '15', expected, 'routerbee-wan3'],
     [[7.25, 8], '15', null, 'unrelated'],
     [[7, 8], '15', null],
+    [[9, 6], '30', null, 'grsai-wan3'],
+    [[9.001, 6], '2', '参考视频总时长不能超过 15 秒。', 'grsai-wan3'],
     [[], '30', null],
     [[], '31', expected],
     [[14], '15', null],
@@ -67,8 +69,9 @@ test('canvas blocks only combined reference and output durations greater than 30
     const selectedModel = ref('selected-model')
     const selectedDuration = ref(outputDuration)
     const result = await runInNewContext(`(async () => {${source.slice(validationStart, validationEnd)}; return 'accepted' })()`, {
-      translateUi, uiLanguage, isHeygenFlow: false, wan3ReferenceUrls: ref(urls),
-      isWan3Model: ref(apiType === 'wan3'), isRouterBeeWan3Model: ref(apiType === 'routerbee-wan3'),
+      translateUi, t: translateUi, uiLanguage, isHeygenFlow: false, wan3ReferenceUrls: ref(urls),
+      isWan3Model: ref(['wan3', 'grsai-wan3'].includes(apiType)), isRouterBeeWan3Model: ref(apiType === 'routerbee-wan3'),
+      grsaiLimits: ref(apiType === 'grsai-wan3' ? { maxMediaSeconds: 15 } : null),
       isGenerating, selectedModel, selectedDuration, nextTick: async () => {},
       wan3ReferenceDurationRequest: Promise.resolve(referenceDurations),
       showAlert: async message => alerts.push(message)
@@ -89,7 +92,7 @@ test('canvas waits for reference metadata and cancels a stale duration check aft
   const selectedModel = ref('old-model')
   const validation = runInNewContext(`(async () => {${source.slice(start, end)}; return 'accepted' })()`, {
     translateUi, uiLanguage, isHeygenFlow: false, wan3ReferenceUrls: ref(['original.mp4']),
-    isWan3Model: ref(true), isRouterBeeWan3Model: ref(false),
+    isWan3Model: ref(true), isRouterBeeWan3Model: ref(false), grsaiLimits: ref(null),
     selectedModel, selectedDuration: ref('15'), isGenerating, nextTick: async () => {},
     wan3ReferenceDurationRequest,
     showAlert: async () => assert.fail('stale input should not show an alert')

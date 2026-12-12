@@ -963,6 +963,18 @@ export default {
       refToImage: 'Reference to Image'
     },
     // Node config translations
+    grsai: {
+      limits: 'Up to {images} images, {videos} MP4 videos, and {audios} audio clips. Reference videos combined and each audio clip can be up to {seconds} seconds.',
+      videoDuration: 'Reference videos can total up to {seconds} seconds.',
+      audioDuration: 'Use readable audio clips up to {seconds} seconds each.',
+      outputDuration: 'Choose a whole number between 2 and {seconds} seconds.',
+      mp4Only: 'Use MP4 files for video references.',
+      seedInteger: 'The seed must be an integer.',
+      promptRequired: 'Enter a prompt.',
+      textOnly: 'Text-to-video accepts a prompt only. Switch modes or remove the reference media.',
+      audio: 'Generate audio',
+      referenceTaskType: 'Reference task type'
+    },
     nodeConfig: {
       textInput: { label: 'Text', desc: 'Scripts, ads, brand copy' },
       imageInput: { label: 'Image', desc: 'Upload reference images' },

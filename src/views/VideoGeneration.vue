@@ -14,6 +14,7 @@ import { estimateWan3Points, readWan3ReferenceDuration } from '@/utils/wan3Billi
 import { applyNodeRateToPoints } from '@/utils/userGroupRate'
 import { calculateVideoResolutionPrice, resolveVideoResolutionPricing, getEnabledVideoResolutionOptions } from '@/utils/videoResolutionPricing'
 import { calculateSeedanceResolutionCost } from '@/utils/seedanceResolutionPricing'
+import { getGrsaiVideoLimits, grsaiModeAcceptsVideo, isGrsaiVideoReference } from '@/utils/grsaiVideo'
 import { normalizePromptLineEndings } from '@/utils/promptText'
 import { pickConfiguredSubmode } from '@/utils/videoSubmodeDefaults'
 import {
@@ -262,6 +263,7 @@ const wan3ModeOpen = ref(true)
 const wan3AdvancedOpen = ref(false)
 const wan3Duration = ref(5)
 const wan3GenerateAudio = ref(true)
+const grsaiReferenceTaskType = ref('')
 const wan3PromptExtend = ref(false)
 const wan3Watermark = ref(false)
 const wan3Seed = ref('')
@@ -348,9 +350,12 @@ function getWan3Limit(name, maximum) {
 
 const wan3AvailableModes = computed(() => ['wavespeed-wan3', 'siray-wan3', 'grsai-wan3'].includes(currentModelConfig.value?.apiType) ? WAN3_MODES.filter(mode => !mode.apiType && !['file', 'link'].includes(mode.value)) : WAN3_MODES)
 
-const wan3MaxRefImages = computed(() => getWan3Limit('maxImages', 10))
-const wan3MaxRefVideos = computed(() => currentModelConfig.value?.apiType === 'grsai-wan3' ? 0 : getWan3Limit('maxVideos', 5))
-const wan3MaxRefAudios = computed(() => getWan3Limit('maxAudios', 5))
+const grsaiLimits = computed(() => getGrsaiVideoLimits(currentModelConfig.value))
+const wan3MaxRefImages = computed(() => grsaiLimits.value?.maxImages ?? getWan3Limit('maxImages', 10))
+const wan3MaxRefVideos = computed(() => grsaiLimits.value?.maxVideos ?? getWan3Limit('maxVideos', 5))
+const wan3MaxRefAudios = computed(() => grsaiLimits.value?.maxAudios ?? getWan3Limit('maxAudios', 5))
+const wan3UsesVideoReferences = computed(() => wan3Mode.value === 'multimodal_ref' ||
+  Boolean(grsaiLimits.value && grsaiModeAcceptsVideo(wan3Mode.value)))
 
 // Seedance 可用的模式（从模型配置的 seedanceConfig.supportedModes 读取）
 const seedanceAvailableModes = computed(() => {
@@ -466,6 +471,11 @@ const availableDurations = computed(() => {
   }
   // 优先使用模型配置中的 durations 数组
   const modelDurations = currentModelConfig.value?.durations
+  if (grsaiLimits.value) {
+    const supported = Array.from({ length: grsaiLimits.value.maxDuration - 1 }, (_, index) => index + 2)
+    const configured = modelDurations?.filter(seconds => supported.includes(Number(seconds)))
+    return (configured?.length ? configured : supported).map(String)
+  }
   if (modelDurations !== undefined && modelDurations !== null) {
     // 🔧 如果 durations 为空数组，表示该模型不支持时长选择（如 otuapi 模型）
     if (modelDurations.length === 0) {
@@ -484,7 +494,7 @@ const totalPoints = computed(() => {
 })
 
 const wan3UrlDurations = ref([])
-watch(() => JSON.stringify(isWan3Model.value && wan3Mode.value === 'multimodal_ref' ? seedanceRefVideoUrls.value : []), async (urls, _, onCleanup) => {
+watch(() => JSON.stringify(isWan3Model.value && wan3UsesVideoReferences.value ? seedanceRefVideoUrls.value : []), async (urls, _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   wan3UrlDurations.value = []
@@ -498,9 +508,9 @@ const currentPointsCost = computed(() => {
     if (pricing) return Math.round(pricing.costPerSecond * Number(duration.value) * 100) / 100
   }
   if (isWan3Model.value) {
-    if (wan3Mode.value === 'multimodal_ref' && (wan3UrlDurations.value.length !== seedanceRefVideoUrls.value.length ||
+    if (wan3UsesVideoReferences.value && (wan3UrlDurations.value.length !== seedanceRefVideoUrls.value.length ||
       wan3UrlDurations.value.some(seconds => !seconds))) return null
-    const referenceDurations = wan3Mode.value === 'multimodal_ref' && currentModelConfig.value.apiType !== 'grsai-wan3'
+    const referenceDurations = wan3UsesVideoReferences.value
       ? [...seedanceRefVideoPreviews.value.map(item => Number(item.duration)), ...wan3UrlDurations.value]
       : []
     const estimate = estimateWan3Points(currentModelConfig.value, resolution.value, wan3Duration.value, referenceDurations)
@@ -740,6 +750,7 @@ watch(model, (newModel) => {
     const wan3Config = modelConfig.routerbeeConfig || modelConfig.wan3Config || {}
     wan3Duration.value = Number(wan3Config.duration || durations[0] || 5)
     wan3GenerateAudio.value = wan3Config.audio !== false
+    grsaiReferenceTaskType.value = wan3Config.referenceTaskType || ''
     wan3PromptExtend.value = wan3Config.promptExtend === true
     wan3Watermark.value = wan3Config.watermark === true
     wan3Seed.value = ''
@@ -1166,9 +1177,11 @@ async function handleSeedanceRefVideos(e) {
   const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('video/'))
   const MAX = isWan3Model.value ? wan3MaxRefVideos.value : seedanceMaxRefVideos.value
   const remaining = MAX - seedanceRefVideos.value.length - seedanceRefVideoUrls.value.length
-  const invalidFormat = files.find(f => !['video/mp4', 'video/quicktime'].includes(f.type))
+  const grsai = grsaiLimits.value
+  const formats = grsai ? ['video/mp4'] : ['video/mp4', 'video/quicktime']
+  const invalidFormat = files.find(f => !formats.includes(f.type))
   if (invalidFormat) {
-    error.value = translateUi('uiMessages.mcdb1aecb1f02')
+    error.value = grsai ? translateUi('canvas.grsai.mp4Only') : translateUi('uiMessages.mcdb1aecb1f02')
     e.target.value = ''
     return
   }
@@ -1186,7 +1199,7 @@ async function handleSeedanceRefVideos(e) {
   try {
     for (const [index, file] of files.slice(0, remaining).entries()) {
       const metadata = await readLocalVideoMetadata(file)
-      const wan3VideoInvalid = isWan3Model.value && (
+      const wan3VideoInvalid = !grsai && isWan3Model.value && (
         metadata.duration < 1 || metadata.duration > 15 ||
         metadata.width < 240 || metadata.height < 240 || metadata.width > 4096 || metadata.height > 4096 ||
         Math.max(metadata.width, metadata.height) / Math.min(metadata.width, metadata.height) > 8
@@ -1206,13 +1219,13 @@ async function handleSeedanceRefVideos(e) {
         e.target.value = ''
         return
       }
-      const maxTotalDuration = isWan3Model.value ? 15 : seedanceModelLimits.value.maxReferenceVideoDuration
+      const maxTotalDuration = grsai?.maxMediaSeconds ?? (isWan3Model.value ? 15 : seedanceModelLimits.value.maxReferenceVideoDuration)
       if (totalDuration + metadata.duration > maxTotalDuration) {
         error.value = translateUi('uiMessages.mf222801ef042', { value1: (maxTotalDuration) })
         e.target.value = ''
         return
       }
-      if (isWan3Model.value && totalDuration + metadata.duration + Number(wan3Duration.value) > 30) {
+      if (!grsai && isWan3Model.value && totalDuration + metadata.duration + Number(wan3Duration.value) > 30) {
         error.value = translateUi('uiMessages.mfcc613bd4bda')
         e.target.value = ''
         return
@@ -1266,14 +1279,15 @@ async function handleSeedanceRefAudios(e) {
   try {
     for (const file of files.slice(0, remaining)) {
       const dur = await getLocalMediaDuration(file, 'audio')
-      const seedanceAudioMax = isWan3Model.value ? 15 : (seedanceModelLimits.value.maxReferenceMediaDuration || 15)
-      if (isWan3Model.value ? (dur < 1 || dur > seedanceAudioMax) : (dur < 2 || dur > seedanceAudioMax)) {
-        error.value = isWan3Model.value ? translateUi('uiMessages.m2c3db819d47b') : translateUi('uiMessages.m5c7acba7c630', { value1: (seedanceAudioMax) })
+      const grsai = grsaiLimits.value
+      const seedanceAudioMax = grsai?.maxMediaSeconds ?? (isWan3Model.value ? 15 : (seedanceModelLimits.value.maxReferenceMediaDuration || 15))
+      if (!dur || dur > seedanceAudioMax || (!grsai && dur < (isWan3Model.value ? 1 : 2))) {
+        error.value = grsai ? translateUi('canvas.grsai.audioDuration', { seconds: seedanceAudioMax }) : isWan3Model.value ? translateUi('uiMessages.m2c3db819d47b') : translateUi('uiMessages.m5c7acba7c630', { value1: (seedanceAudioMax) })
         e.target.value = ''
         return
       }
       const seedanceAudioTotalMax = isWan3Model.value ? 15 : (seedanceModelLimits.value.maxTotalReferenceMediaDuration || 15)
-      if (totalDuration + dur > seedanceAudioTotalMax) {
+      if (!grsai && totalDuration + dur > seedanceAudioTotalMax) {
         error.value = translateUi('uiMessages.m1c414bb36e0f', { value1: (seedanceAudioTotalMax) })
         e.target.value = ''
         return
@@ -1319,6 +1333,10 @@ function removeSeedanceRefImageUrl(idx) {
 }
 function addSeedanceRefVideoUrl() {
   const url = seedanceRefVideoUrl.value.trim()
+  if (grsaiLimits.value && !isGrsaiVideoReference(url)) {
+    error.value = translateUi('canvas.grsai.mp4Only')
+    return
+  }
   const maxVideos = isWan3Model.value ? wan3MaxRefVideos.value : seedanceMaxRefVideos.value
   if (seedanceRefVideos.value.length + seedanceRefVideoUrls.value.length >= maxVideos) {
     error.value = translateUi('uiMessages.mc3f1e409e062', { value1: (maxVideos) })
@@ -1585,7 +1603,7 @@ async function generateVideo() {
     const seedanceAllowEmpty = isReferenceVideoModel.value && seedanceMode.value !== 'text2video'
     const klingOmniAllowEmpty = isKlingV3OmniModel.value && klingV3OmniMode.value !== 'text2video'
     const wan3AllowEmpty = isWan3Model.value && wan3Mode.value !== 'text2video'
-    if (!seedanceAllowEmpty && !klingOmniAllowEmpty && !wan3AllowEmpty) {
+    if (grsaiLimits.value || (!seedanceAllowEmpty && !klingOmniAllowEmpty && !wan3AllowEmpty)) {
       error.value = translateUi('uiMessages.m673bfd286541')
       return
     }
@@ -1642,7 +1660,8 @@ async function generateVideo() {
     const videoCount = seedanceRefVideos.value.length + seedanceRefVideoUrls.value.length
     const audioCount = seedanceRefAudios.value.length + seedanceRefAudioUrls.value.length
     const hasFrame = firstFrameCount + lastFrameCount > 0
-    const hasReference = imageCount + videoCount + audioCount > 0 || Boolean(wan3File.value) || Boolean(wan3Link.value.trim())
+    const grsai = grsaiLimits.value
+    const hasReference = imageCount + (grsai ? 0 : videoCount) + audioCount > 0 || Boolean(wan3File.value) || Boolean(wan3Link.value.trim())
 
     if (wan3File.value && wan3Link.value.trim()) {
       error.value = translateUi('uiMessages.m069ddbb2a457')
@@ -1677,18 +1696,43 @@ async function generateVideo() {
       return
     }
     const requestedWan3Duration = Number(wan3Duration.value)
-    if (!Number.isInteger(requestedWan3Duration) || requestedWan3Duration < 2 || requestedWan3Duration > 30) {
-      error.value = translateUi('uiMessages.m98b4076a190d')
+    const maxDuration = grsai?.maxDuration ?? 30
+    if (!Number.isInteger(requestedWan3Duration) || requestedWan3Duration < 2 || requestedWan3Duration > maxDuration) {
+      error.value = grsai ? translateUi('canvas.grsai.outputDuration', { seconds: maxDuration }) : translateUi('uiMessages.m98b4076a190d')
+      return
+    }
+    if (grsai && wan3Mode.value === 'text2video' && (hasFrame || hasReference || videoCount)) {
+      error.value = translateUi('canvas.grsai.textOnly')
+      return
+    }
+    if (grsai && wan3UsesVideoReferences.value && (wan3UrlDurations.value.length !== seedanceRefVideoUrls.value.length ||
+      wan3UrlDurations.value.some(seconds => !seconds))) {
+      error.value = translateUi('uiMessages.m856c308013df')
       return
     }
     const referenceVideoDuration = seedanceRefVideoPreviews.value.reduce((sum, item) => sum + (Number(item.duration) || 0), 0)
       + wan3UrlDurations.value.reduce((sum, seconds) => sum + (seconds || 0), 0)
-    if (referenceVideoDuration + requestedWan3Duration > 30) {
+    if (grsai && referenceVideoDuration > grsai.maxMediaSeconds) {
+      error.value = translateUi('canvas.grsai.videoDuration', { seconds: grsai.maxMediaSeconds })
+      return
+    }
+    if (!grsai && referenceVideoDuration + requestedWan3Duration > 30) {
       error.value = translateUi('uiMessages.mfcc613bd4bda')
       return
     }
+    if (grsai && wan3Mode.value === 'multimodal_ref' && seedanceRefAudioUrls.value.length) {
+      const controller = new AbortController()
+      const urls = [...seedanceRefAudioUrls.value]
+      const durations = await Promise.all(urls.map(url => readWan3ReferenceDuration(toSameOriginUrl(url), controller.signal, 'audio')))
+      if (grsai !== grsaiLimits.value || wan3Mode.value !== 'multimodal_ref' ||
+        urls.length !== seedanceRefAudioUrls.value.length || urls.some((url, index) => url !== seedanceRefAudioUrls.value[index])) return
+      if (durations.some(seconds => !seconds || seconds > grsai.maxMediaSeconds)) {
+        error.value = translateUi('canvas.grsai.audioDuration', { seconds: grsai.maxMediaSeconds })
+        return
+      }
+    }
     const normalizedSeed = wan3Seed.value.trim()
-    if (normalizedSeed && (!/^\d+$/.test(normalizedSeed) || Number(normalizedSeed) > 2147483647)) {
+    if (normalizedSeed && (grsai ? !Number.isSafeInteger(Number(normalizedSeed)) : (!/^\d+$/.test(normalizedSeed) || Number(normalizedSeed) > 2147483647))) {
       error.value = translateUi('uiMessages.m395ec91a9915')
       return
     }
@@ -1850,6 +1894,7 @@ async function generateVideo() {
     if (isWan3Model.value) {
       formData.append('seedance_mode', wan3Mode.value)
       formData.append('wan3_audio', wan3GenerateAudio.value ? 'true' : 'false')
+      if (grsaiLimits.value && grsaiReferenceTaskType.value.trim()) formData.append('grsai_reference_task_type', grsaiReferenceTaskType.value.trim())
       formData.append('wan3_prompt_extend', wan3PromptExtend.value ? 'true' : 'false')
       if (wan3Seed.value.trim()) {
         formData.append('seed', wan3Seed.value.trim())
@@ -1867,17 +1912,19 @@ async function generateVideo() {
         if (seedanceRefImageUrls.value.length > 0) {
           formData.append('reference_images', JSON.stringify(seedanceRefImageUrls.value))
         }
-        for (const file of seedanceRefVideos.value) {
-          formData.append('referenceVideos', file)
-        }
-        if (seedanceRefVideoUrls.value.length > 0) {
-          formData.append('reference_videos', JSON.stringify(seedanceRefVideoUrls.value))
-        }
         for (const file of seedanceRefAudios.value) {
           formData.append('referenceAudios', file)
         }
         if (seedanceRefAudioUrls.value.length > 0) {
           formData.append('reference_audios', JSON.stringify(seedanceRefAudioUrls.value))
+        }
+      }
+      if (wan3UsesVideoReferences.value) {
+        for (const file of seedanceRefVideos.value) {
+          formData.append('referenceVideos', file)
+        }
+        if (seedanceRefVideoUrls.value.length > 0) {
+          formData.append('reference_videos', JSON.stringify(seedanceRefVideoUrls.value))
         }
       }
       if (wan3Mode.value === 'file') {
@@ -3454,15 +3501,6 @@ onUnmounted(() => {
                   <input ref="seedanceRefImageInputRef" type="file" accept="image/jpeg,image/png,image/bmp,image/webp" multiple @change="handleSeedanceRefImages" class="hidden" />
                 </div>
 
-                <div v-if="wan3MaxRefVideos > 0">
-                  <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-semibold text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mc4b8adde8e05') }}</label><span class="text-xs text-slate-500">{{ translateUi('uiMessages.m70a1a7943f1d', { value1: (seedanceRefVideos.length + seedanceRefVideoUrls.length), value2: (wan3MaxRefVideos) }) }}</span></div>
-                  <div class="flex gap-1.5"><input v-model="seedanceRefVideoUrl" type="url" :placeholder="translateUi('uiMessages.mb2fcab1db6cc')" class="input text-xs py-1.5" @keydown.enter.prevent="addSeedanceRefVideoUrl" /><button type="button" @click="addSeedanceRefVideoUrl" class="px-2 py-1.5 text-xs rounded-lg bg-amber-700 text-white hover:bg-amber-600">{{ translateUi('common.add') }}</button></div>
-                  <div v-for="(item, index) in seedanceRefVideoPreviews" :key="`wan3-video-${index}`" class="flex items-center gap-2 mt-1.5 rounded border border-slate-200 dark:border-dark-600 px-2 py-1.5 text-xs"><span class="flex-1 truncate">{{ item.name }} · {{ item.duration.toFixed(1) }}s</span><button type="button" @click="removeSeedanceRefVideo(index)" class="text-red-500">{{ translateUi('user.removeCoupon') }}</button></div>
-                  <div v-for="(url, index) in seedanceRefVideoUrls" :key="`wan3-video-url-${index}`" class="flex items-center gap-2 mt-1.5 rounded border border-slate-200 dark:border-dark-600 px-2 py-1.5 text-xs"><span class="flex-1 truncate">🔗 {{ url }}</span><button type="button" @click="removeSeedanceRefVideoUrl(index)" class="text-red-500">{{ translateUi('user.removeCoupon') }}</button></div>
-                  <button v-if="seedanceRefVideos.length + seedanceRefVideoUrls.length < wan3MaxRefVideos" type="button" @click="seedanceRefVideoInputRef?.click()" class="mt-1.5 w-full py-2 border-2 border-dashed border-slate-300 dark:border-dark-600 rounded-lg text-xs text-slate-500 hover:border-amber-400">{{ translateUi('uiMessages.meb0aa9f49793') }}</button>
-                  <input ref="seedanceRefVideoInputRef" type="file" accept="video/mp4,video/quicktime" multiple @change="handleSeedanceRefVideos" class="hidden" />
-                </div>
-
                 <div>
                   <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-semibold text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mda3abb882b08') }}</label><span class="text-xs text-slate-500">{{ translateUi('uiMessages.m70a1a7943f1d', { value1: (seedanceRefAudios.length + seedanceRefAudioUrls.length), value2: (wan3MaxRefAudios) }) }}</span></div>
                   <div class="flex gap-1.5"><input v-model="seedanceRefAudioUrl" type="url" :placeholder="translateUi('uiMessages.md5c32e5c3901')" class="input text-xs py-1.5" @keydown.enter.prevent="addSeedanceRefAudioUrl" /><button type="button" @click="addSeedanceRefAudioUrl" class="px-2 py-1.5 text-xs rounded-lg bg-amber-700 text-white hover:bg-amber-600">{{ translateUi('common.add') }}</button></div>
@@ -3471,6 +3509,15 @@ onUnmounted(() => {
                   <button v-if="seedanceRefAudios.length + seedanceRefAudioUrls.length < wan3MaxRefAudios" type="button" @click="seedanceRefAudioInputRef?.click()" class="mt-1.5 w-full py-2 border-2 border-dashed border-slate-300 dark:border-dark-600 rounded-lg text-xs text-slate-500 hover:border-amber-400">{{ translateUi('uiMessages.m744cda69190e') }}</button>
                   <input ref="seedanceRefAudioInputRef" type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav" multiple @change="handleSeedanceRefAudios" class="hidden" />
                 </div>
+              </div>
+
+              <div v-if="wan3UsesVideoReferences && wan3MaxRefVideos > 0">
+                <div class="flex items-center justify-between mb-1.5"><label class="text-xs font-semibold text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mc4b8adde8e05') }}</label><span class="text-xs text-slate-500">{{ translateUi('uiMessages.m70a1a7943f1d', { value1: (seedanceRefVideos.length + seedanceRefVideoUrls.length), value2: (wan3MaxRefVideos) }) }}</span></div>
+                <div class="flex gap-1.5"><input v-model="seedanceRefVideoUrl" type="url" :placeholder="translateUi('uiMessages.mb2fcab1db6cc')" class="input text-xs py-1.5" @keydown.enter.prevent="addSeedanceRefVideoUrl" /><button type="button" @click="addSeedanceRefVideoUrl" class="px-2 py-1.5 text-xs rounded-lg bg-amber-700 text-white hover:bg-amber-600">{{ translateUi('common.add') }}</button></div>
+                <div v-for="(item, index) in seedanceRefVideoPreviews" :key="`wan3-video-${index}`" class="flex items-center gap-2 mt-1.5 rounded border border-slate-200 dark:border-dark-600 px-2 py-1.5 text-xs"><span class="flex-1 truncate">{{ item.name }} · {{ item.duration.toFixed(1) }}s</span><button type="button" @click="removeSeedanceRefVideo(index)" class="text-red-500">{{ translateUi('user.removeCoupon') }}</button></div>
+                <div v-for="(url, index) in seedanceRefVideoUrls" :key="`wan3-video-url-${index}`" class="flex items-center gap-2 mt-1.5 rounded border border-slate-200 dark:border-dark-600 px-2 py-1.5 text-xs"><span class="flex-1 truncate">🔗 {{ url }}</span><button type="button" @click="removeSeedanceRefVideoUrl(index)" class="text-red-500">{{ translateUi('user.removeCoupon') }}</button></div>
+                <button v-if="seedanceRefVideos.length + seedanceRefVideoUrls.length < wan3MaxRefVideos" type="button" @click="seedanceRefVideoInputRef?.click()" class="mt-1.5 w-full py-2 border-2 border-dashed border-slate-300 dark:border-dark-600 rounded-lg text-xs text-slate-500 hover:border-amber-400">{{ translateUi('uiMessages.meb0aa9f49793') }}</button>
+                <input ref="seedanceRefVideoInputRef" type="file" :accept="grsaiLimits ? 'video/mp4' : 'video/mp4,video/quicktime'" multiple @change="handleSeedanceRefVideos" class="hidden" />
               </div>
 
               <div v-if="wan3Mode === 'file'">
@@ -3492,9 +3539,10 @@ onUnmounted(() => {
                   <span class="text-xs text-slate-500">{{ wan3AdvancedOpen ? translateUi('common.less') : translateUi('common.expand') }}</span>
                 </button>
                 <div v-show="wan3AdvancedOpen" class="px-3 py-3 border-t border-slate-200 dark:border-dark-600 space-y-2.5">
-                  <label v-if="currentModelConfig?.apiType !== 'grsai-wan3'" class="flex items-center justify-between cursor-pointer"><span class="text-xs text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mb311c8ba2968') }}</span><input v-model="wan3GenerateAudio" type="checkbox" class="rounded accent-amber-600" /></label>
+                  <label class="flex items-center justify-between cursor-pointer"><span class="text-xs text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mb311c8ba2968') }}</span><input v-model="wan3GenerateAudio" type="checkbox" class="rounded accent-amber-600" /></label>
                   <label v-if="currentModelConfig?.apiType !== 'grsai-wan3'" class="flex items-center justify-between cursor-pointer"><span class="text-xs text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.mad47a10ae688') }}</span><input v-model="wan3PromptExtend" type="checkbox" class="rounded accent-amber-600" /></label>
                   <label v-if="currentModelConfig?.apiType !== 'grsai-wan3'" class="flex items-center justify-between cursor-pointer"><span class="text-xs text-slate-600 dark:text-slate-400">{{ translateUi('uiMessages.m6a6a8b31ada2') }}</span><input v-model="wan3Watermark" type="checkbox" class="rounded accent-amber-600" /></label>
+                  <label v-if="grsaiLimits" class="block text-xs text-slate-600 dark:text-slate-400">{{ translateUi('canvas.grsai.referenceTaskType') }}<input v-model="grsaiReferenceTaskType" type="text" class="input text-xs py-1.5" placeholder="auto" /></label>
                   <div><label class="text-xs text-slate-600 dark:text-slate-400 block mb-1">{{ translateUi('uiMessages.m82b5a4e61a42') }}</label><input v-model="wan3Seed" inputmode="numeric" class="input text-xs py-1.5" :placeholder="translateUi('uiMessages.m4920f0881182')" /></div>
                 </div>
               </div>
