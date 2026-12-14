@@ -12,7 +12,7 @@ onMounted(async () => {
 })
 async function send(path, options) {
   const result = await apiRequest(path, options)
-  if (options?.method && options.method !== 'GET') window.dispatchEvent(new CustomEvent('user-info-updated'))
+  if (options?.method && options.method !== 'GET' && options.responseType !== 'blob') window.dispatchEvent(new CustomEvent('user-info-updated'))
   return result
 }
 </script>
