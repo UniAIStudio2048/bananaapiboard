@@ -50,7 +50,7 @@ function createHarness(t, images = []) {
     selectedOutputFormat: { value: 'png' }, isGptImage26Model: { value: false },
     isPixmaxImage2Model: { value: false }, isMJModel: { value: false },
     enableGroupGeneration: { value: false }, maxGroupImages: { value: 1 },
-    isSeedream50LiteModel: { value: false }, imageParameterQualityOptions: { value: [] },
+    isSeedream55Model: { value: false }, isSeedream50LiteModel: { value: false }, imageParameterQualityOptions: { value: [] },
     isBase64Image: url => url.startsWith('data:'), isBlobUrl: url => url.startsWith('blob:'),
     isValidUrl: url => url.startsWith('https:'),
     uploadBase64Images: async urls => urls.map(() => 'https://test/uploaded-square'),
