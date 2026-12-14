@@ -1674,6 +1674,11 @@ const imageSizes = computed(() => {
           ? ['1K', '2K', '4K']
           : ['1K', '2K', '3K', '4K']
 
+  if (currentModel?.apiType === 'seedream') {
+    if (currentModel.actualModel === 'doubao-seedream-5-0-pro-260628') supportedSizes = ['1K', '1.5K', '2K']
+    if (currentModel.actualModel === 'doubao-seedream-5-5-261028') supportedSizes = ['1K', '1.5K', '2K', '4K']
+  }
+
   const supportedSet = new Set(supportedSizes)
   return getAvailableImageResolutionOptions(currentModel)
     .filter(option => supportedSet.has(option.value))
