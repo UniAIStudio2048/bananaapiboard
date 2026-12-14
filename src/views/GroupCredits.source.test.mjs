@@ -35,6 +35,8 @@ assert.doesNotMatch(
   'App navigation should not expose /group'
 )
 
+assert.match(viewSource, /<div v-if="canAllocate" v-show="groupView === 'subusers'">\s*<Subusers :user="user"\s*\/>/)
+
 for (const exportName of [
   'getGroupTeams',
   'getGroupTeamMembers',

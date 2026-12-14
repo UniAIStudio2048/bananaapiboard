@@ -4,10 +4,11 @@ import { t as translateUi } from '@/i18n'
 import { onMounted, ref } from 'vue'
 import SubuserPanel from '@/components/SubuserPanel.vue'
 import { apiRequest, getMe } from '@/api/client'
+const props = defineProps({ user: { type: Object, default: null } })
 const me = ref(null)
 const loading = ref(true)
 onMounted(async () => {
-  try { me.value = await getMe(true) } finally { loading.value = false }
+  try { me.value = props.user || await getMe(true) } finally { loading.value = false }
 })
 async function send(path, options) {
   const result = await apiRequest(path, options)

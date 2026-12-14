@@ -18,7 +18,7 @@ import { getHistoryImageDisplayUrl, makeHistoryImagePlaceholder } from '@/utils/
 import { getHistoryAspectRatioStyle } from '@/utils/historyAspectRatio'
 import { getHistoryImageDownloadFilename, getHistoryImageShortcutAction } from '@/utils/historyImageDownload'
 import { buildHistoryMediaDetails, enrichHistoryMediaDetails } from '@/utils/historyMediaDetails'
-import { toPointsNumber, getEffectivePackagePoints, getTotalUserPoints, getPermanentUserPoints } from '@/utils/points'
+import { toPointsNumber, getTotalUserPoints, getPermanentUserPoints, getAllocatedPermanentPoints, getDisplayedPackagePoints } from '@/utils/points'
 import { getPointsLedgerTypeText } from '@/utils/pointsLedger'
 import { normalizePointsSources, getPointsSourcesMaxTotal } from '@/utils/pointsSources'
 import { useCurrencyDisplay } from '@/utils/currencyDisplay'
@@ -2482,8 +2482,9 @@ onUnmounted(() => {
             <div class="border-t-2 border-purple-200 dark:border-purple-700 pt-3">
               <div class="flex items-center justify-between">
                 <span class="text-base font-semibold text-purple-700 dark:text-purple-300 flex-shrink-0">{{ translateUi('uiMessages.m32cdac4f29d7') }}</span>
-                <span class="text-3xl font-bold text-purple-600 dark:text-purple-400 truncate min-w-0 ml-2 text-right" :title="formatPoints(toPointsNumber(me?.package_points))">{{ formatPoints(toPointsNumber(me?.package_points)) }}</span>
+                <span class="text-3xl font-bold text-purple-600 dark:text-purple-400 truncate min-w-0 ml-2 text-right" :title="formatPoints(getDisplayedPackagePoints(me))">{{ formatPoints(getDisplayedPackagePoints(me)) }}</span>
               </div>
+              <p v-if="me.subuser_package_points > 0" class="text-xs text-slate-500 dark:text-slate-400">{{ translateUi('uiMessages.m11df74d8a241', { value1: formatPoints(me.subuser_package_points) }) }}<span v-if="me.subuser_package_expires_at"> · {{ translateUi('subuserList.nextExpiry', { date: new Date(me.subuser_package_expires_at).toLocaleString(uiLanguage) }) }}</span></p>
             </div>
           </div>
         </div>
@@ -2514,7 +2515,7 @@ onUnmounted(() => {
                 <span class="text-base font-semibold text-blue-700 dark:text-blue-300 flex-shrink-0">{{ translateUi('uiMessages.m32cdac4f29d7') }}</span>
                 <span class="text-3xl font-bold text-blue-600 dark:text-blue-400 truncate min-w-0 ml-2 text-right" :title="formatPoints(getPermanentUserPoints(me))">{{ formatPoints(getPermanentUserPoints(me)) }}</span>
               </div>
-              <p v-if="me.is_subuser" class="text-xs text-slate-500 dark:text-slate-400 mt-2">{{ translateUi('uiMessages.m737109751ae2', { value1: (formatPoints(me.subuser_points || 0)) }) }}</p>
+              <p v-if="me.is_subuser" class="text-xs text-slate-500 dark:text-slate-400 mt-2">{{ translateUi('uiMessages.m737109751ae2', { value1: (formatPoints(getAllocatedPermanentPoints(me))) }) }}</p>
             </div>
           </div>
         </div>
@@ -3527,7 +3528,7 @@ onUnmounted(() => {
                   <span class="text-sm text-blue-700 dark:text-blue-300 flex-shrink-0">{{ translateUi('uiMessages.m32cdac4f29d7') }}</span>
                   <span class="text-2xl font-bold text-blue-900 dark:text-blue-100 truncate min-w-0 text-right" :title="formatPoints(getPermanentUserPoints(me))">{{ formatPoints(getPermanentUserPoints(me)) }}</span>
                 </div>
-                <p v-if="me.is_subuser" class="text-xs text-blue-700 dark:text-blue-300">{{ translateUi('uiMessages.m737109751ae2', { value1: (formatPoints(me.subuser_points || 0)) }) }}</p>
+                <p v-if="me.is_subuser" class="text-xs text-blue-700 dark:text-blue-300">{{ translateUi('uiMessages.m737109751ae2', { value1: (formatPoints(getAllocatedPermanentPoints(me))) }) }}</p>
                 <div class="flex justify-between items-center gap-2 min-w-0">
                   <span class="text-sm text-blue-700 dark:text-blue-300 flex-shrink-0">{{ translateUi('uiMessages.m3a1841c28ae2') }}</span>
                   <span class="text-lg font-semibold text-green-600 dark:text-green-400 truncate min-w-0 text-right" :title="'+' + formatPoints(toPointsNumber(pointsStats.permanent.earned))">+{{ formatPoints(toPointsNumber(pointsStats.permanent.earned)) }}</span>
@@ -3547,8 +3548,9 @@ onUnmounted(() => {
               <div class="space-y-3 min-w-0">
                 <div class="flex justify-between items-center gap-2 min-w-0">
                   <span class="text-sm text-purple-700 dark:text-purple-300 flex-shrink-0">{{ translateUi('uiMessages.m25f61f0a8d4c') }}</span>
-                  <span class="text-2xl font-bold text-purple-900 dark:text-purple-100 truncate min-w-0 text-right" :title="formatPoints(getEffectivePackagePoints(me))">{{ formatPoints(getEffectivePackagePoints(me)) }}</span>
+                  <span class="text-2xl font-bold text-purple-900 dark:text-purple-100 truncate min-w-0 text-right" :title="formatPoints(getDisplayedPackagePoints(me))">{{ formatPoints(getDisplayedPackagePoints(me)) }}</span>
                 </div>
+                <p v-if="me.subuser_package_points > 0" class="text-xs text-slate-500 dark:text-slate-400">{{ translateUi('uiMessages.m11df74d8a241', { value1: formatPoints(me.subuser_package_points) }) }}<span v-if="me.subuser_package_expires_at"> · {{ translateUi('subuserList.nextExpiry', { date: new Date(me.subuser_package_expires_at).toLocaleString(uiLanguage) }) }}</span></p>
                 <div class="flex justify-between items-center gap-2 min-w-0">
                   <span class="text-sm text-purple-700 dark:text-purple-300 flex-shrink-0">{{ translateUi('uiMessages.m3a1841c28ae2') }}</span>
                   <span class="text-lg font-semibold text-green-600 dark:text-green-400 truncate min-w-0 text-right" :title="'+' + formatPoints(toPointsNumber(pointsStats.package.earned))">+{{ formatPoints(toPointsNumber(pointsStats.package.earned)) }}</span>

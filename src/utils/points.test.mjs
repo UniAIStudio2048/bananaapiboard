@@ -35,3 +35,13 @@ test('getTotalUserPoints treats missing or invalid point fields as zero', () => 
   assert.equal(getTotalUserPoints({ package_points: null, points: 'abc' }), 0)
   assert.equal(toPointsNumber(undefined), 0)
 })
+
+test('allocated plan credits appear only in the package balance and outlive an unrelated personal plan', () => {
+  const user = { points: '30', package_points: '15', subuser_points: 110, subuser_package_points: 100 }
+  assert.equal(points.getPermanentUserPoints(user), 40)
+  assert.equal(points.getDisplayedPackagePoints(user), 115)
+  assert.equal(getTotalUserPoints(user), 155)
+  user.package_points_expires_at = Date.now() - 1
+  assert.equal(points.getDisplayedPackagePoints(user), 100)
+  assert.equal(getTotalUserPoints(user), 140)
+})

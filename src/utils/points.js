@@ -10,9 +10,17 @@ export function getEffectivePackagePoints(user) {
   return toPointsNumber(user.package_points)
 }
 
-// 永久积分卡片包含当前可用的分配余额；账务来源仍分别保存。
+// 分配余额已包含套餐批次。仅在展示时拆分，个人套餐的到期日不影响分配批次。
+export function getAllocatedPermanentPoints(user) {
+  return Math.round((toPointsNumber(user?.subuser_points) - toPointsNumber(user?.subuser_package_points)) * 100) / 100
+}
+
 export function getPermanentUserPoints(user) {
-  return toPointsNumber(user?.points) + toPointsNumber(user?.subuser_points)
+  return toPointsNumber(user?.points) + getAllocatedPermanentPoints(user)
+}
+
+export function getDisplayedPackagePoints(user) {
+  return getEffectivePackagePoints(user) + toPointsNumber(user?.subuser_package_points)
 }
 
 export function getTotalUserPoints(user) {

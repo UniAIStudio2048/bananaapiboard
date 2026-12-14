@@ -14,7 +14,7 @@ import { useRouter } from 'vue-router'
 import { redeemVoucher as redeemVoucherApi, updateUserPreferences, clearAuthSession, invalidateMeCache } from '@/api/client'
 import { getTenantHeaders, getApiUrl, getRechargeLimits, useTenantConfigVersion, isInviteRewardAfterFirstPayment } from '@/config/tenant'
 import { formatPoints, formatBalance } from '@/utils/format'
-import { getPermanentUserPoints } from '@/utils/points'
+import { getPermanentUserPoints, getAllocatedPermanentPoints, getDisplayedPackagePoints } from '@/utils/points'
 import { getPointsLedgerTypeText, getPointsLedgerGenerationDetailsText } from '@/utils/pointsLedger'
 import { useCurrencyDisplay } from '@/utils/currencyDisplay'
 import { useI18n } from '@/i18n'
@@ -1629,13 +1629,14 @@ const ledgerDisplayItems = computed(() => (Array.isArray(ledger.value) ? ledger.
               <span class="stat-icon" v-html="icons.diamond"></span>
               <span class="stat-value">{{ formatPoints(getPermanentUserPoints(userInfo)) }}</span>
               <span class="stat-label">{{ t('user.permanentPoints') }}</span>
-              <span v-if="userInfo?.is_subuser" class="col-span-2 text-xs text-gray-500" :title="translateUi('uiMessages.m19c5b9ec2a1c')">{{ translateUi('uiMessages.m11df74d8a241', { value1: (formatPoints(userInfo.subuser_points || 0)) }) }}</span>
+              <span v-if="userInfo?.is_subuser" class="col-span-2 text-xs text-gray-500" :title="translateUi('uiMessages.m19c5b9ec2a1c')">{{ translateUi('uiMessages.m11df74d8a241', { value1: (formatPoints(getAllocatedPermanentPoints(userInfo))) }) }}</span>
               <span v-else-if="userInfo?.edu?.role === 'teacher' && userInfo.subuser_points > 0" class="col-span-2 text-xs text-gray-500">{{ translateUi('edu.allocatedPointsLeft', { points: formatPoints(userInfo.subuser_points) }) }}</span>
             </button>
             <button type="button" class="stat-item stat-action" @click="openAccountAction('packages'); closePanel()">
               <span class="stat-icon" v-html="icons.star"></span>
-              <span class="stat-value">{{ formatPoints(userInfo?.package_points || 0) }}</span>
+              <span class="stat-value">{{ formatPoints(getDisplayedPackagePoints(userInfo)) }}</span>
               <span class="stat-label">{{ t('user.packagePoints') }}</span>
+              <span v-if="userInfo?.subuser_package_points > 0" class="col-span-2 text-xs text-gray-500">{{ translateUi('uiMessages.m11df74d8a241', { value1: formatPoints(userInfo.subuser_package_points) }) }}</span>
             </button>
             <div class="stat-item balance-stat" :class="{ 'full-width': teamStore.globalSpaceType.value !== 'team' }">
               <span class="stat-icon" v-html="icons.coin"></span>

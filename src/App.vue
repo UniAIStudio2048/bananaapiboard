@@ -14,7 +14,7 @@ import EduImpersonationBanner from '@/components/edu/EduImpersonationBanner.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import IconSet from '@/components/common/IconSet.vue'
 import { formatPoints } from '@/utils/format'
-import { getPermanentUserPoints } from '@/utils/points'
+import { getPermanentUserPoints, getAllocatedPermanentPoints, getDisplayedPackagePoints } from '@/utils/points'
 import { useI18n } from '@/i18n'
 import { useCanvasStore } from '@/stores/canvas'
 import { clearWorkflowSession } from '@/stores/canvas/workflowAutoSave'
@@ -364,10 +364,10 @@ const isIcpFooterVisible = computed(() => {
               <!-- 套餐积分 -->
               <div class="px-2 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 rounded-full text-white text-sm font-medium shadow-lg hover:shadow-xl transition-shadow whitespace-nowrap shrink-0" :title="t('user.packagePointsDesc')">
                 <span class="mr-1">💎</span>
-                {{ formatPoints(me.package_points) }} <span class="hidden xl:inline">{{ t('user.points') }}</span>
+                {{ formatPoints(getDisplayedPackagePoints(me)) }} <span class="hidden xl:inline">{{ t('user.points') }}</span>
               </div>
               <!-- 永久积分 -->
-              <div class="px-2 py-1.5 bg-gradient-to-r from-purple-500 to-purple-600 rounded-full text-white text-sm font-medium shadow-lg hover:shadow-xl transition-shadow whitespace-nowrap shrink-0" :title="me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(me.subuser_points || 0) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc')">
+              <div class="px-2 py-1.5 bg-gradient-to-r from-purple-500 to-purple-600 rounded-full text-white text-sm font-medium shadow-lg hover:shadow-xl transition-shadow whitespace-nowrap shrink-0" :title="me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(getAllocatedPermanentPoints(me)) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc')">
                 <span class="mr-1">⭐</span>
                 {{ formatPoints(getPermanentUserPoints(me)) }} <span class="hidden xl:inline">{{ t('user.points') }}</span>
               </div>
@@ -568,7 +568,7 @@ const isIcpFooterVisible = computed(() => {
             <div class="px-3 py-2 bg-gradient-to-r from-amber-500 to-amber-600 rounded-lg text-white text-sm font-medium shadow-lg">
               <div class="flex items-center justify-between">
                 <span><span class="mr-1">💎</span>{{ t('user.packagePoints') }}</span>
-                <span class="font-bold">{{ formatPoints(me.package_points) }}</span>
+                <span class="font-bold">{{ formatPoints(getDisplayedPackagePoints(me)) }}</span>
               </div>
               <div class="text-xs opacity-90 mt-1">
                 {{ t('user.packagePointsDesc') }}
@@ -580,7 +580,7 @@ const isIcpFooterVisible = computed(() => {
                 <span class="font-bold">{{ formatPoints(getPermanentUserPoints(me)) }}</span>
               </div>
               <div class="text-xs opacity-90 mt-1">
-                {{ me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(me.subuser_points || 0) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc') }}
+                {{ me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(getAllocatedPermanentPoints(me)) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc') }}
               </div>
             </div>
             <div class="px-3 py-2 bg-gradient-to-r from-green-500 to-green-600 rounded-lg text-white text-sm font-medium shadow-lg">

@@ -3,6 +3,7 @@ import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import Subusers from './Subusers.vue'
 import {
   allocateGroupCredits,
   getGroupLedger,
@@ -14,11 +15,12 @@ import {
 } from '@/api/group'
 
 const router = useRouter()
-const canAllocate = ref(false)
+const user = ref(null)
+const canAllocate = computed(() => Boolean(user.value && !user.value.is_subuser))
+const groupView = ref('subusers')
 onMounted(async () => {
   const { getMe } = await import('@/api/client')
-  const user = await getMe(true)
-  canAllocate.value = Boolean(user && !user.is_subuser)
+  user.value = await getMe(true)
 })
 
 const billingPolicies = [
@@ -322,7 +324,14 @@ onMounted(loadTeams)
 
 <template>
   <main class="min-h-screen bg-slate-50 text-slate-900 dark:bg-dark-900 dark:text-slate-100">
-    <div class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8">
+    <div v-if="canAllocate" class="mx-auto flex max-w-[1440px] flex-wrap gap-2 px-4 pt-5 sm:px-6" role="group" :aria-label="translateUi('subuserList.teamViews')">
+      <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm aria-pressed:border-slate-500 aria-pressed:bg-slate-200 dark:border-dark-600 dark:aria-pressed:bg-dark-700" :aria-pressed="groupView === 'subusers'" @click="groupView = 'subusers'">{{ translateUi('uiMessages.md19c97e3879d') }}</button>
+      <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm aria-pressed:border-slate-500 aria-pressed:bg-slate-200 dark:border-dark-600 dark:aria-pressed:bg-dark-700" :aria-pressed="groupView === 'credits'" @click="groupView = 'credits'">{{ translateUi('user.teamPoints') }}</button>
+    </div>
+    <div v-if="canAllocate" v-show="groupView === 'subusers'">
+      <Subusers :user="user" />
+    </div>
+    <div v-show="!canAllocate || groupView === 'credits'" class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8">
       <header class="flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-dark-600 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 class="text-2xl font-semibold">{{ translateUi('user.teamPoints') }}</h1>
