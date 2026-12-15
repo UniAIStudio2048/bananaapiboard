@@ -22,3 +22,25 @@ test('Seedream resolution menu respects provider limits and tenant switches', ()
   assert.deepEqual(options('doubao-seedream-5-5-261028'), ['1K', '1.5K', '2K', '4K'])
   assert.deepEqual(options('doubao-seedream-5-5-261028', { '1.5k': false }), ['1K', '2K', '4K'])
 })
+
+test('CDP 5.5 estimates per input including the first, with 4K, batch and rate support', async () => {
+  const { normalizeModelImageUrls } = await import('../../../utils/canvasModelMedia.js')
+  const pricing = source.slice(source.indexOf('const basePointsCost = computed('), source.indexOf('// 节点尺寸', source.indexOf('const basePointsCost = computed(')))
+  const model = { value: 'renamed', apiType: 'seedream', actualModel: 'doubao-seedream-5-5-261028', pointsCost: { '4k': 4 }, referenceImagePointsCost: 0.8 }
+  const context = {
+    modelLookupList: { value: [model] }, selectedModel: { value: model.value }, computed: fn => ({ get value() { return fn() } }),
+    isSeedream55Model: { value: false }, imageSize: { value: '4K' }, normalizeModelImageUrls,
+    referenceImages: { value: [] }, showResolutionOption: { value: true }, getImageResolutionCost: () => 4,
+    enableGroupGeneration: { value: false }, selectedPresetPointsCost: { value: 0 }, selectedCount: { value: 1 },
+    roundPoints: x => Math.round(x * 100) / 100, getUserNodeRate: () => 1.5
+  }
+  const total = new Function(...Object.keys(context), pricing + '\nreturn currentPointsCost')(...Object.values(context))
+  assert.equal(total.value, 6)
+  context.referenceImages.value = ['a']
+  assert.equal(total.value, 7.2)
+  context.referenceImages.value = ['a', 'b']
+  context.selectedCount.value = 2
+  assert.equal(total.value, 16.8)
+  model.actualModel = 'doubao-seedream-5-0-pro-260628'
+  assert.equal(total.value, 12)
+})
