@@ -1768,7 +1768,7 @@ const availableImageAspectRatios = computed(() => {
     (typeof ratio === 'string' ? ratio : ratio?.value) || 'auto',
     typeof ratio === 'string' ? '' : ratio?.label
   ]))
-  const configuredExtraRatios = ['9:21', '1:2', '2:1', '1:3', '3:1', '1:4', '4:1', '1:8', '8:1']
+  const configuredExtraRatios = ['9:21', '1:2', '2:1', '1:3', '3:1', '1:4', '4:1', '1:8', '8:1', '40:21']
     .map(value => ({ value, label: value }))
   return [...aspectRatios, ...configuredExtraRatios]
     .filter(ratio => configuredLabels.has(ratio.value))

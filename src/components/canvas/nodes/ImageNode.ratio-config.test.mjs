@@ -9,7 +9,7 @@ import { resolveImageNodeAspectRatio } from '../../../utils/aspectRatio.js'
 
 const source = readFileSync(new URL('./ImageNode.vue', import.meta.url), 'utf8')
 const defaultValues = ['auto', '16:9', '1:1', '9:16', '4:3', '3:4', '2:3', '3:2', '4:5', '5:4', '21:9']
-const extendedValues = ['9:21', '1:2', '2:1', '1:3', '3:1', '1:4', '4:1', '1:8', '8:1']
+const extendedValues = ['9:21', '1:2', '2:1', '1:3', '3:1', '1:4', '4:1', '1:8', '8:1', '40:21']
 
 test('an already mounted image node refreshes model ratios when tenant configuration is reloaded', () => {
   const version = ref(0)

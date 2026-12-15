@@ -431,6 +431,7 @@ onUnmounted(() => document.removeEventListener('mousedown', handleDocumentMouseD
 }
 
 .video-aspect-ratio-icon.ratio-16-9 { width: 22px; height: 13px; }
+.video-aspect-ratio-icon.ratio-40-21 { width: 22px; aspect-ratio: 40 / 21; }
 .video-aspect-ratio-icon.ratio-9-16 { width: 12px; height: 22px; }
 .video-aspect-ratio-icon.ratio-1-1 { width: 17px; height: 17px; }
 .video-aspect-ratio-icon.ratio-1-2 { width: 12px; height: 22px; }
