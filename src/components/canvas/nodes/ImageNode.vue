@@ -1830,7 +1830,7 @@ watch(selectedOutputFormat, value => {
 const basePointsCost = computed(() => {
   const currentModel = modelLookupList.value.find(m => m.value === selectedModel.value)
   
-  if (isSeedream55Model.value) {
+  if (isSeedream55Model.value || currentModel?.actualModel === 'doubao-seedream-5-5-261028') {
     const tier = imageSize.value.toLowerCase()
     return roundPoints(Number(currentModel?.pointsCost?.[tier] || 0) + normalizeModelImageUrls(referenceImages.value).length * Number(currentModel?.referenceImagePointsCost || 0))
   }
