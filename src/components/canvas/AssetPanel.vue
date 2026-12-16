@@ -899,7 +899,7 @@ function handleAddToCanvas() {
   if (contextMenuAsset.value) {
     emit('insert-asset', contextMenuAsset.value)
     closeContextMenu()
-    emit('close')
+    if (!props.referenceTargetNodeId) emit('close')
   }
 }
 
@@ -1653,7 +1653,7 @@ function handleKeydown(e) {
       closeTagManager()
     } else if (isFullscreen.value) {
       toggleFullscreen()
-    } else {
+    } else if (!props.referenceTargetNodeId) {
       emit('close')
     }
   }

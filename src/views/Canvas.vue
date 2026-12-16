@@ -372,7 +372,7 @@ watch(() => canvasStore.activeTabId, () => {
 function closeLeftPanels() {
   showTemplates.value = false
   showWorkflowPanel.value = false
-  showAssetPanel.value = false
+  closeAssetPanel()
   showHistoryPanel.value = false
 }
 
@@ -848,8 +848,8 @@ function openAssetPanel() {
 
 function openReferencePicker(nodeId) {
   if (!canvasStore.nodes.some(node => node.id === nodeId)) return
-  referenceTargetNodeId.value = nodeId
   closeLeftPanels()
+  referenceTargetNodeId.value = nodeId
   showAssetPanel.value = true
 }
 
@@ -865,7 +865,6 @@ function connectReferenceSource(source) {
       !canvasStore.nodes.some(node => node.id === targetId)) return
   canvasStore.addEdge({ source: source.id, target: targetId })
   canvasStore.selectNode(targetId)
-  closeAssetPanel()
   autoSaveWorkflow({ force: true, reason: 'reference-picker' })
 }
 

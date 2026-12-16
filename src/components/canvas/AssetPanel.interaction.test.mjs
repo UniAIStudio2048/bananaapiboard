@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -32,4 +33,25 @@ test('asset details stay above the asset panel in fullscreen mode', () => {
     previewOverlayZIndex > fullscreenPanelZIndex,
     `asset preview z-index ${previewOverlayZIndex} must exceed fullscreen panel z-index ${fullscreenPanelZIndex}`
   )
+})
+
+test('参考选择时 Esc 和右键添加到画布不会关闭面板，普通模式仍会关闭', () => {
+  for (const name of ['handleKeydown', 'handleAddToCanvas']) {
+    const handler = assetPanel.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]
+    const events = []
+    const props = { referenceTargetNodeId: 'target' }
+    const context = {
+      props, emit: event => events.push(event),
+      deleteAssetConfirm: { value: {} }, showPreview: {}, showContextMenu: {},
+      showTagManager: {}, isFullscreen: {}, contextMenuAsset: { value: {} },
+      closeContextMenu() {}
+    }
+    props.visible = true
+    const invoke = runInNewContext(`(${handler})`, context)
+    invoke({ key: 'Escape' })
+    assert.equal(events.includes('close'), false, name)
+    props.referenceTargetNodeId = null
+    invoke({ key: 'Escape' })
+    assert.equal(events.includes('close'), true, name)
+  }
 })
