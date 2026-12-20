@@ -190,12 +190,12 @@ watch(isEditReadonly, (readonly) => {
   if (readonly) canvasStore.clearSelection?.()
 })
 
-// Phase 3.2：WebSocket 实时同步（opt-in，跟随 workflowMeta.id 自动连接/断开）
+// 实时同步与编辑租约、增量保存使用同一活动标签，避免加载期间把目标节点写入旧画布。
 // 失败时只在 console 提示，不影响主流程。
 try {
   useCanvasRealtimeSync({
     store: canvasStore,
-    getWorkflowId: () => (canvasStore.workflowMeta && canvasStore.workflowMeta.id) || null,
+    getWorkflowId: getCurrentLeaseWorkflowId,
     clientId: getCanvasSessionId(),
     onLeaseChanged: (workflowId, payload) => editLease.handleLeaseChanged(workflowId, payload),
     onHandoverRequest: (workflowId) => editLease.handleHandoverRequest(workflowId),

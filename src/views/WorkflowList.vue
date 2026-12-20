@@ -203,11 +203,7 @@ async function loadQuota() {
 
 // 打开工作流
 function openWorkflow(workflow) {
-  canvasStore.workflowMeta = {
-    id: workflow.id,
-    name: workflow.name,
-    description: workflow.description
-  }
+  // 加载完成后由 switchToTab 同步元信息，避免旧标签提前绑定目标工作流。
   router.push(`/canvas?load=${workflow.id}`)
 }
 
