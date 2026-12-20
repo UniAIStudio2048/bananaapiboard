@@ -123,10 +123,12 @@ onUnmounted(() => controller.dispose())
       <circle cx="12" cy="12" r="10" stroke-opacity="0.25" />
       <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round" />
     </svg>
-    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-      <path d="M12 3l7 4v5c0 4.2-2.8 7.5-7 9-4.2-1.5-7-4.8-7-9V7l7-4z" stroke-linecap="round" stroke-linejoin="round" />
-      <path d="M9 12l2 2 4-5" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
+    <slot v-else name="icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M12 3l7 4v5c0 4.2-2.8 7.5-7 9-4.2-1.5-7-4.8-7-9V7l7-4z" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M9 12l2 2 4-5" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </slot>
     <span>{{ providers.length > 1 && !submitting ? translateUi('uiMessages.m87f2e0587195') : buttonText }}</span>
     <svg v-if="providers.length > 1" class="review-dropdown-arrow" :class="{ open: menuOpen }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
       <path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />

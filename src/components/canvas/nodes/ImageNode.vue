@@ -1,4 +1,5 @@
 <script setup>
+import NodeResultHistory from '../NodeResultHistory.vue'
 import { formatResolution, loadImageNaturalSize } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi } from '@/i18n'
 
@@ -16,7 +17,15 @@ defineOptions({
  * - 选中输出节点时：底部弹出配置面板
  */
 import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick, defineAsyncComponent } from 'vue'
-import { Upload, ImagePlus, Film, Layers, PanelsTopLeft, ChevronRight, SquareMousePointer, SquarePen } from '@lucide/vue'
+import {
+  ArrowUp, Bandage, Brush, Camera, ChevronDown, ChevronLeft, ChevronRight,
+  ChevronUp, Crop, Download, Eraser, Expand, Film, FolderPlus,
+  Globe, Grid3x3, Hd, ImageIcon, ImagePlus, Layers, Loader2,
+  Maximize, Maximize2, Minimize2, Minus, Palette, PanelsTopLeft, Pencil,
+  PersonStanding, Plus, RotateCcw, Scissors, Settings, ShieldAlert, ShieldCheck,
+  SlidersHorizontal, SquareMousePointer, SquarePen, Timer, TriangleAlert, Type, Upload,
+  WandSparkles, X, ZoomIn, ZoomOut
+} from '@lucide/vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useCanvasStore, useUploadManager } from '@/stores/canvas'
 import { useModelStatsStore } from '@/stores/canvas/modelStatsStore'
@@ -7313,8 +7322,8 @@ const showLeftMenu = ref(false)
 // 创建带图 image-input 上游节点并连线（与参考图面板 + 号一致），
 // 而不是创建空节点让用户再手动上传。
 const leftQuickActions = [
-  { icon: 'Aa', labelKey: 'canvas.imageNode.prompt', action: () => createUpstreamNode('text-input', t('canvas.imageNode.prompt')) },
-  { icon: '◫', labelKey: 'canvas.imageNode.refImage', action: () => triggerRefImageUpload() }
+  { icon: Type, labelKey: 'canvas.imageNode.prompt', action: () => createUpstreamNode('text-input', t('canvas.imageNode.prompt')) },
+  { icon: ImagePlus, labelKey: 'canvas.imageNode.refImage', action: () => triggerRefImageUpload() }
 ]
 
 // 添加按钮交互
@@ -8138,19 +8147,17 @@ async function handleDrop(event) {
           @mousedown.stop.prevent="showLayerMenu = !showLayerMenu"
           @click.stop.prevent
         >
-          <Layers :size="16" :stroke-width="1.5" />
+          <Layers :size="16" aria-hidden="true" />
           <span>{{ translateUi('layerSeparation.editLayers') }}</span>
-          <svg class="toolbar-dropdown-arrow" :class="{ open: showLayerMenu }" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <ChevronDown class="toolbar-dropdown-arrow" :class="{ open: showLayerMenu }" :size="16" aria-hidden="true" />
         </button>
         <div v-if="showLayerMenu" class="image-edit-dropdown" @click.stop.prevent @mousedown.stop.prevent>
           <button class="image-edit-dropdown-item" @click="showLayerMenu = false; openLayerEditor()">
-            <SquarePen :size="16" :stroke-width="1.5" />
+            <SquarePen :size="16" aria-hidden="true" />
             <span>{{ translateUi('layerSeparation.editLayers') }}</span>
           </button>
           <button class="image-edit-dropdown-item" data-feature-id="image-tool:layerSeparation" @click="showLayerMenu = false; handleToolbarLayerSeparation()">
-            <Layers :size="16" :stroke-width="1.5" />
+            <Layers :size="16" aria-hidden="true" />
             <span>{{ translateUi('layerSeparation.title') }}</span>
           </button>
         </div>
@@ -8163,7 +8170,7 @@ async function handleDrop(event) {
         @mousedown.stop.prevent="handleToolbarLayerSeparation"
         @click.stop.prevent
       >
-        <Layers :size="16" :stroke-width="1.5" />
+        <Layers :size="16" aria-hidden="true" />
         <span>{{ translateUi('layerSeparation.title') }}</span>
       </button>
       <div class="toolbar-divider"></div>
@@ -8173,7 +8180,7 @@ async function handleDrop(event) {
         @mousedown.stop.prevent="handleToolbarElementEdit"
         @click.stop.prevent
       >
-        <SquareMousePointer :size="16" :stroke-width="1.5" />
+        <SquareMousePointer :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.med01d6ef6071') }}</span>
       </button>
       <div class="toolbar-divider"></div>
@@ -8185,14 +8192,8 @@ async function handleDrop(event) {
         @mousedown.stop.prevent="handleToolbarImageHD"
         @click.stop.prevent
       >
-        <svg v-if="!isImageHDProcessing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="3" y="3" width="18" height="18" rx="2" stroke-linecap="round" stroke-linejoin="round"/>
-          <text x="12" y="15" text-anchor="middle" font-size="8" font-weight="bold" fill="currentColor" stroke="none">HD</text>
-        </svg>
-        <svg v-else class="animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10" stroke-opacity="0.25"/>
-          <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/>
-        </svg>
+        <Hd v-if="!isImageHDProcessing" :size="16" aria-hidden="true" />
+        <Loader2 v-else class="animate-spin" :size="16" aria-hidden="true" />
         <span>{{ isImageHDProcessing ? translateUi('common.processing') : translateUi('videoGen.hd') }}</span>
       </button>
       <button
@@ -8203,14 +8204,8 @@ async function handleDrop(event) {
         @mousedown.stop.prevent="handleToolbarGeneratePanorama"
         @click.stop.prevent
       >
-        <svg v-if="!isPanoramaGenerating" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <circle cx="12" cy="12" r="8" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M4 12h16M12 4c2.2 2.3 3.3 5 3.3 8s-1.1 5.7-3.3 8M12 4c-2.2 2.3-3.3 5-3.3 8s1.1 5.7 3.3 8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <svg v-else class="animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10" stroke-opacity="0.25"/>
-          <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/>
-        </svg>
+        <Globe v-if="!isPanoramaGenerating" :size="16" aria-hidden="true" />
+        <Loader2 v-else class="animate-spin" :size="16" aria-hidden="true" />
         <span>{{ isPanoramaGenerating ? translateUi('imageGen.generating') : translateUi('user.ledgerType.image_panorama_generate') }}</span>
       </button>
       <div class="toolbar-btn-wrapper image-edit-menu-wrapper">
@@ -8221,42 +8216,26 @@ async function handleDrop(event) {
           @mousedown.stop.prevent="handleToolbarEditMenuClick"
           @click.stop.prevent
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <SquarePen :size="16" aria-hidden="true" />
           <span>{{ translateUi('common.edit') }}</span>
-          <svg class="toolbar-dropdown-arrow" :class="{ open: showImageEditMenu }" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <ChevronDown class="toolbar-dropdown-arrow" :class="{ open: showImageEditMenu }" :size="16" aria-hidden="true" />
         </button>
 
         <div v-if="showImageEditMenu" class="image-edit-dropdown" @click.stop.prevent @mousedown.stop.prevent>
           <button class="image-edit-dropdown-item" @click="runImageEditAction(handleToolbarEnhance)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <WandSparkles :size="16" aria-hidden="true" />
             <span>{{ translateUi('common.edit') }}</span>
           </button>
           <button class="image-edit-dropdown-item" @click="runImageEditAction(handleToolbarRepaint)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 0 0 4.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 0 1-15.357-2m15.357 2H15" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <Brush :size="16" aria-hidden="true" />
             <span>{{ translateUi('uiMessages.mf56d491d6572') }}</span>
           </button>
           <button class="image-edit-dropdown-item" @click="runImageEditAction(handleToolbarErase)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M18.364 5.636a9 9 0 1 1-12.728 0M12 3v9" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M4.5 16.5l3-3 3 3-3 3-3-3z" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <Eraser :size="16" aria-hidden="true" />
             <span>{{ translateUi('uiMessages.m96960e526529') }}</span>
           </button>
           <button class="image-edit-dropdown-item" @click="runImageEditAction(handleToolbarSpotHeal)">
-            <svg data-icon="spot-heal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M14.7 6.3a4 4 0 0 1 0 5.7l-6.4 6.4a4 4 0 0 1-5.7-5.7L9 6.3a4 4 0 0 1 5.7 0z" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M6.5 14.5l3 3M16 4l1-2M19 7l2-1M18 11l2 1" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <Bandage data-icon="spot-heal" :size="16" aria-hidden="true" />
             <span>{{ translateUi('uiMessages.m53e5c49eed70') }}</span>
           </button>
           <button
@@ -8265,14 +8244,8 @@ async function handleDrop(event) {
             :disabled="isRemovingBackground"
             @click="runImageEditAction(handleToolbarCutout)"
           >
-            <svg v-if="!isRemovingBackground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4M20 20h-4M20 20v-4" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="12" cy="12" r="5" stroke-dasharray="3 2"/>
-            </svg>
-            <svg v-else class="animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10" stroke-opacity="0.25"/>
-              <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/>
-            </svg>
+            <Scissors v-if="!isRemovingBackground" :size="16" aria-hidden="true" />
+            <Loader2 v-else class="animate-spin" :size="16" aria-hidden="true" />
             <span>{{ isRemovingBackground ? `${removeBgProgress}%` : translateUi('uiMessages.mb84dd748d185') }}</span>
           </button>
           <button
@@ -8281,14 +8254,8 @@ async function handleDrop(event) {
             :disabled="isOutpainting"
             @click="runImageEditAction(handleToolbarOutpaint)"
           >
-            <svg v-if="!isOutpainting" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <rect x="6" y="6" width="12" height="12" rx="1" stroke-dasharray="3 2"/>
-              <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" stroke-linecap="round"/>
-            </svg>
-            <svg v-else class="animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10" stroke-opacity="0.25"/>
-              <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/>
-            </svg>
+            <Expand v-if="!isOutpainting" :size="16" aria-hidden="true" />
+            <Loader2 v-else class="animate-spin" :size="16" aria-hidden="true" />
             <span>{{ translateUi('uiMessages.mdc76bd45af6f') }}</span>
           </button>
         </div>
@@ -8297,9 +8264,7 @@ async function handleDrop(event) {
         <Transition name="cutout-popup">
           <div v-if="showCutoutOptions" class="cutout-options-popup" @click.stop>
             <button class="cutout-close-btn" @click="closeCutoutOptions">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+              <X :size="16" aria-hidden="true" />
             </button>
             <div class="cutout-options-grid">
               <button
@@ -8319,15 +8284,7 @@ async function handleDrop(event) {
                   :style="preset.color ? { background: preset.color } : {}"
                 >
                   <!-- 自定义颜色的黑白灰SVG icon -->
-                  <svg v-if="preset.id === 'custom'" class="custom-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <!-- 调色板形状 -->
-                    <path d="M12 2L3 7l9 5 9-5-9-5z" stroke="#888" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-                    <path d="M3 7v10l9 5 9-5V7" stroke="#888" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-                    <!-- 黑白灰颜色点 -->
-                    <circle cx="7.5" cy="11.5" r="1.8" fill="#1a1a1a"/>
-                    <circle cx="12" cy="11.5" r="1.8" fill="#666"/>
-                    <circle cx="16.5" cy="11.5" r="1.8" fill="#bbb"/>
-                  </svg>
+                  <Palette v-if="preset.id === 'custom'" class="custom-icon" :size="16" aria-hidden="true" />
                 </span>
 
                 <!-- 自定义颜色选择器 -->
@@ -8346,13 +8303,7 @@ async function handleDrop(event) {
       </div>
       <div class="toolbar-btn-wrapper" style="position:relative">
         <button class="toolbar-btn" :title="translateUi('uiMessages.m160674cb8c48')" @mousedown.stop.prevent="showGridCropMenu('selecting')" @click.stop.prevent>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <rect x="3" y="3" width="18" height="18" rx="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <line x1="9" y1="3" x2="9" y2="21" stroke-linecap="round"/>
-            <line x1="15" y1="3" x2="15" y2="21" stroke-linecap="round"/>
-            <line x1="3" y1="9" x2="21" y2="9" stroke-linecap="round"/>
-            <line x1="3" y1="15" x2="21" y2="15" stroke-linecap="round"/>
-          </svg>
+          <Grid3x3 :size="16" aria-hidden="true" />
           <span>{{ translateUi('uiMessages.m160674cb8c48') }}</span>
         </button>
         <!-- 宫格裁剪菜单：第一步选择宫格大小 -->
@@ -8392,27 +8343,18 @@ async function handleDrop(event) {
         <!-- 宫格裁剪菜单：第二步选择操作 -->
         <div v-if="gridCropMenuType && gridCropMenuType !== 'selecting' && gridCropSelectedSize" class="grid-crop-dropdown nodrag nowheel" @click.stop.prevent @mousedown.stop.prevent @pointerdown.stop.prevent>
           <div class="grid-crop-dropdown-title grid-crop-dropdown-title-back" @click.stop.prevent="backToGridSizeSelect">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;margin-right:4px;">
-              <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <ChevronLeft style="width:14px;height:14px;margin-right:4px;" :size="16" aria-hidden="true" />
             {{ translateUi('uiMessages.maba9324f3c08', { value1: (gridCropSelectedSize.label) }) }}
           </div>
           <button class="grid-crop-dropdown-item" @click.stop.prevent="handleGridCropOnly">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <rect x="3" y="3" width="18" height="18" rx="2"/>
-              <line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/>
-            </svg>
+            <Crop :size="16" aria-hidden="true" />
             <div class="dropdown-item-text">
               <span>{{ translateUi('uiMessages.mab59f1037ff4') }}</span>
               <span class="dropdown-hint">{{ translateUi('uiMessages.ma90785ecfea1') }}</span>
             </div>
           </button>
           <button class="grid-crop-dropdown-item" @click.stop.prevent="handleGridCropToStoryboard">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <rect x="2" y="2" width="20" height="20" rx="2"/>
-              <rect x="5" y="5" width="5" height="5" rx="0.5"/><rect x="14" y="5" width="5" height="5" rx="0.5"/>
-              <rect x="5" y="14" width="5" height="5" rx="0.5"/><rect x="14" y="14" width="5" height="5" rx="0.5"/>
-            </svg>
+            <PanelsTopLeft :size="16" aria-hidden="true" />
             <div class="dropdown-item-text">
               <span>{{ translateUi('uiMessages.m80ce1ec6a889') }}</span>
               <span class="dropdown-hint">{{ translateUi('uiMessages.m4f56ae6f4feb') }}</span>
@@ -8428,61 +8370,32 @@ async function handleDrop(event) {
         @mousedown.stop.prevent="openPanoramaPreview"
         @click.stop.prevent
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <circle cx="12" cy="12" r="8" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M4 12h16M12 4c2.2 2.3 3.3 5 3.3 8s-1.1 5.7-3.3 8M12 4c-2.2 2.3-3.3 5-3.3 8s1.1 5.7 3.3 8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Globe :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.m80e8f4ade8c8') }}</span>
       </button>
       <button class="toolbar-btn" :class="{ active: show3DCamera }" :title="translateUi('uiMessages.m1ac939136ef3')" @mousedown.stop.prevent="handleToolbar3DCamera" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <!-- 相机机身 -->
-          <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z" stroke-linecap="round" stroke-linejoin="round"/>
-          <!-- 镜头 -->
-          <circle cx="12" cy="13" r="4"/>
-          <!-- 角度指示 -->
-          <path d="M12 9V6" stroke-linecap="round" opacity="0.6"/>
-          <path d="M16 13h3" stroke-linecap="round" opacity="0.6"/>
-        </svg>
+        <Camera :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.m8d855790e87a') }}</span>
       </button>
       <button class="toolbar-btn disabled" :title="translateUi('uiMessages.ma876629c68a2')" disabled @mousedown.stop.prevent @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <!-- 人物骨架 -->
-          <circle cx="12" cy="4" r="2"/>
-          <line x1="12" y1="6" x2="12" y2="14"/>
-          <line x1="12" y1="8" x2="8" y2="12"/>
-          <line x1="12" y1="8" x2="16" y2="12"/>
-          <line x1="12" y1="14" x2="9" y2="20"/>
-          <line x1="12" y1="14" x2="15" y2="20"/>
-          <!-- 3D 旋转箭头 -->
-          <path d="M20 8c0-2-1.5-3-3-3" stroke-linecap="round" opacity="0.6"/>
-          <path d="M19 5l1 3 3-1" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-        </svg>
+        <PersonStanding :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.mc8228f7c40cd') }}</span>
       </button>
-      <SeedanceReviewButton :node-id="id" :data="data" asset-type="Image" />
+      <SeedanceReviewButton :node-id="id" :data="data" asset-type="Image">
+        <template #icon><ShieldCheck :size="16" aria-hidden="true" /></template>
+      </SeedanceReviewButton>
       <div class="toolbar-divider"></div>
       <button class="toolbar-btn icon-only" :title="translateUi('uiMessages.m9875b1f82509')" @mousedown.stop.prevent="handleToolbarAnnotate" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Pencil :size="16" aria-hidden="true" />
       </button>
       <button class="toolbar-btn icon-only" :title="translateUi('uiMessages.m184506303bf5')" @mousedown.stop.prevent="handleToolbarCrop" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M6 2v4M6 18v4M2 6h4M18 6h4M18 18h-8a2 2 0 01-2-2V6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M6 6h10a2 2 0 012 2v10" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Crop :size="16" aria-hidden="true" />
       </button>
       <button class="toolbar-btn icon-only" :title="translateUi('common.download')" @mousedown.stop.prevent @click.stop.prevent="handleToolbarDownload">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Download :size="16" aria-hidden="true" />
       </button>
       <button class="toolbar-btn icon-only" :title="translateUi('uiMessages.m6ad55eb17752')" @mousedown.stop.prevent="handleToolbarPreview" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Maximize :size="16" aria-hidden="true" />
       </button>
     </div>
 
@@ -8594,7 +8507,7 @@ async function handleDrop(event) {
         :title="translateUi('canvas.addUpstream')"
         @click="handleAddLeftClick"
       >
-        +
+        <Plus :size="18" aria-hidden="true" />
       </button>
       
       <!-- 左侧快捷操作菜单 -->
@@ -8605,7 +8518,7 @@ async function handleDrop(event) {
           class="left-quick-menu-item"
           @click="action.action"
         >
-          <span class="left-menu-icon">{{ action.icon }}</span>
+          <span class="left-menu-icon"><component :is="action.icon" :size="16" aria-hidden="true" /></span>
           <span class="left-menu-label">{{ t(action.labelKey) }}</span>
         </div>
       </div>
@@ -8666,15 +8579,18 @@ async function handleDrop(event) {
         <!-- ========== 源节点：显示上传的图片 ========== -->
         <template v-if="isSourceNode && hasSourceImage">
           <!-- 上传按钮（右上角）- 本地上传或图片加载失败时显示，确保失效图也能重新上传 -->
-          <button v-if="!isFromHistoryOrAsset || sourceImageLoadFailed" class="upload-overlay-btn" @click="handleReupload">
-            <span class="upload-icon">↑</span>
-            <span>{{ sourceImageLoadFailed ? translateUi('uiMessages.m11b7c7173da2') : translateUi('common.upload') }}</span>
-          </button>
+          <div class="image-corner-actions source-actions">
+            <button v-if="!isFromHistoryOrAsset || sourceImageLoadFailed" class="upload-overlay-btn" @click="handleReupload">
+              <span class="upload-icon"><Upload :size="14" aria-hidden="true" /></span>
+              <span>{{ sourceImageLoadFailed ? translateUi('uiMessages.m11b7c7173da2') : translateUi('common.upload') }}</span>
+            </button>
+            <NodeResultHistory v-if="!props.data.readonly && !showLayerEditor" :id="props.id" :data="props.data" kind="image" />
+          </div>
           
           <!-- 拖拽覆盖层 -->
           <div v-if="isDragOver" class="drag-overlay">
             <div class="drag-hint">
-              <span class="drag-icon">📷</span>
+              <span class="drag-icon"><ImagePlus :size="28" aria-hidden="true" /></span>
               <span>{{ translateUi('uiMessages.ma91e49ad48d3') }}</span>
             </div>
           </div>
@@ -8686,7 +8602,7 @@ async function handleDrop(event) {
               class="source-image-failed"
               @click="handleReupload"
             >
-              <div class="failed-icon">⚠️</div>
+              <div class="failed-icon"><TriangleAlert :size="32" aria-hidden="true" /></div>
               <div class="failed-text">{{ translateUi('uiMessages.m572993f5820a') }}</div>
               <div class="failed-hint">{{ translateUi('uiMessages.m37a7714ad449') }}</div>
             </div>
@@ -8708,6 +8624,7 @@ async function handleDrop(event) {
         <template v-else>
           <!-- 主内容区域 -->
           <div class="node-content">
+            <NodeResultHistory v-if="!props.data.readonly && (!hasOutput || data.status === 'error' || data.status === 'processing' || isUploading || uploadFailed || hasDataLost)" :id="props.id" :data="props.data" kind="image" />
             <!-- 加载中状态 - 简洁文字显示 -->
             <div v-if="data.status === 'processing'" class="preview-loading">
               <span class="processing-text">{{ data.progress || translateUi('uiMessages.m969ef41f7e5b') }}</span>
@@ -8718,14 +8635,18 @@ async function handleDrop(event) {
             
             <!-- 错误状态 -->
             <div v-else-if="data.status === 'error'" class="preview-error" :class="{ 'content-safety': isContentSafetyError(data.error || errorMessage), 'timeout-error': isTimeoutError(data.error || errorMessage) }">
-              <div class="error-icon">{{ isContentSafetyError(data.error || errorMessage) ? '🛡️' : isTimeoutError(data.error || errorMessage) ? '⏱️' : '❌' }}</div>
+              <div class="error-icon">
+                <ShieldAlert v-if="isContentSafetyError(data.error || errorMessage)" :size="32" aria-hidden="true" />
+                <Timer v-else-if="isTimeoutError(data.error || errorMessage)" :size="32" aria-hidden="true" />
+                <TriangleAlert v-else :size="32" aria-hidden="true" />
+              </div>
               <div class="error-text">{{ data.error || errorMessage || translateUi('imageGen.failed') }}</div>
               <div v-if="getErrorHint(data.error || errorMessage)" class="error-hint">{{ getErrorHint(data.error || errorMessage) }}</div>
             </div>
             
             <!-- 数据丢失状态（旧格式 blob URL 失效） -->
             <div v-else-if="hasDataLost" class="preview-error data-lost">
-              <div class="error-icon">⚠️</div>
+              <div class="error-icon"><TriangleAlert :size="32" aria-hidden="true" /></div>
               <div class="error-text">{{ dataLostReason }}</div>
               <button class="retry-btn" @click="triggerUpload('image-to-image')">{{ translateUi('uiMessages.m11b7c7173da2') }}</button>
             </div>
@@ -8737,7 +8658,7 @@ async function handleDrop(event) {
             
             <!-- 上传失败状态 -->
             <div v-else-if="uploadFailed" class="preview-error upload-failed">
-              <div class="error-icon">⚠️</div>
+              <div class="error-icon"><TriangleAlert :size="32" aria-hidden="true" /></div>
               <div class="error-text">{{ translateUi('uiMessages.m34baf7a48a63') }}</div>
               <button class="retry-btn" @click="triggerUpload('image-to-image')">{{ translateUi('uiMessages.m11b7c7173da2') }}</button>
             </div>
@@ -8752,38 +8673,31 @@ async function handleDrop(event) {
                 'low-quality': isCanvasDragging
               }"
             >
-              <button
-                v-if="!showLayerEditor"
-                type="button"
-                class="preview-output-image-btn output-image-action-btn"
-                :title="translateUi('uiMessages.me29abde62fe1')"
-                :aria-label="translateUi('uiMessages.me29abde62fe1')"
-                @mousedown.stop.prevent
-                @click.stop="handleToolbarPreview"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M4 8V4m0 0h4M4 4l5 5" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M20 8V4m0 0h-4m4 0l-5 5" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M4 16v4m0 0h4m-4 0l5-5" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M20 16v4m0 0h-4m4 0l-5-5" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </button>
-              <button
-                v-if="!props.data?.readonly && !showLayerEditor"
-                type="button"
-                class="replace-output-image-btn output-image-action-btn"
-                :title="translateUi('uiMessages.mdbc39d0565e7')"
-                :aria-label="translateUi('uiMessages.mdbc39d0565e7')"
-                @mousedown.stop.prevent
-                @click.stop="triggerReplaceOutputUpload"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M21 12a9 9 0 0 1-15 6.7L3 16" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M3 21v-5h5" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M3 12a9 9 0 0 1 15-6.7L21 8" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M21 3v5h-5" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </button>
+              <div class="image-corner-actions">
+                <button
+                  v-if="!showLayerEditor"
+                  type="button"
+                  class="preview-output-image-btn"
+                  :title="translateUi('uiMessages.me29abde62fe1')"
+                  :aria-label="translateUi('uiMessages.me29abde62fe1')"
+                  @mousedown.stop.prevent
+                  @click.stop="handleToolbarPreview"
+                >
+                  <Maximize :size="16" aria-hidden="true" />
+                </button>
+                <button
+                  v-if="!props.data?.readonly && !showLayerEditor"
+                  type="button"
+                  class="replace-output-image-btn"
+                  :title="translateUi('uiMessages.mdbc39d0565e7')"
+                  :aria-label="translateUi('uiMessages.mdbc39d0565e7')"
+                  @mousedown.stop.prevent
+                  @click.stop="triggerReplaceOutputUpload"
+                >
+                  <Upload :size="16" aria-hidden="true" />
+                </button>
+                <NodeResultHistory v-if="!props.data.readonly && !showLayerEditor" :id="props.id" :data="props.data" kind="image" />
+              </div>
               <template v-for="(img, index) in outputImages.slice(0, 4)" :key="img || index">
                 <CanvasNodeImage
                   v-if="isNodeVisible"
@@ -8814,7 +8728,7 @@ async function handleDrop(event) {
               />
               <LayerCompositionPreview v-else-if="hasLayerComposition && isNodeVisible" :composition="layerComposition" />
               <div v-if="data._editSaving" class="edit-saving-badge">
-                <svg class="edit-saving-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>
+                <Loader2 class="edit-saving-spinner" :size="16" aria-hidden="true" />
                 {{ translateUi('uiMessages.ma1a1720d3eb5') }}
               </div>
             </div>
@@ -8823,11 +8737,7 @@ async function handleDrop(event) {
             <div v-else-if="hasUpstream" class="ready-state">
               <div class="ready-icon">
                 <!-- SVG 黑白图标 -->
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                  <circle cx="8.5" cy="10" r="1.5" fill="currentColor"/>
-                  <path d="M3 15L7 11L10 14L15 9L21 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
+                <ImageIcon :size="48" aria-hidden="true" />
               </div>
               <div class="ready-text">
                 <template v-if="inheritedPrompt">
@@ -8897,7 +8807,7 @@ async function handleDrop(event) {
         :title="translateUi('canvas.imageNode.clickAddLongDrag')"
         @mousedown="handleAddRightMouseDown"
       >
-        +
+        <Plus :size="18" aria-hidden="true" />
       </button>
     </div>
     
@@ -8923,18 +8833,8 @@ async function handleDrop(event) {
         :aria-label="isConfigPanelExpanded ? translateUi('uiMessages.m49a90c53c3d5') : translateUi('uiMessages.mbe61c8937aa2')"
         @click.stop="toggleConfigPanelExpanded"
       >
-        <svg v-if="!isConfigPanelExpanded" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M15 3h6v6" />
-          <path d="M21 3l-7 7" />
-          <path d="M9 21H3v-6" />
-          <path d="M3 21l7-7" />
-        </svg>
-        <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 14h6v6" />
-          <path d="M10 14l-7 7" />
-          <path d="M20 10h-6V4" />
-          <path d="M14 10l7-7" />
-        </svg>
+        <Maximize2 v-if="!isConfigPanelExpanded" :size="15" aria-hidden="true" />
+        <Minimize2 v-else :size="15" aria-hidden="true" />
       </button>
       <!-- 参考图片预览（支持拖拽上传和排序） -->
       <div 
@@ -8980,7 +8880,7 @@ async function handleDrop(event) {
             ></video>
             <span class="panel-frame-label">{{ index + 1 }}</span>
             <span class="panel-frame-tag-badge">{{ translateUi('uiMessages.m174e46585c47', { value1: (index + 1) }) }}</span>
-            <button class="panel-frame-remove" @click.stop="removeReferenceVideo(index)">×</button>
+            <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceVideo(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 现有图片（支持拖拽排序）- 点击插入 @图片N 标记 -->
           <div
@@ -9008,7 +8908,7 @@ async function handleDrop(event) {
             <div v-else class="image-placeholder" />
             <span class="panel-frame-label">{{ index + 1 }}</span>
             <span class="panel-frame-tag-badge">{{ translateUi('uiMessages.m4ce477e5a322', { value1: (index + 1) }) }}</span>
-            <button class="panel-frame-remove" @click.stop="removeReferenceImage(index)">×</button>
+            <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceImage(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 添加按钮（直接点击触发文件选择） -->
           <div 
@@ -9016,7 +8916,7 @@ async function handleDrop(event) {
             @click.stop="triggerRefImageUpload"
             @mousedown.stop
           >
-            <span class="add-icon">+</span>
+            <span class="add-icon"><Plus :size="18" aria-hidden="true" /></span>
             <span class="add-text">{{ translateUi('common.add') }}</span>
           </div>
         </div>
@@ -9088,7 +8988,7 @@ async function handleDrop(event) {
             >
               <ModelIcon :icon="selectedModelIcon" :label="selectedModelLabel" class="model-icon" />
               <span class="model-name">{{ selectedModelLabel }}</span>
-              <span class="select-arrow" :class="{ 'arrow-up': isModelDropdownOpen }">▾</span>
+              <span class="select-arrow" :class="{ 'arrow-up': isModelDropdownOpen }"><ChevronDown :size="14" aria-hidden="true" /></span>
             </div>
             
             <!-- 下拉选项列表 -->
@@ -9160,9 +9060,9 @@ async function handleDrop(event) {
           <!-- 预设选择器（MJ模型时隐藏） -->
           <div v-if="showPresetOption" class="preset-selector-custom" ref="presetSelectorRef" @click.stop>
             <div class="preset-selector-trigger" @click="togglePresetDropdown">
-              <span class="preset-icon">◈</span>
+              <span class="preset-icon"><SlidersHorizontal :size="16" aria-hidden="true" /></span>
               <span class="preset-name">{{ selectedPresetLabel }}</span>
-              <span class="select-arrow" :class="{ 'arrow-up': isPresetDropdownOpen }">▾</span>
+              <span class="select-arrow" :class="{ 'arrow-up': isPresetDropdownOpen }"><ChevronDown :size="14" aria-hidden="true" /></span>
             </div>
             
             <!-- 预设下拉列表 -->
@@ -9190,7 +9090,7 @@ async function handleDrop(event) {
                           :title="translateUi('uiMessages.m71d67829caf4')"
                           @click.stop="togglePresetActions"
                         >
-                          ⚙
+                          <Settings :size="16" aria-hidden="true" />
                         </button>
                       </div>
                     </template>
@@ -9211,11 +9111,11 @@ async function handleDrop(event) {
                   <div v-if="isPresetActionsOpen" class="preset-actions-popover" @click.stop>
                     <div class="preset-actions-title">{{ translateUi('uiMessages.m71d67829caf4') }}</div>
                     <button type="button" class="preset-actions-item" @click="selectPreset('action-manage')">
-                      <span class="preset-actions-item-icon" aria-hidden="true">⚙</span>
+                      <span class="preset-actions-item-icon" aria-hidden="true"><Settings :size="16" aria-hidden="true" /></span>
                       <span>{{ translateUi('uiMessages.m1b928509146c') }}</span>
                     </button>
                     <button type="button" class="preset-actions-item" @click="selectPreset('action-new')">
-                      <span class="preset-actions-item-icon" aria-hidden="true">＋</span>
+                      <span class="preset-actions-item-icon" aria-hidden="true"><Plus :size="16" aria-hidden="true" /></span>
                       <span>{{ translateUi('uiMessages.ma61bc16ca0f6') }}</span>
                     </button>
                   </div>
@@ -9232,7 +9132,7 @@ async function handleDrop(event) {
               @click="openCameraControl"
               :title="translateUi('uiMessages.m40446b052962')"
             >
-              <span class="toggle-icon">🎬</span>
+              <span class="toggle-icon"><Film :size="16" aria-hidden="true" /></span>
               <span class="toggle-label">{{ translateUi('uiMessages.m604d28e39142') }}</span>
               <span v-if="cameraControlEnabled" class="toggle-indicator"></span>
             </button>
@@ -9243,7 +9143,7 @@ async function handleDrop(event) {
               @click.stop="disableCameraControl"
               :title="translateUi('uiMessages.m468b09457a27')"
             >
-              ✕
+              <X :size="14" aria-hidden="true" />
             </button>
           </div>
           
@@ -9286,10 +9186,8 @@ async function handleDrop(event) {
             :disabled="isGenerating"
             @click="handleGenerate"
           >
-            <span v-if="isGenerating" class="btn-loading">...</span>
-            <svg v-else class="btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 19V5M5 12l7-7 7 7"/>
-            </svg>
+            <Loader2 v-if="isGenerating" class="animate-spin" :size="16" aria-hidden="true" />
+            <ArrowUp v-else class="btn-arrow" :size="16" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -9298,7 +9196,7 @@ async function handleDrop(event) {
       <template v-if="isSeedream45Model || isSeedream50LiteModel">
         <!-- 展开/收起按钮 -->
         <button class="sora2-collapse-trigger" @click="showSeedreamAdvancedOptions = !showSeedreamAdvancedOptions">
-          <span class="sora2-collapse-icon" :class="{ 'expanded': showSeedreamAdvancedOptions }">∧</span>
+          <span class="sora2-collapse-icon" :class="{ 'expanded': showSeedreamAdvancedOptions }"><ChevronUp :size="14" aria-hidden="true" /></span>
           <span>{{ showSeedreamAdvancedOptions ? translateUi('common.less') : translateUi('uiMessages.m99a4e1e59743') }}</span>
         </button>
 
@@ -9337,7 +9235,7 @@ async function handleDrop(event) {
                   :disabled="maxGroupImages <= 2"
                   :title="translateUi('uiMessages.m43c9f2ba7404')"
                 >
-                  −
+                  <Minus :size="14" aria-hidden="true" />
                 </button>
                 <span class="number-value">{{ maxGroupImages }}</span>
                 <button 
@@ -9346,7 +9244,7 @@ async function handleDrop(event) {
                   :disabled="maxGroupImages >= 10"
                   :title="translateUi('uiMessages.mbce53fe72c92')"
                 >
-                  +
+                  <Plus :size="14" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -9375,9 +9273,7 @@ async function handleDrop(event) {
         >
           <!-- 关闭按钮 -->
           <button class="preview-close-btn" @click.stop="closePreviewModal">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <X :size="16" aria-hidden="true" />
           </button>
 
           <button
@@ -9388,9 +9284,7 @@ async function handleDrop(event) {
             :title="translateUi('uiMessages.mbcf200709dbc')"
             :aria-label="translateUi('uiMessages.mbcf200709dbc')"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <ChevronLeft :size="16" aria-hidden="true" />
           </button>
 
           <button
@@ -9401,31 +9295,20 @@ async function handleDrop(event) {
             :title="translateUi('uiMessages.mdcd4eb027369')"
             :aria-label="translateUi('uiMessages.mdcd4eb027369')"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+            <ChevronRight :size="16" aria-hidden="true" />
           </button>
           
           <!-- 缩放控制按钮 -->
           <div class="preview-zoom-controls" @click.stop>
             <button class="zoom-btn" @click="handleZoomOut" :title="translateUi('canvas.zoomOut')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="11" cy="11" r="8"/>
-                <path d="M21 21l-4.35-4.35M8 11h6"/>
-              </svg>
+              <ZoomOut :size="16" aria-hidden="true" />
             </button>
             <span class="zoom-level">{{ Math.round(previewScale * 100) }}%</span>
             <button class="zoom-btn" @click="handleZoomIn" :title="translateUi('canvas.zoomIn')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="11" cy="11" r="8"/>
-                <path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/>
-              </svg>
+              <ZoomIn :size="16" aria-hidden="true" />
             </button>
             <button class="zoom-btn reset" @click="handleZoomReset" :title="translateUi('common.reset')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                <path d="M3 3v5h5"/>
-              </svg>
+              <RotateCcw :size="16" aria-hidden="true" />
             </button>
           </div>
           
@@ -9451,15 +9334,11 @@ async function handleDrop(event) {
           <!-- 底部操作按钮 -->
           <div class="preview-actions" @click.stop>
             <button class="preview-action-btn" @click="handleToolbarDownload">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+              <Download :size="16" aria-hidden="true" />
               <span>{{ translateUi('common.download') }}</span>
             </button>
             <button class="preview-action-btn add-asset-btn" @click="handleAddToAssets">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+              <FolderPlus :size="16" aria-hidden="true" />
               <span>{{ translateUi('uiMessages.mc55086e7a469') }}</span>
             </button>
           </div>
@@ -9577,7 +9456,7 @@ async function handleDrop(event) {
   padding: 6px 10px;
   border: none;
   background: transparent;
-  color: #888;
+  color: var(--canvas-text-secondary);
   border-radius: 6px;
   cursor: pointer;
   font-size: 12px;
@@ -10340,11 +10219,33 @@ async function handleDrop(event) {
     0 0 20px rgba(59, 130, 246, 0.3);
 }
 
-.upload-overlay-btn {
+.image-corner-actions {
   position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.image-corner-actions.source-actions {
   top: 12px;
   right: 12px;
-  z-index: 10;
+}
+
+.image-corner-actions :deep(.history-trigger) {
+  position: static;
+  padding: 0;
+}
+
+.source-actions :deep(.history-trigger) {
+  width: 38px;
+  height: 38px;
+}
+
+.upload-overlay-btn {
+  height: 38px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -10523,10 +10424,22 @@ async function handleDrop(event) {
   position: relative;
 }
 
-.output-image-action-btn {
-  position: absolute;
-  top: 10px;
-  z-index: 8;
+.preview-images .image-corner-actions {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-2px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.preview-images:hover .image-corner-actions,
+.preview-images .image-corner-actions:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* 历史入口由子组件渲染，和预览、替换一起由操作行控制显隐。 */
+.preview-images .image-corner-actions :deep(button) {
   width: 34px;
   height: 34px;
   display: inline-flex;
@@ -10539,34 +10452,17 @@ async function handleDrop(event) {
   color: #fff;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-2px);
-  transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+  opacity: 1;
+  pointer-events: inherit;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
-.replace-output-image-btn {
-  right: 10px;
-}
-
-.preview-output-image-btn {
-  right: 52px;
-}
-
-.output-image-action-btn svg {
+.preview-images .image-corner-actions :deep(button svg) {
   width: 17px;
   height: 17px;
 }
 
-.preview-images:hover .output-image-action-btn,
-.output-image-action-btn:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-.output-image-action-btn:hover,
-.output-image-action-btn:focus-visible {
+.preview-images .image-corner-actions :deep(button:is(:hover, :focus-visible)) {
   background: rgba(40, 40, 40, 0.92);
   border-color: var(--canvas-accent-primary, #3b82f6);
   outline: none;
@@ -12126,10 +12022,6 @@ async function handleDrop(event) {
   stroke: white;
 }
 
-.btn-loading {
-  font-size: 14px;
-}
-
 /* ========== 端口样式 - 位置与+按钮对齐（但视觉隐藏） ========== */
 .node-handle {
   width: 1px;
@@ -13385,15 +13277,14 @@ async function handleDrop(event) {
   color: #3b82f6;
 }
 
-:root.canvas-theme-light .image-node .output-image-action-btn {
+:root.canvas-theme-light .image-node .preview-images .image-corner-actions button {
   background: rgba(255, 255, 255, 0.9);
   border-color: rgba(0, 0, 0, 0.12);
   color: #57534e;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
 }
 
-:root.canvas-theme-light .image-node .output-image-action-btn:hover,
-:root.canvas-theme-light .image-node .output-image-action-btn:focus-visible {
+:root.canvas-theme-light .image-node .preview-images .image-corner-actions button:is(:hover, :focus-visible) {
   background: #fff;
   border-color: rgba(59, 130, 246, 0.4);
   color: #3b82f6;

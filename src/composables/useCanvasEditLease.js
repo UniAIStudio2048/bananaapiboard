@@ -25,24 +25,32 @@ export function useCanvasEditLease({
 }) {
   const takingOver = ref(false)
   const pendingReload = new Set()
-  let reloading = null
+  const reloading = new Map()
+  const yielding = ref(new Set())
   let disposed = false
 
-  const currentState = computed(() => lease.getState(getCurrentWorkflowId()))
-  const isReadonly = computed(() => currentState.value?.mode === 'readonly')
+  const currentState = computed(() => {
+    const state = lease.getState(getCurrentWorkflowId())
+    return state?.takingOver ? { ...state, mode: 'readonly' } : state
+  })
+  const isReadonly = computed(() => currentState.value?.mode === 'readonly' || yielding.value.has(getCurrentWorkflowId()))
 
-  async function reload(workflowId) {
+  // 接管必须等到接管后的那次读取完成，不能复用交接前已经在途的旧快照。
+  async function reload(workflowId, required = false) {
     pendingReload.delete(workflowId)
-    if (reloading) {
-      // 重新加载进行中再收到保存通知：结束后补一次，避免并发覆盖
+    const request = (reloading.get(workflowId) || Promise.resolve())
+      .catch(() => {})
+      .then(() => reloadWorkflow(workflowId))
+    reloading.set(workflowId, request)
+    try {
+      await request
+    } catch (err) {
+      if (required) throw err
       pendingReload.add(workflowId)
-      return reloading
+      console.warn('[CanvasEditLease] 重新加载工作流失败:', err?.message || err)
+    } finally {
+      if (reloading.get(workflowId) === request) reloading.delete(workflowId)
     }
-    reloading = Promise.resolve(reloadWorkflow(workflowId))
-      .catch(err => console.warn('[CanvasEditLease] 重新加载工作流失败:', err?.message || err))
-      .finally(() => { reloading = null })
-    await reloading
-    if (pendingReload.has(workflowId) && workflowId === getCurrentWorkflowId()) await reload(workflowId)
   }
 
   async function syncOpenWorkflows(ids = [], previous = []) {
@@ -83,22 +91,30 @@ export function useCanvasEditLease({
     if (!id || takingOver.value) return null
     takingOver.value = true
     try {
-      const result = await lease.takeover(id)
-      if (result?.mode === 'editor') await reload(id)
-      return result
+      return await lease.takeover(id, () => reload(id, true))
     } finally {
       takingOver.value = false
     }
   }
 
-  async function handleHandoverRequest(workflowId) {
-    if (lease.getState(workflowId)?.mode !== 'editor') return
+  async function handleHandoverRequest(workflowId, { handoverId } = {}) {
+    const owner = lease.getState(workflowId)
+    if (owner?.mode !== 'editor' || yielding.value.has(workflowId)) return
+    yielding.value.add(workflowId)
+    let saved = false
     try {
-      await saveBeforeYield(workflowId)
+      if (handoverId) await lease.yieldLease(workflowId, { handoverId, phase: 'saving' })
+      if (lease.getState(workflowId) !== owner) return
+      saved = await saveBeforeYield(workflowId) !== false
     } catch (err) {
       console.warn('[CanvasEditLease] 交接前保存失败:', err?.message || err)
+    } finally {
+      if (lease.getState(workflowId) === owner && (saved || handoverId)) {
+        const body = handoverId ? { handoverId, phase: saved ? 'saved' : 'failed' } : {}
+        await lease.yieldLease(workflowId, body)
+      }
+      yielding.value.delete(workflowId)
     }
-    await lease.yieldLease(workflowId)
   }
 
   function handleLeaseChanged(workflowId, payload = {}) {

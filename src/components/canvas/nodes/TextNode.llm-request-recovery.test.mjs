@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withResultHistory } from '../../../stores/canvas/nodeResultHistory.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const source = readFileSync(join(__dirname, 'TextNode.vue'), 'utf8')
@@ -23,7 +24,7 @@ function extractFunction(text, name) {
 
 function createStore({ activeTabId, activeNodes, tabs }) {
   const calls = []
-  const update = new Function('activeTabId', 'workflowTabs', 'updateNodeData', 'mergeNodeData',
+  const update = new Function('activeTabId', 'workflowTabs', 'updateNodeData', 'mergeNodeData', 'withResultHistory',
     `${extractFunction(storeSource, 'updateNodeDataForTab')}; return updateNodeDataForTab`
   )(
     { value: activeTabId },
@@ -33,7 +34,8 @@ function createStore({ activeTabId, activeNodes, tabs }) {
       const node = activeNodes.find(item => item.id === nodeId)
       if (node) node.data = { ...node.data, ...data }
     },
-    (current, patch) => ({ ...current, ...patch })
+    (current, patch) => ({ ...current, ...patch }),
+    withResultHistory
   )
   return { update, calls }
 }

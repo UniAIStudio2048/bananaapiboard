@@ -1,3 +1,5 @@
+import { withResultHistory } from './nodeResultHistory.js'
+
 function cloneValue(value) {
   if (value === undefined) return undefined
   if (typeof structuredClone === 'function') {
@@ -31,7 +33,7 @@ export function applyNodeDataPatchToTabs(tabs, activeTabId, nodeId, patchData, o
       : null
     if (!node) continue
 
-    const nextData = mergePlainNodeData(node.data, patchData)
+    const nextData = mergePlainNodeData(node.data, withResultHistory(node, patchData))
     if (patchData && Object.prototype.hasOwnProperty.call(patchData, 'output')) {
       nextData._mediaLoading = false
       nextData._originalMedia = null

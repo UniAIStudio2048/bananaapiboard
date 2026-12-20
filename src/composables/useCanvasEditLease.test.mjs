@@ -16,9 +16,11 @@ function makeLease(initial = {}) {
       states[id] = results.acquire[id] || { mode: 'editor', token: 1 }
       return { ...states[id], becameEditor: states[id].mode === 'editor' && prev?.mode !== 'editor' }
     },
-    async takeover(id) {
+    async takeover(id, beforeEdit) {
       calls.push(['takeover', id])
-      states[id] = results.takeover[id] || { mode: 'editor', token: 2 }
+      const next = results.takeover[id] || { mode: 'editor', token: 2 }
+      if (next.mode === 'editor') await beforeEdit(id)
+      states[id] = next
       return states[id]
     },
     async yieldLease(id) { calls.push(['yield', id]); return true },
@@ -236,4 +238,76 @@ test('组件销毁后，旧异步遍历不会继续申请后续工作流', async
   finish({ mode: 'released' })
   await flush()
   assert.deepEqual(lease.calls.filter(c => c[0] === 'acquire'), [['acquire', 'wf-1']])
+})
+
+test('交接时冻结编辑，保存失败不确认让出', async () => {
+  const lease = makeLease({ w: { mode: 'editor', token: 1 } })
+  const phases = []
+  lease.yieldLease = async (id, body) => { phases.push(body?.phase); return true }
+  let finish
+  const api = useCanvasEditLease({
+    lease, getOpenWorkflowIds: () => ['w'], getCurrentWorkflowId: () => 'w',
+    saveBeforeYield: () => new Promise(resolve => { finish = resolve }),
+    ...makeEnv()
+  })
+  const pending = api.handleHandoverRequest('w', { handoverId: 'request' })
+  await flush()
+  assert.equal(api.isReadonly.value, true)
+  finish(false)
+  await pending
+  assert.deepEqual(phases, ['saving', 'failed'])
+  assert.equal(api.isReadonly.value, false)
+  api.dispose()
+})
+
+test('两个画布交接时，新窗口等旧请求结束后重新读取刚保存的音频，再允许编辑', async () => {
+  const { createEditLeaseClient } = await import('../utils/canvasEditLease.js')
+  let persisted = 'processing'
+  let rendered
+  let finishOldRead
+  let finishSave
+  const oldRead = new Promise(resolve => { finishOldRead = resolve })
+  const save = new Promise(resolve => { finishSave = resolve })
+  const phases = []
+  let a
+  const session = (id, request, saveBeforeYield, reloadWorkflow) => useCanvasEditLease({
+    lease: createEditLeaseClient({ getSessionId: () => id, request }),
+    getOpenWorkflowIds: () => ['wf'], getCurrentWorkflowId: () => 'wf',
+    saveBeforeYield, reloadWorkflow, ...makeEnv()
+  })
+  const ok = data => ({ ok: true, data })
+  a = session('a', async (path, { body }) => {
+    if (path.endsWith('/yield')) phases.push(body.phase)
+    return ok({ ok: true, mode: 'editor', token: 1 })
+  }, async () => { await save; persisted = 'completed'; return true })
+  let reads = 0
+  const b = session('b', async path => {
+    if (!path.endsWith('/takeover')) return ok({ mode: 'readonly' })
+    await a.handleHandoverRequest('wf', { handoverId: 'h' })
+    a.handleLeaseChanged('wf', { token: 2, holder: { device: 'B' } })
+    return ok({ mode: 'editor', token: 2 })
+  }, null, async () => {
+    const result = persisted
+    if (++reads === 1) await oldRead
+    rendered = result
+  })
+  await flush()
+  const earlier = b.handleWorkflowSaved('wf')
+  await flush()
+  const taking = b.takeover()
+  await flush()
+  assert.equal(a.isReadonly.value, true)
+  assert.equal(b.isReadonly.value, true)
+  finishSave()
+  await flush()
+  assert.equal(b.isReadonly.value, true)
+  finishOldRead()
+  await Promise.all([earlier, taking])
+  assert.deepEqual(phases, ['saving', 'saved'])
+  assert.equal(reads, 2)
+  assert.equal(rendered, 'completed')
+  assert.equal(a.isReadonly.value, true)
+  assert.equal(b.isReadonly.value, false)
+  a.dispose()
+  b.dispose()
 })

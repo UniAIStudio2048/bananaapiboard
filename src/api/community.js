@@ -23,7 +23,7 @@ async function request(path, options = {}) {
 
   const fetchOptions = {
     method,
-    headers: getHeaders({ json: json && body })
+    headers: options.tenantOnly ? getTenantHeaders() : getHeaders({ json: json && body })
   }
 
   if (body) {
@@ -68,17 +68,17 @@ function buildQuery(params = {}) {
 
 /** 获取轮播图 */
 export function getBanners() {
-  return request('/api/community/banners')
+  return request('/api/community/banners', { tenantOnly: true })
 }
 
 /** 获取社区首页顶部通知 */
 export function getHomeNotices() {
-  return request('/api/community/home-notices')
+  return request('/api/community/home-notices', { tenantOnly: true })
 }
 
 /** 获取分类列表 */
 export function getCategories() {
-  return request('/api/community/categories')
+  return request('/api/community/categories', { tenantOnly: true })
 }
 
 /** 获取标签列表 */
@@ -225,7 +225,7 @@ export function getMyIncome(params = {}) {
 
 /** 获取社区模板列表 */
 export function getTemplates(params = {}) {
-  return request(`/api/community/templates${buildQuery(params)}`)
+  return request(`/api/community/templates${buildQuery(params)}`, { tenantOnly: true })
 }
 
 /** 获取模板关联的工作流（公开只读预览） */
@@ -260,7 +260,7 @@ export function forkProject(workId, data = {}) {
 
 /** 获取社区区块自定义名称 */
 export function getSectionNames() {
-  return request('/api/community/section-names')
+  return request('/api/community/section-names', { tenantOnly: true })
 }
 
 /** 获取平台抽佣比例 */

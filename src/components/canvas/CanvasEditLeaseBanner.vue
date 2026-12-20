@@ -27,6 +27,9 @@ const holderLabel = computed(() => {
 
 const message = computed(() => {
   const reason = props.state?.reason
+  if (props.busy) return translateUi('common.loading')
+  if (reason === 'save_failed') return translateUi('uiMessages.m386cb2011f61')
+  if (reason === 'sync_failed') return translateUi('uiMessages.md1d044826a45')
   if (reason === 'free') return translateUi('uiMessages.m118e4eb8b649')
   if (reason === 'taken') return translateUi('uiMessages.m8fc01764ebea', { value1: (holderLabel.value || translateUi('uiMessages.m25c27fb1eedc')) })
   return translateUi('uiMessages.m47438d44c0b8', { value1: (holderLabel.value || translateUi('uiMessages.m25c27fb1eedc')) })

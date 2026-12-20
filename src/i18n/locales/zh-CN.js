@@ -1061,6 +1061,7 @@ export default {
       upload: '上传音频',
       currentFile: '当前文件',
       changeAudio: '更换音频',
+      timestamp: '时间戳',
       musicPromptPlaceholder: '描述你想要生成的音乐风格、情绪...(按下Enter生成，Shift+Enter换行)'
     },
     // 文本节点快捷操作

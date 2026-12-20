@@ -42,3 +42,33 @@ export function normalizeAudioModels(models = [], groups = []) {
     }))
     .sort((a, b) => a.groupIndex - b.groupIndex || a.modelIndex - b.modelIndex)
 }
+
+// 已保存的音频分组统一通过模型 ID 引用音乐、TTS 等模型。
+export function buildAudioModelGroups(models, configuredGroups, { musicLabel, ungroupedLabel }) {
+  // 未配置分组的租户保留默认列表。已配置时只显示分组引用的模型。
+  if (!configuredGroups.length) {
+    const music = models.filter(model => model.kind === 'music')
+    const audio = models.filter(model => model.kind !== 'music')
+    return [
+      { name: musicLabel, value: 'music', logo: music[0]?.icon || '♫', models: music },
+      { name: ungroupedLabel, value: 'ungrouped', logo: audio[0]?.icon || '♫', models: audio }
+    ].filter(group => group.models.length)
+  }
+
+  const byId = new Map(models.map(model => [model.value, model]))
+  const assigned = new Set()
+  return configuredGroups.map((group, index) => {
+    const groupedModels = []
+    for (const id of group.models || []) {
+      if (!byId.has(id) || assigned.has(id)) continue
+      groupedModels.push(byId.get(id))
+      assigned.add(id)
+    }
+    return {
+      value: `configured:${index}`,
+      name: group.name || '未命名分组',
+      logo: group.logo || groupedModels[0]?.icon || '♫',
+      models: groupedModels
+    }
+  }).filter(group => group.models.length)
+}

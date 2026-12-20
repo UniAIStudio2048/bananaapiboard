@@ -15,7 +15,7 @@ export async function smsRequest(path, body, authenticated = false) {
   return result
 }
 export function completeSmsAuthentication(result) {
-  persistAuthSession(result.token, result.user)
+  persistAuthSession(result.token, result.user, { verified: true })
   localStorage.removeItem('workflow_auto_saves')
   clearWorkflowSession()
   localStorage.removeItem('canvas_background_tasks')

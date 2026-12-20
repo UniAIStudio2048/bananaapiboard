@@ -205,3 +205,33 @@ test('a delayed switch cannot save an old team preference under the next account
   assert.equal(storage.has('user_b_teamId'), false)
   assert.deepEqual(teamStore.teamMembers.value, [])
 })
+
+test('画布恢复个人空间不需要等团队和邀请列表返回', async () => {
+  login('a')
+  const request = deferred()
+  const paths = []
+  get = path => { paths.push(path); return request.promise }
+  const restore = teamStore.restoreSpaceState({ deferPersonalLists: true })
+  const ready = await Promise.race([restore.then(() => true), new Promise(resolve => setImmediate(() => resolve(false)))])
+  request.resolve({ success: true, teams: [oldTeam], invitations: [{ id: 'invite-a' }] })
+  await restore
+  assert.equal(ready, true)
+  assert.deepEqual(paths, ['/api/teams', '/api/teams/invitations'])
+  assert.deepEqual(teamStore.myTeams.value, [oldTeam])
+  assert.deepEqual(teamStore.pendingInvitations.value, [{ id: 'invite-a' }])
+})
+
+test('画布恢复团队空间仍等待成员资格确认', async () => {
+  login('a')
+  storage.set('user_a_spaceType', 'team')
+  storage.set('user_a_teamId', oldTeam.id)
+  const request = deferred()
+  get = () => request.promise
+  let ready = false
+  const restore = teamStore.restoreSpaceState({ deferPersonalLists: true }).then(() => { ready = true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(ready, false)
+  request.resolve({ success: true, teams: [oldTeam], invitations: [], members: [] })
+  await restore
+  assert.equal(teamStore.globalTeamId.value, oldTeam.id)
+})

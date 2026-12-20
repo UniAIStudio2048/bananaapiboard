@@ -1,4 +1,5 @@
 <script setup>
+import NodeResultHistory from '../NodeResultHistory.vue'
 import { formatResolution } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 
@@ -19,7 +20,14 @@ defineOptions({
  * - 底部配置面板：选中时显示，包含提示词输入和生成参数
  */
 import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick } from 'vue'
-import { Upload, Film, PanelsTopLeft, PersonStanding, ChevronRight, Scissors, X, Crop, ArrowUp, Loader2, ArrowLeftRight, Library } from '@lucide/vue'
+import {
+  ArrowLeftRight, ArrowUp, ArrowUpRight, AudioLines, CaptionsOff, ChevronDown, ChevronRight,
+  ChevronUp, Clapperboard, Crop, Download, FileText, Film, Frame,
+  Hd, Layers, Library, Lightbulb, Loader2, Maximize, Maximize2,
+  Minimize2, Moon, PanelsTopLeft, PersonStanding, Play, Plus, ScanSearch,
+  Scissors, ShieldAlert, ShieldCheck, Timer, TriangleAlert, Upload, UserPlus,
+  VideoIcon, X, Zap
+} from '@lucide/vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useCanvasStore, useUploadManager } from '@/stores/canvas'
 import { useModelStatsStore } from '@/stores/canvas/modelStatsStore'
@@ -1276,6 +1284,7 @@ function updatePromptOverlayCaret() {
 }
 
 // 获取当前选中模型的显示名称
+const selectedModelIcon = computed(() => models.value.find(m => m.value === selectedModel.value)?.icon)
 const selectedModelLabel = computed(() => {
   const model = models.value.find(m => m.value === selectedModel.value)
   return model ? model.label : selectedModel.value
@@ -10803,7 +10812,9 @@ function toggleFullscreenPlayback() {
       />
     </Teleport>
     <div v-show="showToolbar && !showSegmentClip && !showFrameCrop" class="video-toolbar nodrag nopan nowheel" @pointerdown.stop @mousedown.stop>
-      <SeedanceReviewButton :node-id="id" :data="data" asset-type="Video" />
+      <SeedanceReviewButton :node-id="id" :data="data" asset-type="Video">
+        <template #icon><ShieldCheck :size="16" aria-hidden="true" /></template>
+      </SeedanceReviewButton>
       <VideoUpscaleButton :node-id="id" :video-url="data.output?.url || normalizedVideoUrl" :ensure-workflow="ensureCanvasWorkflowForVideoSubmission" @legacy="handleToolbarHD" v-slot="{ open, busy }">
       <button 
         class="toolbar-btn" 
@@ -10813,56 +10824,30 @@ function toggleFullscreenPlayback() {
         @click.stop.prevent="open"
         :disabled="isHDProcessing || busy"
       >
-        <svg v-if="!isHDProcessing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="3" y="3" width="18" height="18" rx="2" stroke-linecap="round" stroke-linejoin="round"/>
-          <text x="12" y="15" text-anchor="middle" font-size="8" font-weight="bold" fill="currentColor" stroke="none">HD</text>
-        </svg>
-        <svg v-else class="animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10" stroke-opacity="0.25"/>
-          <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/>
-        </svg>
+        <Hd v-if="!isHDProcessing" :size="16" aria-hidden="true" />
+        <Loader2 v-else class="animate-spin" :size="16" aria-hidden="true" />
         <span>{{ isHDProcessing ? translateUi('common.processing') : translateUi('videoGen.hd') }}</span>
       </button>
       </VideoUpscaleButton>
       <button class="toolbar-btn" :title="depthPriceHint" :disabled="isDepthProcessing" @mouseenter="refreshDepthPriceHint" @focus="refreshDepthPriceHint" @mousedown.stop.prevent="handleToolbarDepth" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3L2 8l10 5 10-5-10-5zM2 12l10 5 10-5M2 16l10 5 10-5" /></svg>
+        <Layers :size="16" aria-hidden="true" />
         <span>{{ isDepthProcessing ? translateUi('uiMessages.m2fb1db2875cb') : translateUi('uiMessages.mb82a2aca43d5') }}</span>
       </button>
       <button class="toolbar-btn" :title="translateUi('uiMessages.mfbff7b5046d9')" :disabled="isVideoAnalyzing" :aria-busy="isVideoAnalyzing" @mousedown.stop.prevent @click.stop.prevent="handleToolbarAnalyze">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="3" y="3" width="7" height="7" rx="1" stroke-linecap="round" stroke-linejoin="round"/>
-          <rect x="14" y="3" width="7" height="7" rx="1" stroke-linecap="round" stroke-linejoin="round"/>
-          <rect x="3" y="14" width="7" height="7" rx="1" stroke-linecap="round" stroke-linejoin="round"/>
-          <rect x="14" y="14" width="7" height="7" rx="1" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <ScanSearch :size="16" aria-hidden="true" />
         <span>{{ isVideoAnalyzing ? translateUi('uiMessages.m49972f2c9ee3') : translateUi('uiMessages.mfbff7b5046d9') }}</span>
       </button>
       <button v-if="showCreateCharacterToolbarAction" class="toolbar-btn" :title="translateUi('uiMessages.me8f3c544759a')" @mousedown.stop.prevent="handleToolbarCreateCharacter" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <circle cx="12" cy="8" r="4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M6 21v-2a4 4 0 014-4h4a4 4 0 014 4v2" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M16 3l2 2-2 2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <UserPlus :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.me8f3c544759a') }}</span>
       </button>
       <button class="toolbar-btn" :title="translateUi('uiMessages.m9269c5ff2cc0')" :disabled="isAudioSeparating" :aria-busy="isAudioSeparating" @mousedown.stop.prevent @click.stop.prevent="handleToolbarAudioSeparate">
-        <svg v-if="!isAudioSeparating" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M9 18V5l12-2v13M9 9l12-2" stroke-linecap="round" stroke-linejoin="round"/>
-          <ellipse cx="6" cy="18" rx="3" ry="3"/><ellipse cx="18" cy="16" rx="3" ry="3"/>
-        </svg>
-        <svg v-else class="animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/>
-        </svg>
+        <AudioLines v-if="!isAudioSeparating" :size="16" aria-hidden="true" />
+        <Loader2 v-else class="animate-spin" :size="16" aria-hidden="true" />
         <span>{{ isAudioSeparating ? translateUi('uiMessages.mdf51abb9f5ee') : translateUi('uiMessages.m9269c5ff2cc0') }}</span>
       </button>
       <button class="toolbar-btn" :title="translateUi('uiMessages.m178fd037ae24')" @mousedown.stop.prevent="handleToolbarKeyframe" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="2" y="6" width="20" height="12" rx="2" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M12 6v12" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M7 9v6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M17 9v6" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="12" cy="12" r="2" fill="currentColor"/>
-        </svg>
+        <Frame :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.m178fd037ae24') }}</span>
       </button>
       <button class="toolbar-btn" :title="translateUi('uiMessages.m33a2543df255')" @mousedown.stop.prevent="openSegmentClip" @click.stop.prevent>
@@ -10874,34 +10859,19 @@ function toggleFullscreenPlayback() {
         <span>{{ translateUi('uiMessages.m5c3382d8f846') }}</span>
       </button>
       <button class="toolbar-btn" :title="translateUi('uiMessages.m6d997bfb2e1d')" @mousedown.stop.prevent="openVideoToolModal('edit')" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <circle cx="6" cy="6" r="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="6" cy="18" r="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M8 7.5l11 8" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M8 16.5l11-8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Clapperboard :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.m6d997bfb2e1d') }}</span>
       </button>
       <button v-if="showSubtitleEraseToolbarAction" class="toolbar-btn" :title="translateUi('user.ledgerType.subtitle_erase')" @mousedown.stop.prevent="openVideoToolModal('subtitle')" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="3" y="5" width="18" height="14" rx="2" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M7 15h4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M13 15h4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M15 9l4 4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M19 9l-4 4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <CaptionsOff :size="16" aria-hidden="true" />
         <span>{{ translateUi('user.ledgerType.subtitle_erase') }}</span>
       </button>
       <div class="toolbar-divider"></div>
       <button class="toolbar-btn icon-only" :title="translateUi('common.download')" @mousedown.stop.prevent @click.stop.prevent="handleToolbarDownload">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Download :size="16" aria-hidden="true" />
       </button>
       <button class="toolbar-btn icon-only" :title="translateUi('canvas.contextMenu.fullscreenPreview')" @mousedown.stop.prevent="handleToolbarPreview" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Maximize :size="16" aria-hidden="true" />
       </button>
     </div>
     
@@ -10931,6 +10901,7 @@ function toggleFullscreenPlayback() {
     
     <!-- 节点主体 -->
     <div class="node-wrapper">
+      <NodeResultHistory v-if="!props.data.readonly && !showFrameCrop" :id="props.id" :data="props.data" kind="video" />
       <!-- 左侧输入端口 -->
       <Handle
         type="target"
@@ -10948,7 +10919,7 @@ function toggleFullscreenPlayback() {
         :title="translateUi('uiMessages.mbc42ca6eac63')"
         @click="handleAddLeftClick"
       >
-        +
+        <Plus :size="18" aria-hidden="true" />
       </button>
       
       <!-- 节点卡片 -->
@@ -11063,15 +11034,13 @@ function toggleFullscreenPlayback() {
             @click.stop="handleSeedanceDraftFinal"
           >
             {{ generatingSeedanceFinal ? translateUi('uiMessages.m18931020ad52') : translateUi('uiMessages.m5551f8aecc6a') }}
-            <span v-if="seedanceDraftQuote">⚡ {{ seedanceDraftQuote.points_cost }}</span>
+            <span v-if="seedanceDraftQuote"><Zap :size="14" class="inline-block" aria-hidden="true" /> {{ seedanceDraftQuote.points_cost }}</span>
             <span v-else>{{ seedanceDraftQuoteError ? translateUi('uiMessages.mf36cac96220b') : translateUi('uiMessages.m13ef46e2b1ea') }}</span>
           </button>
           <!-- 播放指示器已移除：首帧不显示播放按钮 -->
           <div v-if="!showFrameCrop" class="video-overlay-actions">
             <button class="overlay-action-btn" @click.stop="openFullscreenPreview" :title="translateUi('canvas.contextMenu.fullscreenPreview')">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
-              </svg>
+              <Maximize :size="16" aria-hidden="true" />
             </button>
             <div v-if="!data.readonly" class="video-replace-anchor nodrag nopan" @mousedown.stop @focusout="handleVideoReplaceMenuFocusout" @keydown.esc.stop.prevent="showVideoReplaceMenu = false">
               <button type="button" class="overlay-action-btn" :title="translateUi('uiMessages.m1ac0acab457b')" :aria-label="translateUi('uiMessages.m1ac0acab457b')" :aria-expanded="showVideoReplaceMenu" :disabled="videoReplacementBusy || isGenerating || data.status === 'processing'" @click.stop="showVideoReplaceMenu = !showVideoReplaceMenu">
@@ -11112,7 +11081,12 @@ function toggleFullscreenPlayback() {
           
           <!-- 错误状态 -->
           <div v-else-if="data.status === 'error'" class="preview-error" :class="{ 'content-safety': isContentSafetyError(data.error || errorMessage), 'timeout-error': isTimeoutError(data.error || errorMessage), 'duration-error': getDisplayErrorMessage(data.error || errorMessage).includes('时长超限') }">
-            <div class="error-icon">{{ isContentSafetyError(data.error || errorMessage) ? '🛡️' : isTimeoutError(data.error || errorMessage) ? '⏱️' : getDisplayErrorMessage(data.error || errorMessage).includes('时长超限') ? '✂️' : '⚠️' }}</div>
+            <div class="error-icon">
+              <ShieldAlert v-if="isContentSafetyError(data.error || errorMessage)" :size="32" aria-hidden="true" />
+              <Timer v-else-if="isTimeoutError(data.error || errorMessage)" :size="32" aria-hidden="true" />
+              <Scissors v-else-if="getDisplayErrorMessage(data.error || errorMessage).includes('时长超限')" :size="32" aria-hidden="true" />
+              <TriangleAlert v-else :size="32" aria-hidden="true" />
+            </div>
             <div class="error-text">{{ getDisplayErrorMessage(data.error || errorMessage) }}</div>
             <div v-if="getErrorHint(data.error || errorMessage)" class="error-hint">{{ getErrorHint(data.error || errorMessage) }}</div>
             <div class="error-actions">
@@ -11123,11 +11097,7 @@ function toggleFullscreenPlayback() {
           <!-- 有上游连接时 - 显示"已连接"等待状态 -->
           <div v-else-if="hasUpstream" class="ready-state">
             <div class="ready-icon">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect x="2" y="6" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M16 10.5L21 7.5V16.5L16 13.5V10.5Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle cx="6" cy="10" r="0.5" fill="currentColor"/>
-              </svg>
+              <VideoIcon :size="48" aria-hidden="true" />
             </div>
             <div class="ready-text">
               <template v-if="inheritedPrompt">
@@ -11192,7 +11162,7 @@ function toggleFullscreenPlayback() {
           <button type="button" class="frame-crop-ratio-trigger" :aria-expanded="frameCropRatioMenuOpen" aria-haspopup="menu" :title="translateUi('uiMessages.m6c6353a345da')" @click.stop="toggleFrameCropRatioMenu">
             <span class="frame-crop-ratio-icon" :class="`ratio-icon-${frameCropAspectRatio ? frameCropAspectRatio.replace(':', '-') : 'default'}`" aria-hidden="true"></span>
             <span class="frame-crop-ratio-value">{{ frameCropAspectRatio || translateUi('directorStudio.inspector.aspect') }}</span>
-            <span class="frame-crop-ratio-arrow" :class="{ 'arrow-up': frameCropRatioMenuOpen }" aria-hidden="true">⌃</span>
+            <span class="frame-crop-ratio-arrow" :class="{ 'arrow-up': frameCropRatioMenuOpen }" aria-hidden="true"><ChevronUp :size="14" aria-hidden="true" /></span>
           </button>
           <Transition name="dropdown-fade">
             <div v-if="frameCropRatioMenuOpen" class="frame-crop-ratio-menu" :class="{ 'dropdown-up': frameCropRatioDirection === 'up' }" role="menu" @click.stop @wheel.stop>
@@ -11232,7 +11202,7 @@ function toggleFullscreenPlayback() {
         :title="translateUi('canvas.imageNode.clickAddLongDrag')"
         @mousedown="handleAddRightMouseDown"
       >
-        +
+        <Plus :size="18" aria-hidden="true" />
       </button>
     </div>
     
@@ -11363,18 +11333,8 @@ function toggleFullscreenPlayback() {
         :aria-label="isConfigPanelExpanded ? translateUi('uiMessages.m49a90c53c3d5') : translateUi('uiMessages.mbe61c8937aa2')"
         @click.stop="toggleConfigPanelExpanded"
       >
-        <svg v-if="!isConfigPanelExpanded" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M15 3h6v6" />
-          <path d="M21 3l-7 7" />
-          <path d="M9 21H3v-6" />
-          <path d="M3 21l7-7" />
-        </svg>
-        <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 14h6v6" />
-          <path d="M10 14l-7 7" />
-          <path d="M20 10h-6V4" />
-          <path d="M14 10l7-7" />
-        </svg>
+        <Maximize2 v-if="!isConfigPanelExpanded" :size="15" aria-hidden="true" />
+        <Minimize2 v-else :size="15" aria-hidden="true" />
       </button>
       <!-- 参考图片预览（支持拖拽上传） -->
       <div
@@ -11432,9 +11392,9 @@ function toggleFullscreenPlayback() {
               @loadeddata="$event.target.currentTime = 0.1"
             ></video>
             <span class="panel-frame-label">{{ index + 1 }}</span>
-            <span class="panel-frame-play-icon">▶</span>
+            <span class="panel-frame-play-icon"><Play :size="16" aria-hidden="true" /></span>
             <span v-if="supportsMediaTags" class="panel-frame-tag-badge">{{ translateUi('uiMessages.m174e46585c47', { value1: (index + 1) }) }}</span>
-            <button class="panel-frame-remove" @click.stop="removeReferenceVideo(index)">×</button>
+            <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceVideo(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 现有图片（支持拖拽排序）- 点击插入 @图片N 标记 -->
           <div 
@@ -11461,7 +11421,7 @@ function toggleFullscreenPlayback() {
             <CanvasNodeImage v-if="isNodeVisible" :src="getNodePreviewImageUrl(img)" :alt="translateUi('uiMessages.m6af55e777c95', { value1: (index + 1) })" loading="lazy" decoding="async" fetchpriority="low" />
             <span class="panel-frame-label">{{ index + 1 }}</span>
             <span v-if="supportsMediaTags" class="panel-frame-tag-badge">{{ translateUi('uiMessages.m4ce477e5a322', { value1: (index + 1) }) }}</span>
-            <button class="panel-frame-remove" @click.stop="removeReferenceImage(index)">×</button>
+            <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceImage(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 参考音频（来自上游音频节点）- 支持拖拽排序，点击插入 @音频N 标记 -->
           <div 
@@ -11486,11 +11446,11 @@ function toggleFullscreenPlayback() {
             @mouseleave="onHoverEnd"
           >
             <div class="audio-thumb">
-              <span class="audio-thumb-icon">♪</span>
+              <span class="audio-thumb-icon"><AudioLines :size="20" aria-hidden="true" /></span>
             </div>
             <span class="panel-frame-label">{{ index + 1 }}</span>
             <span v-if="supportsMediaTags" class="panel-frame-tag-badge">{{ translateUi('uiMessages.m713981fddc17', { value1: (index + 1) }) }}</span>
-            <button class="panel-frame-remove" @click.stop="removeReferenceAudio(index)">×</button>
+            <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceAudio(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 添加按钮 -->
           <div 
@@ -11498,7 +11458,7 @@ function toggleFullscreenPlayback() {
             @mousedown.stop
             @click.stop="triggerFrameUpload"
           >
-            <span class="add-icon">+</span>
+            <span class="add-icon"><Plus :size="18" aria-hidden="true" /></span>
             <span class="add-text">{{ translateUi('common.add') }}</span>
           </div>
         </div>
@@ -11511,7 +11471,7 @@ function toggleFullscreenPlayback() {
       <!-- 上下文文字参考（有上游文本时显示） -->
       <div v-if="hasUpstreamText" class="context-reference-section">
         <div class="context-reference-header">
-          <span class="context-reference-icon">📝</span>
+          <span class="context-reference-icon"><FileText :size="16" aria-hidden="true" /></span>
           <span class="context-reference-label">{{ translateUi('uiMessages.m2898d852616e') }}</span>
           <span class="context-reference-hint">{{ translateUi('uiMessages.m0f9b47568bb5') }}</span>
         </div>
@@ -11537,7 +11497,7 @@ function toggleFullscreenPlayback() {
             :disabled="wan3FileUploading"
             @click="toggleWan3AttachmentPanel('file')"
           >
-            <span aria-hidden="true">▧</span>
+            <span aria-hidden="true"><FileText :size="16" aria-hidden="true" /></span>
             {{ wan3FileUploading ? translateUi('uiMessages.mce1c9d61565f') : translateUi('uiMessages.m2687ccdbb1d2') }}
           </button>
           <button
@@ -11546,7 +11506,7 @@ function toggleFullscreenPlayback() {
             :class="{ active: selectedWan3Mode === 'link' }"
             @click="toggleWan3AttachmentPanel('link')"
           >
-            <span aria-hidden="true">↗</span>
+            <span aria-hidden="true"><ArrowUpRight :size="16" aria-hidden="true" /></span>
             {{ translateUi('uiMessages.m305378ddd2b8') }}
           </button>
           <div
@@ -11558,7 +11518,7 @@ function toggleFullscreenPlayback() {
               class="wan3-document-uploaded"
             >
               <div class="wan3-document-uploaded-main">
-                <span class="wan3-document-file-icon" aria-hidden="true">▧</span>
+                <span class="wan3-document-file-icon" aria-hidden="true"><FileText :size="16" aria-hidden="true" /></span>
                 <span class="wan3-attachment-file-name" :title="wan3File.name">{{ wan3File.name }}</span>
                 <span class="wan3-attachment-file-size">{{ (Number(wan3File.size || 0) / 1024 / 1024).toFixed(1) }}MB</span>
               </div>
@@ -11577,11 +11537,7 @@ function toggleFullscreenPlayback() {
               @drop.prevent="handleWan3DocumentDrop"
               @click="triggerWan3DocumentPicker"
             >
-              <svg class="wan3-document-upload-icon" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 16V3" />
-                <path d="m7 8 5-5 5 5" />
-                <path d="M20 16.5v2A2.5 2.5 0 0 1 17.5 21h-11A2.5 2.5 0 0 1 4 18.5v-2" />
-              </svg>
+              <Upload class="wan3-document-upload-icon" :size="30" aria-hidden="true" />
               <span class="wan3-document-upload-title">{{ wan3FileUploading ? translateUi('uiMessages.m3764c59cdaf7') : translateUi('uiMessages.mf5f89a1f77c0') }}</span>
               <span class="wan3-document-upload-hint">{{ translateUi('uiMessages.m3245461c1401') }}</span>
             </div>
@@ -11670,9 +11626,12 @@ function toggleFullscreenPlayback() {
               :title="selectedModelInputError"
               @click="toggleModelDropdown"
             >
-              <span class="model-icon">{{ models.find(m => m.value === selectedModel)?.icon || '🎬' }}</span>
+              <span class="model-icon">
+                <template v-if="selectedModelIcon">{{ selectedModelIcon }}</template>
+                <Film v-else :size="16" aria-hidden="true" />
+              </span>
               <span class="model-name">{{ models.find(m => m.value === selectedModel)?.label || selectedModel }}</span>
-              <span class="select-arrow" :class="{ 'arrow-up': isModelDropdownOpen }">▾</span>
+              <span class="select-arrow" :class="{ 'arrow-up': isModelDropdownOpen }"><ChevronDown :size="14" aria-hidden="true" /></span>
             </div>
             
             <!-- 下拉选项列表 -->
@@ -11801,7 +11760,7 @@ function toggleFullscreenPlayback() {
                     @click="toggleVideoModeDropdown('heygen-channel', $event)"
                   >
                     <span class="video-mode-trigger-value">{{ selectedHeygenChannelName }}</span>
-                    <span class="video-mode-trigger-arrow" :class="{ 'arrow-up': videoModeDropdownOpen === 'heygen-channel' }">⌃</span>
+                    <span class="video-mode-trigger-arrow" :class="{ 'arrow-up': videoModeDropdownOpen === 'heygen-channel' }"><ChevronUp :size="14" aria-hidden="true" /></span>
                   </button>
                   <Transition name="dropdown-fade">
                     <div
@@ -11848,7 +11807,7 @@ function toggleFullscreenPlayback() {
               <span class="video-mode-trigger-value">
                 {{ activeVideoModeSelector.options.find(option => option.value === activeVideoModeSelector.value)?.label || activeVideoModeSelector.label }}
               </span>
-              <span class="video-mode-trigger-arrow" :class="{ 'arrow-up': videoModeDropdownOpen === 'main' }">⌃</span>
+              <span class="video-mode-trigger-arrow" :class="{ 'arrow-up': videoModeDropdownOpen === 'main' }"><ChevronUp :size="14" aria-hidden="true" /></span>
             </button>
             <Transition name="dropdown-fade">
               <div
@@ -11895,7 +11854,7 @@ function toggleFullscreenPlayback() {
               <span class="video-mode-trigger-value">
                 {{ activeVideoSubmodeSelector.options.find(option => option.value === activeVideoSubmodeSelector.value)?.label || activeVideoSubmodeSelector.label }}
               </span>
-              <span class="video-mode-trigger-arrow" :class="{ 'arrow-up': videoModeDropdownOpen === 'sub' }">⌃</span>
+              <span class="video-mode-trigger-arrow" :class="{ 'arrow-up': videoModeDropdownOpen === 'sub' }"><ChevronUp :size="14" aria-hidden="true" /></span>
             </button>
             <Transition name="dropdown-fade">
               <div
@@ -11971,7 +11930,7 @@ function toggleFullscreenPlayback() {
             :title="translateUi('uiMessages.m5f8707519085')"
           >
             <input type="checkbox" v-model="viduOffPeak" />
-            <span class="toggle-icon">🌙</span>
+            <span class="toggle-icon"><Moon :size="16" aria-hidden="true" /></span>
             <span class="toggle-text">{{ translateUi('uiMessages.m5f477f1c7f7b') }}</span>
           </label>
           
@@ -12041,10 +12000,8 @@ function toggleFullscreenPlayback() {
             :title="selectedModelInputError"
             @click="handleGenerate"
           >
-            <span v-if="isGenerating" class="btn-loading">...</span>
-            <svg v-else class="btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 19V5M5 12l7-7 7 7"/>
-            </svg>
+            <Loader2 v-if="isGenerating" class="animate-spin" :size="16" aria-hidden="true" />
+            <ArrowUp v-else class="btn-arrow" :size="16" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -12053,7 +12010,7 @@ function toggleFullscreenPlayback() {
       <template v-if="isSora2Model">
         <!-- 展开/收起按钮 -->
         <button class="sora2-collapse-trigger" @click="showSora2AdvancedOptions = !showSora2AdvancedOptions">
-          <span class="sora2-collapse-icon" :class="{ 'expanded': showSora2AdvancedOptions }">∧</span>
+          <span class="sora2-collapse-icon" :class="{ 'expanded': showSora2AdvancedOptions }"><ChevronUp :size="14" aria-hidden="true" /></span>
           <span>{{ showSora2AdvancedOptions ? t('common.collapse') : t('common.expand') }}</span>
         </button>
         
@@ -12103,7 +12060,7 @@ function toggleFullscreenPlayback() {
       <template v-if="isKlingModel && !isKlingMotionControl && !isKlingV3OmniModel">
         <!-- 展开/收起按钮 -->
         <button class="sora2-collapse-trigger" @click="showKlingAdvancedOptions = !showKlingAdvancedOptions">
-          <span class="sora2-collapse-icon" :class="{ 'expanded': showKlingAdvancedOptions }">∧</span>
+          <span class="sora2-collapse-icon" :class="{ 'expanded': showKlingAdvancedOptions }"><ChevronUp :size="14" aria-hidden="true" /></span>
           <span>{{ showKlingAdvancedOptions ? translateUi('common.less') : translateUi('uiMessages.m99a4e1e59743') }}</span>
         </button>
         
@@ -12195,7 +12152,7 @@ function toggleFullscreenPlayback() {
               
               <!-- 其他运镜类型的说明 -->
               <div v-if="klingCameraType && klingCameraType !== 'simple'" class="kling-camera-tip">
-                💡 {{ KLING_CAMERA_TYPES.find(t => t.value === klingCameraType)?.description || '' }}
+                <Lightbulb class="inline-block" :size="14" aria-hidden="true" /> {{ KLING_CAMERA_TYPES.find(t => t.value === klingCameraType)?.description || '' }}
               </div>
             </template>
             
@@ -12204,7 +12161,7 @@ function toggleFullscreenPlayback() {
               <div class="kling-section-divider"></div>
               
               <div class="kling-motion-section">
-                <div class="kling-motion-title">🎬 {{ isCozeVideoSwapModel ? translateUi('uiMessages.ma92ac2d23c3a') : translateUi('uiMessages.m98abfcfbf56e') }}</div>
+                <div class="kling-motion-title"><Clapperboard :size="16" class="inline-block" aria-hidden="true" /> {{ isCozeVideoSwapModel ? translateUi('uiMessages.ma92ac2d23c3a') : translateUi('uiMessages.m98abfcfbf56e') }}</div>
                 
                 <!-- 参考视频来源提示 -->
                 <div class="sora2-option-row vertical">
@@ -12229,9 +12186,7 @@ function toggleFullscreenPlayback() {
       <details v-if="assetReviewProvider" class="asset-review-settings nodrag nowheel">
         <summary class="sora2-collapse-trigger" @keydown.stop @keyup.stop>
           <span>{{ translateUi('uiMessages.m44455611b910') }}</span>
-          <svg class="sora2-collapse-icon" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m9 5 7 7-7 7" />
-          </svg>
+          <ChevronRight class="sora2-collapse-icon" :size="12" aria-hidden="true" />
         </summary>
         <div class="sora2-advanced-options seedance-advanced">
           <div class="sora2-option-row">
@@ -12249,7 +12204,7 @@ function toggleFullscreenPlayback() {
       <template v-if="isSeedanceModel && !isSeedance2Model">
         <!-- 展开/收起按钮 -->
         <button class="sora2-collapse-trigger" @click="showSeedanceAdvancedOptions = !showSeedanceAdvancedOptions">
-          <span class="sora2-collapse-icon" :class="{ 'expanded': showSeedanceAdvancedOptions }">∧</span>
+          <span class="sora2-collapse-icon" :class="{ 'expanded': showSeedanceAdvancedOptions }"><ChevronUp :size="14" aria-hidden="true" /></span>
           <span>{{ showSeedanceAdvancedOptions ? translateUi('common.less') : translateUi('uiMessages.m99a4e1e59743') }}</span>
         </button>
         
@@ -12275,7 +12230,7 @@ function toggleFullscreenPlayback() {
       <!-- 官方万相 3.0 高级选项 -->
       <template v-if="isOfficialWan3Model">
         <button class="sora2-collapse-trigger" @click="showWan3AdvancedOptions = !showWan3AdvancedOptions">
-          <span class="sora2-collapse-icon" :class="{ 'expanded': showWan3AdvancedOptions }">∧</span>
+          <span class="sora2-collapse-icon" :class="{ 'expanded': showWan3AdvancedOptions }"><ChevronUp :size="14" aria-hidden="true" /></span>
           <span>{{ showWan3AdvancedOptions ? translateUi('common.less') : translateUi('uiMessages.m99a4e1e59743') }}</span>
         </button>
 
@@ -13060,7 +13015,7 @@ function toggleFullscreenPlayback() {
   padding: 6px 10px;
   border: none;
   background: transparent;
-  color: #888;
+  color: var(--canvas-text-secondary);
   border-radius: 6px;
   cursor: pointer;
   font-size: 12px;
@@ -15067,10 +15022,6 @@ function toggleFullscreenPlayback() {
 
 .btn-arrow {
   stroke: white;
-}
-
-.btn-loading {
-  font-size: 14px;
 }
 
 /* 端口样式 - 位置与+按钮对齐（但视觉隐藏） */

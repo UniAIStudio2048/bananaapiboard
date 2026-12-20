@@ -15,7 +15,7 @@ const source = await readFile(new URL('./ImageNode.vue', import.meta.url), 'utf8
 
 test('左侧 + 号 Reference Image 触发文件上传（复用上传逻辑），而非创建空节点', () => {
   // 菜单项 action：Reference Image → triggerRefImageUpload（弹文件选择器）
-  assert.match(source, /icon: '◫', labelKey: 'canvas\.imageNode\.refImage', action: \(\) => triggerRefImageUpload\(\)/)
+  assert.match(source, /icon: ImagePlus, labelKey: 'canvas\.imageNode\.refImage', action: \(\) => triggerRefImageUpload\(\)/)
 })
 
 test('上传后复用 createUpstreamImageNode 创建带图上游节点并连线', () => {

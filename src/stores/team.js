@@ -203,7 +203,7 @@ async function switchToTeam(teamId) {
  * - 如果是团队空间，检查团队是否还存在
  * - 团队不存在则切换回个人空间
  */
-async function restoreSpaceState() {
+async function restoreSpaceState({ deferPersonalLists = false } = {}) {
   const version = sessionVersion
   // 读取用户专属的空间状态
   const savedSpaceType = localStorage.getItem(getUserSpaceKey('spaceType'))
@@ -240,6 +240,12 @@ async function restoreSpaceState() {
   } else {
     // 默认个人空间
     switchToPersonalSpace()
+    if (deferPersonalLists) {
+      // 已确定个人空间，团队选择器和邀请角标可在画布打开后更新。
+      void loadMyTeams()
+      void loadPendingInvitations()
+      return
+    }
     await loadMyTeams()
   }
   if (version !== sessionVersion) return

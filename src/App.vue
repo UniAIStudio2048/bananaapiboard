@@ -33,7 +33,7 @@ const isUserMenuOpen = ref(false)
 const isGenerateMenuOpen = ref(false) // 生成菜单下拉状态
 const currentTheme = ref(getTheme())
 const isWidescreenMode = ref(false)
-const inviteCode = ref('')
+const inviteCode = computed(() => me.value?.invite_code || '')
 const copySuccess = ref(false)
 
 // 品牌配置（动态加载）
@@ -59,7 +59,10 @@ function toggleTheme() {
 // 刷新用户信息
 async function refreshUserInfo() {
   // 强制刷新，禁用缓存，确保获取最新数据
-  me.value = await getMe(true)
+  const token = localStorage.getItem('token')
+  const user = await getMe(true)
+  if (localStorage.getItem('token') !== token) return
+  me.value = user
   await loadModelEntitlements()
   console.log('[App] 用户信息已刷新:', { 
     points: me.value?.points, 
@@ -93,11 +96,17 @@ onMounted(async () => {
   if (['/admin/canvas-login', '/wechat/callback'].includes(window.location.pathname)) return
   if (route.name === 'workflowShare') return
 
-  // 用户信息、邀请码/站点配置、品牌配置互不依赖，并行加载（各自处理错误）
-  const meTask = getMe().then((user) => { me.value = user })
+  // 首屏配置可能很慢，先接收登录完成事件，避免漏掉新会话。
+  window.addEventListener('user-info-updated', refreshUserInfo)
+  window.addEventListener('auth-session-updated', refreshUserInfo)
+
+  // 用户信息、站点配置、品牌配置互不依赖，并行加载
+  const initialToken = localStorage.getItem('token')
+  const meTask = getMe().then((user) => {
+    if (initialToken === localStorage.getItem('token')) me.value = user
+  })
   await Promise.all([
     meTask,
-    loadInviteCode(),
     loadSiteConfig(),
     (async () => {
       // 加载并更新品牌配置
@@ -126,10 +135,6 @@ onMounted(async () => {
     isWidescreenMode.value = e.detail === 'widescreen'
   }
   window.addEventListener('layout-mode-changed', handleLayoutModeChange)
-  
-  // 监听用户信息更新事件
-  window.addEventListener('user-info-updated', refreshUserInfo)
-  window.addEventListener('auth-session-updated', refreshUserInfo)
   
   // 初始化时检查 localStorage
   const savedLayoutMode = localStorage.getItem('layoutMode')
@@ -195,29 +200,6 @@ const currentGenerateIcon = computed(() => {
 function openVoucherModal() {
   // 触发自定义事件，通知Home组件打开兑换券模态框
   window.dispatchEvent(new CustomEvent('open-voucher-modal'))
-}
-
-// 加载邀请码
-async function loadInviteCode() {
-  try {
-    const token = localStorage.getItem('token')
-    if (!token) {
-      inviteCode.value = ''
-      return
-    }
-    const r = await fetch(getApiUrl('/api/user/invite-code'), {
-      headers: { ...getTenantHeaders(), 'Authorization': `Bearer ${token}` }
-    })
-    if (r.ok) {
-      const data = await r.json()
-      inviteCode.value = data.invite_code
-    } else {
-      inviteCode.value = ''
-    }
-  } catch (e) {
-    console.error('加载邀请码失败', e)
-    inviteCode.value = ''
-  }
 }
 
 // 获取邀请链接

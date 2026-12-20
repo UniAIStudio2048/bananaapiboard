@@ -203,19 +203,36 @@ router.beforeEach(async (to, from, next) => {
     // 仅在首次进入认证页面时验证 token
     try {
       // 与 getMe 共用同一个 /api/user/me 请求（并发合并 + 短缓存）
-      const { fetchMeShared, clearAuthSession } = await import('@/api/client')
-      const response = await fetchMeShared()
+      const { fetchMeShared, clearAuthSession, hasRecentCanvasAuth } = await import('@/api/client')
+      if (localStorage.getItem('token') !== token) return next('/')
+      const check = fetchMeShared()
+      const expireSession = () => {
+        clearAuthSession()
+        localStorage.removeItem('userMode')
+        return { path: '/', query: { redirect: to.fullPath } }
+      }
+      // 刚登录或刚通过 /me 校验时，画布加载与同一会话的资料刷新并行。
+      if (to.name === 'canvas' && !to.meta.requiresAdmin && hasRecentCanvasAuth(token)) {
+        check.then(response => {
+          if (response?.status === 401 && localStorage.getItem('token') === token) {
+            return router.replace(expireSession())
+          }
+        }).catch(error => console.warn('[Router] 画布后台校验失败:', error))
+        return next()
+      }
+      const response = await check
+      // 校验期间若换了账号，旧请求的 401 也不能清除新会话。
+      if (localStorage.getItem('token') !== token) return next('/')
       
       if (response?.status === 401) {
         console.log('[Router] Token 已失效(401)，清除登录状态')
-        clearAuthSession()
-        localStorage.removeItem('userMode')
-        return next({ path: '/', query: { redirect: to.fullPath } })
+        return next(expireSession())
       }
       if (response && !response.ok) {
         console.warn('[Router] 验证请求返回', response.status, '，但非401，允许通过')
       }
     } catch (error) {
+      if (localStorage.getItem('token') !== token) return next('/')
       console.error('[Router] 验证登录状态失败:', error)
       // 网络错误时允许通过，让页面自行处理
     }

@@ -7,6 +7,7 @@ import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 import { ref, computed, watch, onMounted, onUnmounted, provide, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { getMe, updateUserPreferences } from '@/api/client'
+import { readCanvasSessionUser } from '@/stores/canvas/canvasAuthSession'
 import { getWorkflowShareStatus } from '@/api/canvas/workflowShare'
 import { sumPoints } from '@/utils/format'
 import { getSeedanceMediaType } from '@/utils/seedanceMedia'
@@ -54,7 +55,10 @@ import TicketDrawer from '@/components/ticket/TicketDrawer.vue'
 import TicketList from '@/components/ticket/TicketList.vue'
 import TicketDetail from '@/components/ticket/TicketDetail.vue'
 import CreateTicketForm from '@/components/ticket/CreateTicketForm.vue'
-import { FolderOpen, Keyboard, MousePointer2, Pin, Sparkles } from '@lucide/vue'
+import {
+  FolderKanban, Infinity as InfinityIcon, Keyboard, LayoutGrid, Link2, Link2Off,
+  Magnet, MapPinned, MousePointer2, Pin, Sparkles, Workflow
+} from '@lucide/vue'
 import { useI18n } from '@/i18n'
 import {
   startAutoSave as startHistoryAutoSave,
@@ -159,12 +163,36 @@ function getCurrentLeaseWorkflowId() {
 // 从服务端重新加载工作流到已打开的标签页（抢占成功、或只读时编辑方已保存），保留当前视口
 async function reloadLeaseWorkflow(workflowId) {
   const tab = canvasStore.workflowTabs.find(item => item.workflowId === workflowId)
-  if (!tab || tab.id !== canvasStore.activeTabId) return
+  if (!tab || tab.id !== canvasStore.activeTabId) throw new Error('交接期间工作流已切换')
   const result = await loadWorkflowFromServer(workflowId)
-  if (!result?.workflow || getCurrentLeaseWorkflowId() !== workflowId) return
+  if (result?.workflow?.id !== workflowId || !Array.isArray(result.workflow.nodes) ||
+      !Array.isArray(result.workflow.edges) || canvasStore.getCurrentTab() !== tab ||
+      getCurrentLeaseWorkflowId() !== workflowId) throw new Error('未取得当前工作流的完整快照')
   tab.viewport = { ...canvasStore.viewport }
   canvasStore.openWorkflowInNewTab({ ...result.workflow, viewport: undefined })
   tab.hasChanges = false
+  tab.collabStale = false
+  tab.collabStaleReason = null
+}
+
+async function saveBeforeYield(workflowId) {
+  // 等输入框失焦及节点 watcher 写回，再按原工作流清空在途请求。
+  await nextTick()
+  const tab = canvasStore.workflowTabs.find(item => item.workflowId === workflowId)
+  if (!tab) return false
+  const result = await collaborationWriter.flush(workflowId)
+  if (result?.offline || result?.pending || collaborationWriter.hasUnconfirmedWrites(workflowId)) return false
+  if (tab.id !== canvasStore.activeTabId || tab.workflowSpaceType === 'team') {
+    if (result?.ok === false || result?.paused || tab.collabStale) return false
+    if (tab.id === canvasStore.activeTabId) {
+      if (findBlockingCanvasUploads(canvasStore.nodes, canvasStore.edges).length) return false
+      saveCurrentWorkflowSession()
+    }
+    return true
+  }
+  if (getCurrentLeaseWorkflowId() !== workflowId) return false
+  const saved = await autoSaveWorkflow({ force: true, reason: 'handover' })
+  return saved === true && !collaborationWriter.hasUnconfirmedWrites(workflowId)
 }
 
 const editLease = useCanvasEditLease({
@@ -172,10 +200,7 @@ const editLease = useCanvasEditLease({
   getOpenWorkflowIds: () => canvasStore.workflowTabs.map(tab => tab.workflowId).filter(Boolean),
   getCurrentWorkflowId: getCurrentLeaseWorkflowId,
   // 交接前把当前修改写入服务端：团队工作流刷新增量写入，个人工作流强制整份保存
-  saveBeforeYield: async (workflowId) => {
-    if (getCurrentLeaseWorkflowId() === workflowId) await autoSaveWorkflow({ force: true, reason: 'handover' })
-    else await collaborationWriter.flush(workflowId)
-  },
+  saveBeforeYield,
   reloadWorkflow: reloadLeaseWorkflow,
   onKicked: (workflowId, holder) => {
     if (getCurrentLeaseWorkflowId() !== workflowId) return
@@ -198,7 +223,7 @@ try {
     getWorkflowId: getCurrentLeaseWorkflowId,
     clientId: getCanvasSessionId(),
     onLeaseChanged: (workflowId, payload) => editLease.handleLeaseChanged(workflowId, payload),
-    onHandoverRequest: (workflowId) => editLease.handleHandoverRequest(workflowId),
+    onHandoverRequest: (workflowId, payload) => editLease.handleHandoverRequest(workflowId, payload),
     onWorkflowSaved: (workflowId) => editLease.handleWorkflowSaved(workflowId),
     onStateChange: (st) => {
       if (st === 'reconnecting') console.warn('[CanvasWS] 正在重连…')
@@ -216,6 +241,7 @@ const collaborationWriter = createIncrementalWriter({
   workflowIdRef: () => canvasStore.getCurrentTab()?.workflowId || null,
   options: {
     allowOfflineReplay: false,
+    canEnqueue: workflowId => !canvasEditLease.isReadonly(workflowId),
     collaboration: (workflowId) => {
       const tab = canvasStore.workflowTabs.find(item => item.workflowId === workflowId)
       return {
@@ -275,7 +301,16 @@ const showCanvasLogo = computed(() => {
 })
 
 // 用户信息
-const me = ref(null)
+const canvasSessionToken = localStorage.getItem('token')
+const me = ref(readCanvasSessionUser())
+
+function handleCanvasSessionChange() {
+  if (localStorage.getItem('token') === canvasSessionToken) return
+  me.value = null
+  teamStore.reset()
+  router.replace('/')
+}
+
 const loading = ref(true)
 const canvasReady = ref(false) // 画布是否准备好渲染（等待转场动画完成）
 
@@ -1176,6 +1211,37 @@ function handleHistoryApply(historyItem, insertPosition = null) {
 // 提供打开历史记录面板函数给子组件
 provide('openHistoryPanel', openHistoryPanel)
 
+const historyDraftSaves = new Map()
+async function persistNodeResult() {
+  const tab = canvasStore.getCurrentTab()
+  if (!tab) return
+  // 等下游输入和 @ 引用的 watcher 写回，再一并提交。
+  await nextTick()
+  if (canvasStore.getCurrentTab()?.id !== tab.id) return
+  saveCurrentWorkflowSession()
+  if (!tab.workflowId) {
+    let draft = historyDraftSaves.get(tab.id)
+    if (!draft) {
+      draft = autoSaveWorkflow({ force: true, reason: 'node-history' })
+        .finally(() => historyDraftSaves.delete(tab.id))
+      historyDraftSaves.set(tab.id, draft)
+    }
+    await draft
+    if (!tab.workflowId) return
+    saveCurrentWorkflowSession()
+  }
+  const result = await collaborationWriter.flush(tab.workflowId)
+  if (result?.ok === false || result?.offline || result?.paused) {
+    tab.hasChanges = true
+    if (canvasStore.getCurrentTab()?.id !== tab.id) return
+    if (tab.workflowSpaceType !== 'team' && !result.offline && !result.pending) {
+      await autoSaveWorkflow({ force: true, reason: 'node-history' })
+    }
+    if (tab.hasChanges) displayToast(translateUi('canvas.syncPending'), 'warning')
+  }
+}
+provide('persistNodeResult', persistNodeResult)
+
 // 打开保存对话框
 function openSaveDialog() {
   shareAfterSave.value = false
@@ -1437,8 +1503,9 @@ async function autoSaveWorkflow(options = {}) {
   // 🔧 使用 exportWorkflowForSave 清理 base64/blob 数据，避免存储膨胀
   const workflowData = canvasStore.exportWorkflowForSave()
   
-  // 如果画布为空，不需要保存
+  // 交接时最后一个节点也可能已被主动删除，删除操作已由增量队列确认。
   if (!workflowData.nodes || workflowData.nodes.length === 0) {
+    if (reason === 'handover' && workflowData.nodes?.length === 0) return true
     return
   }
 
@@ -1482,13 +1549,15 @@ async function autoSaveWorkflow(options = {}) {
         return
       }
       console.log(`[Canvas] autosave 序列化 ${(size / 1024).toFixed(1)}KB ${viaWorker ? '(worker)' : '(main)'} ${elapsed?.toFixed?.(1) || '?'}ms`)
-      await saveWorkflowRaw(json)
+      const saved = await saveWorkflowRaw(json)
+      if (saved?.success === false) return false
       canvasStore.markCurrentTabSaved(payload.id, null, null, currentTab.id)
       lastAutoSave.value = new Date()
       console.log(`[Canvas] 自动保存成功（更新, reason=${reason}）:`, currentTab.name)
+      return true
     } else {
       // 🔧 新建工作流：创建草稿保存
-      if (workflowData.nodes.length >= 2 || reason === 'history-picker') {
+      if (workflowData.nodes.length >= 2 || reason === 'history-picker' || reason === 'node-history') {
         const payload = {
           name: currentTab.name || translateUi('uiMessages.mb0f9ff13e0a1', { value1: (new Date().toLocaleTimeString(uiLanguage.value, { hour: '2-digit', minute: '2-digit' })) }),
           uploadToCloud: false,
@@ -2379,7 +2448,12 @@ async function loadUserInfo() {
       return
     }
     
-    me.value = await getMe()
+    const hasProfile = !!me.value
+    if (!hasProfile) {
+      const user = await getMe()
+      if (localStorage.getItem('token') !== token) return
+      me.value = user
+    }
     if (!me.value) {
       // getMe 返回 null 可能是网络错误、超时或 token 过期
       // 🔧 修复：不再跳转，保留在画布页面。用户已通过路由守卫认证，
@@ -2406,10 +2480,12 @@ async function loadUserInfo() {
       
       // 初始化团队空间
       teamStore.setCurrentUserId(me.value.id)
-      await teamStore.restoreSpaceState()
-      // 恢复空间状态后，带当前 teamId 刷新 team_points
-      if (teamStore.globalTeamId.value) {
-        me.value = await getMe(true, { teamId: teamStore.globalTeamId.value })
+      await teamStore.restoreSpaceState({ deferPersonalLists: true })
+      if (localStorage.getItem('token') !== token) return
+      const teamId = teamStore.globalTeamId.value
+      // 登录已返回基本资料，后续刷新不再阻塞画布，也不因超时清空头像和积分。
+      if (hasProfile || teamId) {
+        void applyCanvasProfile(getMe(!!teamId, { teamId }), teamId)
       }
     }
   } catch (e) {
@@ -2419,31 +2495,23 @@ async function loadUserInfo() {
   }
 }
 
-// 处理用户信息更新事件
-async function handleUserInfoUpdated() {
-  try {
-    // 强制刷新用户信息，获取最新的积分余额
-    me.value = await getMe(true, { teamId: teamStore.globalTeamId.value })
-    console.log('[Canvas] 用户信息已更新:', {
-      points: me.value?.points,
-      package_points: me.value?.package_points,
-      team_points: me.value?.team_points,
-      balance: me.value?.balance
-    })
-  } catch (e) {
-    console.error('[Canvas] 刷新用户信息失败:', e)
-  }
+async function applyCanvasProfile(request, teamId) {
+  const token = localStorage.getItem('token')
+  const user = await request
+  if (!user || !token || token !== localStorage.getItem('token')) return
+  if ((teamId || null) !== (teamStore.globalTeamId.value || null)) return
+  me.value = user
 }
 
-// 处理团队空间切换，刷新团队积分
+async function handleUserInfoUpdated() {
+  const teamId = teamStore.globalTeamId.value
+  await applyCanvasProfile(getMe(true, { teamId }), teamId)
+}
+
 async function handleSpaceSwitched(e) {
-  try {
-    const { teamId } = e.detail || {}
-    me.value = await getMe(true, { teamId })
-    console.log('[Canvas] 空间切换已刷新用户信息:', { teamId, team_points: me.value?.team_points })
-  } catch (e) {
-    console.error('[Canvas] 空间切换刷新用户信息失败:', e)
-  }
+  const { teamId } = e.detail || {}
+  if (me.value) me.value.team_points = 0
+  await applyCanvasProfile(getMe(true, { teamId }), teamId)
 }
 
 // 🔧 处理浏览器后退/前进按钮，防止意外离开画布
@@ -3914,7 +3982,11 @@ onMounted(async () => {
   window.addEventListener('canvas-drag-start', _onCanvasDragStart)
   window.addEventListener('canvas-drag-end', _onCanvasDragEnd)
 
+  window.addEventListener('storage', handleCanvasSessionChange)
+  window.addEventListener('auth-session-updated', handleCanvasSessionChange)
+  window.addEventListener('auth-session-cleared', handleCanvasSessionChange)
   await loadUserInfo()
+  if (localStorage.getItem('token') !== canvasSessionToken) return
 
   // 加载画布主题偏好
   loadCanvasThemePreference()
@@ -4047,6 +4119,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('storage', handleCanvasSessionChange)
+  window.removeEventListener('auth-session-updated', handleCanvasSessionChange)
+  window.removeEventListener('auth-session-cleared', handleCanvasSessionChange)
   stopCanvasStateMonitor()
   presentationShortcut.dispose()
   cancelAllCanvasUploads()
@@ -4287,7 +4362,7 @@ onUnmounted(() => {
           data-tooltip="资产管理"
           :aria-label="translateUi('uiMessages.m76b6b29831ea')"
         >
-          <FolderOpen aria-hidden="true" />
+          <FolderKanban aria-hidden="true" />
           <span class="canvas-control-label">{{ translateUi('uiMessages.m76b6b29831ea') }}</span>
         </button>
 
@@ -4300,12 +4375,7 @@ onUnmounted(() => {
           data-tooltip="整理画布 Shift+Alt+F"
           :aria-label="translateUi('uiMessages.mec31121190fd')"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1.5"/>
-            <rect x="14" y="3" width="7" height="7" rx="1.5"/>
-            <rect x="3" y="14" width="7" height="7" rx="1.5"/>
-            <rect x="14" y="14" width="7" height="7" rx="1.5"/>
-          </svg>
+          <LayoutGrid aria-hidden="true" />
         </button>
 
         <!-- 小地图开关 -->
@@ -4319,11 +4389,7 @@ onUnmounted(() => {
           data-tooltip="小地图（M）· 鼠标悬停快速定位画布"
           :aria-label="showCanvasMiniMap ? translateUi('uiMessages.m8755138a451e') : translateUi('uiMessages.m437e35f838c0')"
         >
-          <svg class="map-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 17s5-4.35 5-9a5 5 0 0 0-10 0c0 4.65 5 9 5 9Z"/>
-            <circle cx="12" cy="8" r="1.75"/>
-            <path d="M8 14H6l-3 7h18l-3-7h-2"/>
-          </svg>
+          <MapPinned class="map-icon" aria-hidden="true" />
         </button>
 
         <!-- 交互模式切换 -->
@@ -4336,13 +4402,8 @@ onUnmounted(() => {
           :aria-label="interactionMode === 'comfyui' ? t('canvas.switchToInfiniteCanvas') : t('canvas.switchToComfyui')"
           aria-keyshortcuts="C"
         >
-          <svg v-if="interactionMode === 'comfyui'" class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <path d="M3 12h4l3-9 4 18 3-9h4"/>
-          </svg>
-          <svg v-else class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <rect x="3" y="3" width="18" height="18" rx="2"/>
-            <path d="M3 9h18M3 15h18M9 3v18M15 3v18" opacity="0.3"/>
-          </svg>
+          <Workflow v-if="interactionMode === 'comfyui'" class="mode-icon" aria-hidden="true" />
+          <InfinityIcon v-else class="mode-icon" aria-hidden="true" />
         </button>
 
         <button
@@ -4355,12 +4416,8 @@ onUnmounted(() => {
           :data-tooltip="`${edgesHidden ? '显示' : '隐藏'}节点连线：Ctrl+B；纯净模式：快速按两次 Ctrl+B（Esc 退出）`"
           :aria-label="edgesHidden ? translateUi('uiMessages.m55b0d7d2ecae') : translateUi('uiMessages.m7bc78092ebc9')"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="5" cy="7" r="2"/>
-            <circle cx="19" cy="17" r="2"/>
-            <path d="M7 8c4 1 6 7 10 8"/>
-            <path v-if="edgesHidden" d="M4 20L20 4"/>
-          </svg>
+          <Link2Off v-if="edgesHidden" aria-hidden="true" />
+          <Link2 v-else aria-hidden="true" />
         </button>
 
         <button
@@ -4373,11 +4430,9 @@ onUnmounted(() => {
           :data-tooltip="gridSnapEnabled ? '关闭节点网格吸附' : '开启节点网格吸附'"
           :aria-label="gridSnapEnabled ? translateUi('uiMessages.m39929746e8d7') : translateUi('uiMessages.mbabe98b5dc97')"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M7 4v7a5 5 0 0 0 10 0V4"/>
-            <path d="M7 8h4M13 8h4"/>
-            <path v-if="!gridSnapEnabled" d="M4 20L20 4"/>
-          </svg>
+          <Magnet aria-hidden="true">
+            <path v-if="!gridSnapEnabled" d="M3 3L21 21" />
+          </Magnet>
         </button>
 
         <!-- 缩放控制 -->

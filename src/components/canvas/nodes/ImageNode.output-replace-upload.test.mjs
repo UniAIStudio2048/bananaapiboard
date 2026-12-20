@@ -6,6 +6,22 @@ import test from 'node:test'
 const source = readFileSync(new URL('./ImageNode.vue', import.meta.url), 'utf8')
 const commitSource = readFileSync(new URL('../../../stores/canvas/mediaUploadCommit.js', import.meta.url), 'utf8')
 
+test('源图和生成图的历史按钮在右上角操作行末尾垂直居中', () => {
+  const rows = [...source.matchAll(/<div class="image-corner-actions[^"]*">([\s\S]*?)<\/div>/g)]
+  assert.equal(rows.length, 2)
+  assert.match(rows[0][1], /upload-overlay-btn[\s\S]*<NodeResultHistory[^>]*\/>\s*$/)
+  assert.match(rows[1][1], /replace-output-image-btn[\s\S]*<NodeResultHistory[^>]*\/>\s*$/)
+  assert.match(source, /\.image-corner-actions\s*\{[^}]*display: flex;[^}]*align-items: center;/)
+})
+
+test('生成图的预览、替换和历史共用按钮样式，整组随悬停或键盘焦点显隐', () => {
+  const css = source.split('<style scoped>')[1]
+  assert.match(css, /\.preview-images \.image-corner-actions\s*\{[^}]*opacity: 0;[^}]*pointer-events: none;/)
+  assert.match(css, /\.preview-images:hover \.image-corner-actions,\s*\.preview-images \.image-corner-actions:has\(:focus-visible\)\s*\{[^}]*opacity: 1;/)
+  assert.match(css, /\.preview-images \.image-corner-actions :deep\(button\)\s*\{[^}]*background: rgba\(20, 20, 20, 0\.78\);/)
+  assert.match(css, /canvas-theme-light [^{]*\.image-corner-actions button\s*\{[^}]*background: rgba\(255, 255, 255, 0\.9\);/)
+})
+
 test('generated output preview exposes an icon-only replace upload button', () => {
   const outputPreviewMatch = source.match(
     /<div\s+v-else-if="hasOutput"[\s\S]*?class="preview-images"[\s\S]*?<\/div>\s*<!-- 有上游连接时/

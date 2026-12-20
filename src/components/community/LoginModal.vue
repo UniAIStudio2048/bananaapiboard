@@ -128,10 +128,19 @@ watch(() => props.modelValue, (v) => {
   if (v) {
     resetForm()
     applyInviteCodeFromUrl()
+    // 输入账号时提前下载首页的创作入口，登录提交和路由校验仍独立执行。
+    if (window.location.pathname === '/') {
+      void import('@/views/Canvas.vue').catch(error => console.warn('[Login] 画布预加载失败', error))
+    }
+  }
+}, { immediate: true }) // 支持按需挂载时以打开状态首次挂载
+
+watch([() => props.modelValue, mode], ([visible, current]) => {
+  if (visible && current === 'register') {
     loadSettings()
     loadEmailConfig()
   }
-}, { immediate: true }) // 支持按需挂载时以打开状态首次挂载
+}, { immediate: true })
 
 // 加载注册设置
 async function loadSettings() {
@@ -257,6 +266,7 @@ async function submit() {
 
     const r = await fetch(url, {
       method: 'POST',
+      priority: 'high',
       headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
@@ -273,16 +283,13 @@ async function submit() {
 
     const j = await r.json()
     await completeSignupSurvey(j)
-    persistAuthSession(j.token, j.user || (mode.value === 'register' ? { username: nickname.value.trim() } : null))
+    persistAuthSession(j.token, j.user || (mode.value === 'register' ? { username: nickname.value.trim() } : null), { verified: true })
     localStorage.removeItem('workflow_auto_saves')
     clearWorkflowSession()
     localStorage.removeItem('canvas_background_tasks')
 
-    message.value = mode.value === 'register' ? translateUi('uiMessages.meab7185db6aa') : translateUi('uiMessages.m645b934deb86')
-    setTimeout(() => {
-      emit('login-success')
-      close()
-    }, 500)
+    emit('login-success')
+    close()
   } catch (e) {
     if (!error.value) error.value = translateUi('auth.networkError')
   } finally {

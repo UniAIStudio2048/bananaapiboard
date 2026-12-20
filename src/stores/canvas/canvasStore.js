@@ -17,6 +17,7 @@ import { createOpHistory } from './opHistory'
 import { getGlobalNodeDataCache } from './nodeDataCache'
 import { buildNodeDataWithRememberedParameters } from './nodeParameterMemory'
 import { applyNodeDataPatchToTabs } from './tabNodePatch'
+import { withResultHistory } from './nodeResultHistory.js'
 import { markNodeGenerationSubmissionsDeleted } from './pendingGenerationSubmissions'
 import { buildMediaUploadCommit, resolveMediaUploadCommitTarget } from './mediaUploadCommit'
 import { cancelCanvasUpload } from '@/api/canvas/direct-upload.js'
@@ -345,6 +346,7 @@ export const useCanvasStore = defineStore('canvas', () => {
     const node = nodes.value.find(n => n.id === nodeId)
     if (node) {
       const baseVersion = Number(node.version) || 1
+      if (!options.silent) data = withResultHistory(node, data)
       node.data = mergeNodeData(node.data, data)
       node.data.__collabDirty = true
       if (!options.skipStoryboardBindingSync) {
@@ -363,7 +365,7 @@ export const useCanvasStore = defineStore('canvas', () => {
     if (!tab) return updateNodeData(nodeId, data)
     const node = tab.nodes?.find(item => item.id === nodeId)
     if (node) {
-      node.data = mergeNodeData(node.data, data)
+      node.data = mergeNodeData(node.data, withResultHistory(node, data))
       tab.hasChanges = true
     }
   }

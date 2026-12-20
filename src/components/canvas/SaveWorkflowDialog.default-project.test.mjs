@@ -16,7 +16,7 @@ function fixture() {
   const api = {
     async getProjectList() { const projects = [...state.projects]; if (state.pending) await state.pending; if (state.failure) throw new Error('unavailable'); return { data: projects } },
     async createProject() { if (state.creating) await state.creating; state.projects.push({ id: 'new-project', is_default: 0 }); return { data: { id: 'new-project' } } },
-    async getStorageQuota() { return { quota: {} } },
+    async getStorageQuota() { return state.quotaRequest || { quota: {} } },
     async saveWorkflow(body) { requests.push(body); return { workflow: { ...body, id: body.id || 'saved' } } }
   }
   const mocks = {
@@ -130,4 +130,21 @@ test('saving waits for a manually created project and then uses that project', a
   await creating
   await f.dialog.handleSave()
   assert.equal(f.requests[0].project_id, 'new-project')
+})
+
+test('配额请求挂起时默认项目仍可选，旧配额不能覆盖重开的弹窗', async () => {
+  const f = fixture()
+  const slow = Promise.withResolvers()
+  f.state.quotaRequest = slow.promise
+  const first = f.open()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(f.dialog.selectedProjectId.value, 'default')
+  assert.equal(f.dialog.loadingProjects.value, false)
+  await f.close()
+  f.state.quotaRequest = Promise.resolve({ quota: { current_workflows: 2 } })
+  await f.open()
+  slow.resolve({ quota: { current_workflows: 1 } })
+  await first
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(f.dialog.quota.value.current_workflows, 2)
 })

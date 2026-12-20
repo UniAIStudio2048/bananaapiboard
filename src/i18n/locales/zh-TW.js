@@ -943,6 +943,7 @@ export default {
       upload: "上傳音訊",
       currentFile: "目前文件",
       changeAudio: "更換音訊",
+      timestamp: '時間戳',
       musicPromptPlaceholder: "描述你想要生成的音樂風格、情緒...(按下Enter生成，Shift+Enter換行)"
     },
     // 文字節點快捷操作

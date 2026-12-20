@@ -209,8 +209,9 @@ export function createIncrementalWriter({
    */
   function enqueue(op) {
     if (!op || !op.op || !op.target) return
-    const opId = genId()
     const workflowId = getWorkflowId()
+    if (options.canEnqueue?.(workflowId) === false) return
+    const opId = genId()
     queue.push({
       _id: opId,
       opId,

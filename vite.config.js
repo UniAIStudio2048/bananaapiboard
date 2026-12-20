@@ -1,4 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
+import { statSync } from 'node:fs'
 import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -16,6 +17,26 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       vue(),
+      env.VITE_LOCAL_SEED_GENERATION === '1' && {
+        name: 'local-seed-generation',
+        apply: 'serve',
+        async configureServer(server) {
+          const entry = new URL('../bananaapiserver/scripts/local-seed-generation.mjs', import.meta.url)
+          // Vite 热重启时按文件版本加载本机语音路由，避免沿用旧的模型白名单。
+          entry.searchParams.set('v', String(statSync(entry).mtimeMs))
+          const { mountLocalSeedGeneration } = await import(entry.href)
+          await mountLocalSeedGeneration(server, env)
+        }
+      },
+      env.VITE_LOCAL_SEED_PREVIEWS === '1' && {
+        name: 'local-seed-previews',
+        apply: 'serve',
+        async configureServer(server) {
+          const entry = new URL('../bananaapiserver/scripts/local-seed-previews.mjs', import.meta.url)
+          const { mountLocalSeedPreviews } = await import(entry.href)
+          mountLocalSeedPreviews(server, env)
+        }
+      },
       {
         // /@fs/ 请求指向项目根之外时直接 403：恶意探测（如 /@fs/root/.bash_history?vue&src）
         // 会绕过 Vite 只检查 ?raw/?url/?inline/.svg 的补丁，深入 plugin-vue load 触发
@@ -47,6 +68,8 @@ export default defineConfig(({ mode }) => {
     server: {
       host: '0.0.0.0',
       port: serverPort,
+      // 仅在开发服务器预编译，浏览器仍按路由懒加载画布。
+      warmup: { clientFiles: ['./src/views/Canvas.vue'] },
       allowedHosts: true,  // 允许所有域名（Vite 5.x 正确写法）
       
       // 🔧 HMR 配置：防止开发模式下意外刷新页面

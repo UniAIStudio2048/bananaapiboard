@@ -1,4 +1,5 @@
 <script setup>
+import NodeResultHistory from '../NodeResultHistory.vue'
 import { t as translateUi } from '@/i18n'
 
 defineOptions({
@@ -13,7 +14,13 @@ import { ref, computed, watch, nextTick, inject, onMounted, onUnmounted } from '
 import { waitForVideoAnalysisTask } from '@/api/canvas/video-analysis'
 import { formatVideoGenerationElapsed, getVideoGenerationElapsedSeconds } from '@/utils/videoGenerationProgress.js'
 import DOMPurify from 'dompurify'
-import { SquarePen, Film, ScanText, AudioLines, ChevronRight } from '@lucide/vue'
+import {
+  ArrowUp, AudioLines, Bold, ChevronDown, ChevronRight, Copy, FileText,
+  Film, Globe, Heading1, Heading2, Heading3, ImageIcon, Italic,
+  Loader2, Maximize, Maximize2, MessageSquare, Minimize, Minimize2, Pilcrow,
+  Plus, ScanText, Scissors, SquarePen, TriangleAlert, Underline, WandSparkles,
+  X, Zap
+} from '@lucide/vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useCanvasStore } from '@/stores/canvas'
 import { getLLMConfig, chatWithLLMStream, getUserLLMPresets, createUserLLMPreset, updateUserLLMPreset } from '@/api/canvas/llm'
@@ -678,11 +685,11 @@ function normalizeSelectedLlmModel(models = llmConfig.value.models, defaultModel
 }
 
 const llmCapabilityOptions = [
-  { key: 'image', get label() { return translateUi('uiMessages.mce1ca0a2d377') }, icon: '' },
-  { key: 'video', get label() { return translateUi('uiMessages.m2c7cdc65109a') }, icon: '' },
-  { key: 'audio', get label() { return translateUi('uiMessages.mcedd745b43f0') }, icon: '' },
-  { key: 'webSearch', get label() { return translateUi('uiMessages.mf30b4fa151f2') }, icon: '⌕' },
-  { key: 'file', get label() { return translateUi('uiMessages.m9002ed6fc84c') }, icon: '□' }
+  { key: 'image', get label() { return translateUi('uiMessages.mce1ca0a2d377') }, icon: ImageIcon },
+  { key: 'video', get label() { return translateUi('uiMessages.m2c7cdc65109a') }, icon: Film },
+  { key: 'audio', get label() { return translateUi('uiMessages.mcedd745b43f0') }, icon: AudioLines },
+  { key: 'webSearch', get label() { return translateUi('uiMessages.mf30b4fa151f2') }, icon: Globe },
+  { key: 'file', get label() { return translateUi('uiMessages.m9002ed6fc84c') }, icon: FileText }
 ]
 
 function getEnabledLlmCapabilities(model = {}) {
@@ -1712,20 +1719,7 @@ function extractPlainText(htmlContent) {
 const upstreamText = computed(() => {
   const texts = []
   for (const node of upstreamNodes.value) {
-    let textContent = ''
-    
-    // 文本节点
-    if (node.data?.text) {
-      textContent = node.data.text
-    }
-    // LLM 输出
-    else if (node.data?.output?.content) {
-      textContent = node.data.output.content
-    }
-    // llmResponse
-    else if (node.data?.llmResponse) {
-      textContent = node.data.llmResponse
-    }
+    const textContent = node.data?.llmResponse || node.data?.output?.content || node.data?.text
     
     // 提取纯文本（去除HTML标签和样式）
     if (textContent) {
@@ -2221,19 +2215,19 @@ const quickActions = [
 
 // 格式工具栏按钮（使用翻译键，在模板中翻译）
 const formatButtons = [
-  { icon: 'B', titleKey: 'canvas.textNode.bold', action: () => toggleFormat('bold'), format: 'bold', style: 'font-weight: bold' },
-  { icon: 'I', titleKey: 'canvas.textNode.italic', action: () => toggleFormat('italic'), format: 'italic', style: 'font-style: italic' },
-  { icon: 'U', titleKey: 'canvas.textNode.underline', action: () => toggleFormat('underline'), format: 'underline', style: 'text-decoration: underline' },
+  { icon: Bold, titleKey: 'canvas.textNode.bold', action: () => toggleFormat('bold'), format: 'bold' },
+  { icon: Italic, titleKey: 'canvas.textNode.italic', action: () => toggleFormat('italic'), format: 'italic' },
+  { icon: Underline, titleKey: 'canvas.textNode.underline', action: () => toggleFormat('underline'), format: 'underline' },
   { type: 'divider' },
-  { icon: 'H₁', titleKey: 'canvas.textNode.heading1', action: () => setFontSize(24) },
-  { icon: 'H₂', titleKey: 'canvas.textNode.heading2', action: () => setFontSize(20) },
-  { icon: 'H₃', titleKey: 'canvas.textNode.heading3', action: () => setFontSize(16) },
+  { icon: Heading1, titleKey: 'canvas.textNode.heading1', action: () => setFontSize(24) },
+  { icon: Heading2, titleKey: 'canvas.textNode.heading2', action: () => setFontSize(20) },
+  { icon: Heading3, titleKey: 'canvas.textNode.heading3', action: () => setFontSize(16) },
   { type: 'divider' },
-  { icon: '¶', titleKey: 'canvas.textNode.autoFormat', action: () => autoFormat() },
-  { icon: '⧉', titleKey: 'canvas.textNode.copy', action: () => copyText() },
-  { icon: () => isFullscreen.value ? '⛶' : '⛶', titleKey: 'canvas.textNode.fullscreen', action: () => toggleFullscreen(), isFullscreenBtn: true },
+  { icon: Pilcrow, titleKey: 'canvas.textNode.autoFormat', action: () => autoFormat() },
+  { icon: Copy, titleKey: 'canvas.textNode.copy', action: () => copyText() },
+  { icon: Maximize, titleKey: 'canvas.textNode.fullscreen', action: () => toggleFullscreen(), isFullscreenBtn: true },
   { type: 'divider' },
-  { icon: '✂', titleKey: 'canvas.textNode.splitScenes', action: () => splitSceneNodes() }
+  { icon: Scissors, titleKey: 'canvas.textNode.splitScenes', action: () => splitSceneNodes() }
 ]
 
 // 准备编辑（点击"自己编写内容"）
@@ -2838,11 +2832,11 @@ let pressStartPos = { x: 0, y: 0 }
 
 // 左侧快捷操作列表（添加上游输入）- 使用翻译键
 const leftQuickActions = [
-  { icon: 'A+', labelKey: 'canvas.textNode.promptEnhance', action: () => createUpstreamNode('text-input', t('canvas.textNode.promptEnhance'), 'prompt-enhance') },
-  { icon: '◎', labelKey: 'canvas.textNode.imageReverse', action: () => createUpstreamNode('image-input', t('canvas.textNode.imageReverse')) },
-  { icon: '▷', labelKey: 'canvas.textNode.videoReverse', action: () => createUpstreamNode('video-input', t('canvas.textNode.videoReverse')) },
-  { icon: '♪', labelKey: 'canvas.textNode.audioToText', action: () => createUpstreamNode('audio-input', t('canvas.textNode.audioToText')) },
-  { icon: '◈', labelKey: 'canvas.textNode.videoToText', action: () => createUpstreamNode('video-text-extract', t('canvas.textNode.videoToText')) }
+  { icon: WandSparkles, labelKey: 'canvas.textNode.promptEnhance', action: () => createUpstreamNode('text-input', t('canvas.textNode.promptEnhance'), 'prompt-enhance') },
+  { icon: ImageIcon, labelKey: 'canvas.textNode.imageReverse', action: () => createUpstreamNode('image-input', t('canvas.textNode.imageReverse')) },
+  { icon: Film, labelKey: 'canvas.textNode.videoReverse', action: () => createUpstreamNode('video-input', t('canvas.textNode.videoReverse')) },
+  { icon: AudioLines, labelKey: 'canvas.textNode.audioToText', action: () => createUpstreamNode('audio-input', t('canvas.textNode.audioToText')) },
+  { icon: ScanText, labelKey: 'canvas.textNode.videoToText', action: () => createUpstreamNode('video-text-extract', t('canvas.textNode.videoToText')) }
 ]
 
 // 左侧添加按钮 - 单击显示快捷菜单
@@ -3357,11 +3351,10 @@ onUnmounted(() => {
             active: formatState[btn.format],
             'fullscreen-active': btn.isFullscreenBtn && isFullscreen
           }"
-          :style="btn.style"
           :title="btn.isFullscreenBtn ? (isFullscreen ? translateUi('uiMessages.m0f1505b6ad3f') : t(btn.titleKey)) : t(btn.titleKey)"
           @mousedown.prevent="btn.action"
         >
-          {{ btn.isFullscreenBtn ? (isFullscreen ? '⛶' : '⛶') : btn.icon }}
+          <component :is="btn.isFullscreenBtn && isFullscreen ? Minimize : btn.icon" :size="16" aria-hidden="true" />
         </button>
       </template>
     </div>
@@ -3389,6 +3382,7 @@ onUnmounted(() => {
     
     <!-- 节点主体卡片容器 -->
     <div class="text-node-card-wrapper">
+      <NodeResultHistory v-if="!props.data.readonly && !isEditing && !isFullscreen" :id="props.id" :data="props.data" kind="text" />
       <!-- 左侧添加按钮 -->
       <button 
         ref="addLeftBtnRef"
@@ -3397,7 +3391,7 @@ onUnmounted(() => {
         :title="translateUi('canvas.addUpstream')"
         @click="handleAddLeftClick"
       >
-        +
+        <Plus :size="18" aria-hidden="true" />
       </button>
       
       <!-- 左侧快捷操作菜单 -->
@@ -3408,7 +3402,7 @@ onUnmounted(() => {
           class="left-quick-menu-item"
           @click="action.action"
         >
-          <span class="left-menu-icon">{{ action.icon }}</span>
+          <span class="left-menu-icon"><component :is="action.icon" :size="16" aria-hidden="true" /></span>
           <span class="left-menu-label">{{ t(action.labelKey) }}</span>
         </div>
       </div>
@@ -3477,7 +3471,7 @@ onUnmounted(() => {
         <template v-else>
           <!-- 错误状态 -->
           <div v-if="props.data.status === 'error'" class="text-node-error">
-            <div class="error-icon">!</div>
+            <div class="error-icon"><TriangleAlert :size="32" aria-hidden="true" /></div>
             <div class="error-text">{{ props.data.error || (props.data.analysisTaskId || props.data.analysisRequestId ? translateUi('uiMessages.m0b38a5f4597a') : translateUi('imageGen.failed')) }}</div>
             <p v-if="props.data.analysisTaskId || props.data.analysisRequestId" class="text-sm text-gray-400">{{ translateUi('uiMessages.m23ffe4286cb3') }}</p>
             <button v-else class="retry-btn" @click.stop="handleLLMGenerate">{{ translateUi('common.retry') }}</button>
@@ -3573,7 +3567,7 @@ onUnmounted(() => {
         :title="translateUi('canvas.imageNode.clickAddLongDrag')"
         @mousedown="handleAddRightMouseDown"
       >
-        +
+        <Plus :size="18" aria-hidden="true" />
       </button>
     </div>
 
@@ -3590,12 +3584,12 @@ onUnmounted(() => {
       >
         <div class="selection-menu-title">{{ translateUi('uiMessages.m86d7febc2241') }}</div>
         <div class="selection-menu-item" @click="sendSelectionToImage">
-          <span class="menu-icon">🖼️</span>
+          <span class="menu-icon"><ImageIcon :size="16" aria-hidden="true" /></span>
           <span class="menu-label">{{ translateUi('imageGen.textToImage') }}</span>
           <span class="menu-desc">{{ translateUi('uiMessages.m2a16cdae0f78') }}</span>
         </div>
         <div class="selection-menu-item" @click="sendSelectionToVideo">
-          <span class="menu-icon">🎬</span>
+          <span class="menu-icon"><Film :size="16" aria-hidden="true" /></span>
           <span class="menu-label">{{ translateUi('canvas.nodeTypes.textToVideo') }}</span>
           <span class="menu-desc">{{ translateUi('uiMessages.m3aca29f123f4') }}</span>
         </div>
@@ -3630,18 +3624,8 @@ onUnmounted(() => {
         @click.stop="toggleConfigPanelExpanded"
         @mousedown.stop
       >
-        <svg v-if="!isConfigPanelExpanded" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M15 3h6v6" />
-          <path d="M21 3l-7 7" />
-          <path d="M9 21H3v-6" />
-          <path d="M3 21l7-7" />
-        </svg>
-        <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 14h6v6" />
-          <path d="M10 14l-7 7" />
-          <path d="M20 10h-6V4" />
-          <path d="M14 10l7-7" />
-        </svg>
+        <Maximize2 v-if="!isConfigPanelExpanded" :size="15" aria-hidden="true" />
+        <Minimize2 v-else :size="15" aria-hidden="true" />
       </button>
       <!-- 参考媒体区域（视频/图片/音频/混合） -->
       <div class="reference-section">
@@ -3658,7 +3642,7 @@ onUnmounted(() => {
             :title="translateUi('uiMessages.mc2ebc3e1c13e')"
             :aria-label="translateUi('uiMessages.mf358ea6ddd9b')"
           >
-            <span class="reference-empty-icon">+</span>
+            <span class="reference-empty-icon"><Plus :size="18" aria-hidden="true" /></span>
             <span class="reference-empty-text">{{ translateUi('common.add') }}</span>
           </div>
           <div
@@ -3703,7 +3687,7 @@ onUnmounted(() => {
               ></video>
             </template>
             <img v-else-if="media.type === 'image'" :src="media.url" :alt="translateUi('uiMessages.m380b51de95cd', { value1: (media.index) })" />
-            <span v-else class="audio-icon-large">♪</span>
+            <span v-else class="audio-icon-large"><AudioLines :size="20" aria-hidden="true" /></span>
             <span class="reference-index-badge">{{ media.index }}</span>
             <span class="reference-tag-badge">@{{ media.label }}</span>
             <button
@@ -3713,7 +3697,7 @@ onUnmounted(() => {
               :aria-label="translateUi('uiMessages.m4bc9876c0f59')"
               @click.stop="removeReferenceMedia(media)"
               @mousedown.stop
-            >×</button>
+            ><X :size="12" aria-hidden="true" /></button>
           </div>
         </div>
       </div>
@@ -3721,7 +3705,7 @@ onUnmounted(() => {
       <!-- 上游文本内容（如果有） -->
       <div v-if="inheritedText" class="upstream-text-section">
         <div class="upstream-label">
-          <span class="upstream-icon">💬</span>
+          <span class="upstream-icon"><MessageSquare :size="16" aria-hidden="true" /></span>
           <span>{{ translateUi('uiMessages.m6fc38ef3602f') }}</span>
         </div>
         <div class="upstream-text-content">{{ inheritedText.slice(0, 200) }}{{ inheritedText.length > 200 ? '...' : '' }}</div>
@@ -3783,7 +3767,7 @@ onUnmounted(() => {
           <div ref="modelSelectorRef" class="model-selector" @click="toggleModelDropdown">
             <ModelIcon :icon="selectedModelIcon" :label="selectedModelLabel" class="model-icon llm-icon" />
             <span class="model-name">{{ selectedModelLabel }}</span>
-            <span class="dropdown-arrow">▾</span>
+            <span class="dropdown-arrow"><ChevronDown :size="14" aria-hidden="true" /></span>
             
             <!-- 下拉菜单 -->
             <div v-if="showModelDropdown" class="model-dropdown" :class="{ 'dropdown-up': modelDropdownUp, 'dropdown-down': !modelDropdownUp }" @click.stop @wheel.stop>
@@ -3801,7 +3785,7 @@ onUnmounted(() => {
                     <span v-if="model.description" class="model-item-desc">{{ model.description }}</span>
                   </div>
                   <div class="model-item-meta">
-                    <span v-if="model.pointsCost" class="model-option-cost model-item-points">◆{{ formatPoints(model.pointsCost * getUserNodeRate('text')) }}</span>
+                    <span v-if="model.pointsCost" class="model-option-cost model-item-points"><Zap :size="12" class="inline-block" aria-hidden="true" />{{ formatPoints(model.pointsCost * getUserNodeRate('text')) }}</span>
                     <div v-if="getEnabledLlmCapabilities(model).length" class="model-capability-row">
                       <span
                         v-for="capability in getEnabledLlmCapabilities(model)"
@@ -3811,17 +3795,7 @@ onUnmounted(() => {
                         :title="capability.label"
                         :aria-label="capability.label"
                       >
-                        <svg v-if="capability.key === 'image'" class="model-capability-glyph model-capability-glyph--image" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <rect x="2.5" y="3" width="11" height="10" rx="1.6" stroke="currentColor" stroke-width="1.4"/>
-                          <circle cx="6" cy="6.3" r="1.1" fill="currentColor"/>
-                          <path d="M3.5 11.8L7 8.5l2.1 2 1.4-1.4 2.1 2.7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <svg v-else-if="capability.key === 'video'" class="model-capability-glyph model-capability-glyph--video" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                          <rect x="2.5" y="4" width="11" height="8" rx="1.5" stroke="currentColor" stroke-width="1.4"/>
-                          <path d="M6.2 2.2L8 4l1.8-1.8M6.4 13.8h3.2M8 12v1.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <span v-else-if="capability.key === 'audio'" class="model-capability-glyph model-capability-glyph--audio" aria-hidden="true">♪</span>
-                        <template v-else>{{ capability.icon }}</template>
+                        <component :is="capability.icon" class="model-capability-glyph" :size="15" aria-hidden="true" />
                       </span>
                     </div>
                   </div>
@@ -3833,7 +3807,7 @@ onUnmounted(() => {
           <!-- 功能预设选择器 -->
           <div ref="presetSelectorRef" class="preset-selector" @click="togglePresetDropdown">
             <span class="preset-name">{{ selectedPresetLabel }}</span>
-            <span class="dropdown-arrow">▾</span>
+            <span class="dropdown-arrow"><ChevronDown :size="14" aria-hidden="true" /></span>
             
             <!-- 预设下拉菜单 -->
             <div v-if="showPresetDropdown" class="preset-dropdown" :class="{ 'dropdown-up': presetDropdownUp, 'dropdown-down': !presetDropdownUp }" @click.stop @wheel.stop>
@@ -3867,7 +3841,7 @@ onUnmounted(() => {
           <!-- 语言选择器 -->
           <div ref="languageSelectorRef" class="language-selector" @click="toggleLanguageDropdown">
             <span class="language-name">{{ selectedLanguageLabel }}</span>
-            <span class="dropdown-arrow">▾</span>
+            <span class="dropdown-arrow"><ChevronDown :size="14" aria-hidden="true" /></span>
             
             <!-- 语言下拉菜单 -->
             <div v-if="showLanguageDropdown" class="language-dropdown" :class="{ 'dropdown-up': languageDropdownUp, 'dropdown-down': !languageDropdownUp }" @click.stop @wheel.stop>
@@ -3902,8 +3876,8 @@ onUnmounted(() => {
             :title="translateUi('uiMessages.madc724059d32')"
             @click="handleLLMGenerate"
           >
-            <span v-if="isGenerating">...</span>
-            <span v-else>↑</span>
+            <Loader2 v-if="isGenerating" class="animate-spin" :size="16" aria-hidden="true" />
+            <ArrowUp v-else :size="16" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -3963,7 +3937,7 @@ onUnmounted(() => {
   height: 28px;
   border: none;
   background: transparent;
-  color: #888;
+  color: var(--canvas-text-secondary);
   border-radius: 6px;
   cursor: pointer;
   display: flex;
@@ -5510,18 +5484,6 @@ onUnmounted(() => {
   display: block;
   color: currentColor;
   flex-shrink: 0;
-}
-
-.model-capability-glyph--image,
-.model-capability-glyph--video {
-  width: 15px;
-  height: 15px;
-}
-
-.model-capability-glyph--audio {
-  font-size: 16px;
-  line-height: 1;
-  transform: translateY(-0.5px);
 }
 
 .model-option-icon {

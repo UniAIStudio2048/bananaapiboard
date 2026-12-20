@@ -10,7 +10,7 @@ import { useCanvasStore } from '@/stores/canvas'
 import UserProfilePanel from './UserProfilePanel.vue'
 import { useI18n } from '@/i18n'
 import { getTotalUserPoints } from '@/utils/points'
-import { AudioLines, FileText, Film, FolderOpen, History, Image, Save, Type, Upload } from '@lucide/vue'
+import { AudioLines, FileText, Film, FolderKanban, History, Image, Plus, Save, Share2, Type, Upload, Workflow } from '@lucide/vue'
 
 const toolbarNodeIcons = {
   script: FileText,
@@ -244,7 +244,7 @@ async function handleUserUpdate() {
         class="canvas-toolbar-btn add-btn" 
         :title="t('canvas.addNode')"
       >
-        +
+        <Plus :size="24" aria-hidden="true" />
       </button>
       
       <!-- 节点选择面板 -->
@@ -296,7 +296,7 @@ async function handleUserUpdate() {
       :title="t('canvas.assets')"
       @click="openAssets"
     >
-      <FolderOpen aria-hidden="true" />
+      <FolderKanban :size="20" aria-hidden="true" />
     </button>
     
     <!-- 我的工作流 -->
@@ -305,14 +305,7 @@ async function handleUserUpdate() {
       :title="t('canvas.myWorkflows')"
       @click="openWorkflows"
     >
-      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <!-- 工作流图标：三个节点 + 连接线 -->
-        <rect x="2" y="4" width="6" height="6" rx="1"></rect>
-        <rect x="9" y="14" width="6" height="6" rx="1"></rect>
-        <rect x="16" y="4" width="6" height="6" rx="1"></rect>
-        <path d="M5 10 L5 12 L12 12 L12 14"></path>
-        <path d="M19 10 L19 12 L12 12"></path>
-      </svg>
+      <Workflow :size="20" aria-hidden="true" />
     </button>
 
     <!-- 历史记录 -->
@@ -321,7 +314,7 @@ async function handleUserUpdate() {
       :title="t('canvas.history')"
       @click="openHistory"
     >
-      <History :size="18" aria-hidden="true" />
+      <History :size="20" aria-hidden="true" />
     </button>
 
     <!-- 保存工作流 -->
@@ -330,7 +323,7 @@ async function handleUserUpdate() {
       :title="t('canvas.saveWorkflow')"
       @click="saveWorkflow"
     >
-      <Save :size="18" aria-hidden="true" />
+      <Save :size="20" aria-hidden="true" />
     </button>
 
     <!-- 分享工作流 -->
@@ -339,12 +332,7 @@ async function handleUserUpdate() {
       :title="translateUi('uiMessages.m1d211c6fcd4c')"
       @click="shareWorkflow"
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-        <circle cx="18" cy="5" r="3" />
-        <circle cx="6" cy="12" r="3" />
-        <circle cx="18" cy="19" r="3" />
-        <path d="m8.7 10.7 6.6-3.9M8.7 13.3l6.6 3.9" />
-      </svg>
+      <Share2 :size="20" aria-hidden="true" />
     </button>
     
     <div class="canvas-toolbar-divider"></div>

@@ -15,10 +15,10 @@ test('connected reference audio matches the video node mention card behavior', (
 
 test('reference audio mention can be inserted and rendered as an audio tag chip', () => {
   assert.match(source, /function insertAudioReferenceTag\(\)/)
-  assert.match(source, localizedPattern(/const tag = '@音频1'/))
+  assert.match(source, localizedPattern(/insertSpeechReferenceTag\('@音频1'\)/))
   assert.match(source, /restorePromptEditorSelection\(nextEditor, resultCursor, resultCursor\)/)
   assert.match(source, localizedPattern(/highlightedMusicPromptSegments[\s\S]*@音频/))
-  assert.match(source, /<PromptMediaTag[\s\S]*onAudioHoverStart/)
+  assert.match(source, /<PromptMediaTag[\s\S]*handleSpeechReferenceHover\(seg.media, \$event\)/)
 })
 
 test('audio prompt placeholder is readable in the dark canvas theme', () => {

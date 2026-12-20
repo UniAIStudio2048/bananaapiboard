@@ -37,7 +37,6 @@ const retryingUpload = ref(false) // 正在重试上传失败的图片
 
 // 用户配额信息
 const quota = ref(null)
-const loadingQuota = ref(false)
 
 // 项目选择
 const projects = ref([])
@@ -100,16 +99,12 @@ watch(() => props.visible, async (visible) => {
     workflowName.value = workflowMeta?.name || currentTab?.name || ''
     workflowDescription.value = workflowMeta?.description || ''
 
-    // 加载配额信息
-    await loadQuota()
-    if (loadVersion !== projectLoadVersion) return
+    // 配额只用于展示，不能阻塞项目选择和保存。
+    void loadQuota(loadVersion)
 
     // 加载项目列表
     try {
-      const result = await getProjectList({
-        spaceType: teamStore.globalSpaceType.value,
-        teamId: teamStore.globalTeamId.value
-      })
+      const result = await loadProjectOptions()
       if (loadVersion !== projectLoadVersion) return
       projects.value = result.data || []
       // 从指定项目创建或打开的工作流保留归属；其他新工作流选默认项目。
@@ -127,16 +122,25 @@ watch(() => props.visible, async (visible) => {
   }
 })
 
-// 加载配额信息
-async function loadQuota() {
-  loadingQuota.value = true
+function loadProjectOptions() {
+  return getProjectList({ ...teamStore.getSpaceParams(), optionsOnly: true })
+}
+
+// 画布就绪或切换空间时提前准备选项，弹窗打开时共用请求。
+watch([teamStore.globalSpaceType, teamStore.globalTeamId], () => {
+  if (props.visible) {
+    projectLoadVersion++
+    emit('close')
+  }
+  void loadProjectOptions().catch(() => {}) // 打开时重试
+}, { immediate: true })
+
+async function loadQuota(loadVersion) {
   try {
     const result = await getStorageQuota()
-    quota.value = result.quota
+    if (loadVersion === projectLoadVersion) quota.value = result.quota
   } catch (error) {
     console.error('[SaveDialog] 加载配额失败:', error)
-  } finally {
-    loadingQuota.value = false
   }
 }
 
@@ -156,12 +160,6 @@ async function handleQuickCreateProject() {
     projects.value.push({ ...result.data, name: quickProjectName.value.trim() })
     showQuickCreate.value = false
     quickProjectName.value = ''
-    const listResult = await getProjectList({
-      spaceType: teamStore.globalSpaceType.value,
-      teamId: teamStore.globalTeamId.value
-    })
-    if (loadVersion !== projectLoadVersion) return
-    projects.value = listResult.data || []
   } catch (e) {
     console.error('[SaveWorkflow] 创建项目失败:', e)
   } finally {

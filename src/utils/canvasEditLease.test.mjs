@@ -282,3 +282,33 @@ test('心跳携带各工作流原令牌，过期恢复后仍用原令牌保存',
   assert.equal(client.getState('wf-1').mode, 'editor')
   assert.equal(client.getLeaseHeaders('wf-1')['X-Canvas-Lease-Token'], '7')
 })
+
+test('接管时在新快照应用成功前拒绝写入，加载失败仍保持只读', async () => {
+  const { client } = makeClient({ '/lease/takeover': editorResponse(7) })
+  let loaded = false
+  await client.takeover('wf-1', async () => {
+    assert.equal(client.isReadonly('wf-1'), true)
+    loaded = true
+    throw new Error('加载失败')
+  })
+  assert.equal(loaded, true)
+  assert.equal(client.isReadonly('wf-1'), true)
+  assert.equal(client.getState('wf-1').reason, 'sync_failed')
+  await client.takeover('wf-1', async () => {})
+  assert.equal(client.isReadonly('wf-1'), false)
+})
+
+test('接管请求失败不能把只读窗口变成可写窗口', async () => {
+  const { client } = makeClient({ '/lease/takeover': { ok: false, status: 503 } })
+  await client.takeover('wf-1')
+  assert.equal(client.isReadonly('wf-1'), true)
+})
+
+test('接管加载期间又发生交接，较新的租约优先', async () => {
+  const { client } = makeClient({ '/lease/takeover': editorResponse(7) })
+  await client.takeover('wf-1', async () => {
+    client.applyLeaseChanged('wf-1', { token: 8, holder: { device: '下一台设备' } })
+  })
+  assert.equal(client.isReadonly('wf-1'), true)
+  assert.equal(client.getState('wf-1').holder.device, '下一台设备')
+})

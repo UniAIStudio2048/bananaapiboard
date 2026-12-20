@@ -1,8 +1,10 @@
 <script setup>
+import NodeResultHistory from '../NodeResultHistory.vue'
 import { t as translateUi } from '@/i18n'
 
 import SpeechControls from '../SpeechControls.vue'
 import { speechInput, speechIssue, cloneSample } from '@/utils/speechInput'
+import { requestSeedVoicePreview } from '@/utils/seedVoicePreview'
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
 import SeedanceReviewButton from '../SeedanceReviewButton.vue'
 defineOptions({
@@ -19,14 +21,17 @@ defineOptions({
  * - 快捷创建：通过右侧输出端口连接到目标节点
  */
 import { ref, reactive, computed, watch, nextTick, inject, onMounted, onUnmounted } from 'vue'
-import { Upload, ChevronRight } from '@lucide/vue'
+import { Upload, ChevronDown, ChevronRight, Clock3, Music2, ShieldCheck, Scissors, Gauge, Download, Maximize } from '@lucide/vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useCanvasStore, useUploadManager } from '@/stores/canvas'
 import { useModelStatsStore } from '@/stores/canvas/modelStatsStore'
 import { config, getTenantHeaders, getAvailableMusicModels, getAvailableAudioModels, refreshBrandConfig } from '@/config/tenant'
+import { buildAudioModelGroups } from '@/config/audioModels'
 import { showAlert, showConfirm, showInsufficientPointsDialog } from '@/composables/useCanvasDialog'
 import { formatPoints } from '@/utils/format'
 import { getCanvasNodeDownloadName } from '@/utils/canvasDirectory'
+import { getVideoQuickActionSourceUrl } from '@/utils/canvasVideoQuickActions'
+import { stripHtmlToText } from '@/utils/textNodeLlmMessages'
 import { formatVideoGenerationElapsed, getVideoGenerationElapsedSeconds } from '@/utils/videoGenerationProgress.js'
 import { calculateAudioPointsCost } from '@/utils/audioPricing'
 import { buildRunningHubMusicInput, RUNNINGHUB_SUNO6_OPERATIONS } from '@/utils/runningHubMusic'
@@ -54,7 +59,7 @@ import PromptMediaTag from '../PromptMediaTag.vue'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VoicePresetPicker from '../VoicePresetPicker.vue'
 
-const { onAudioHoverStart, onHoverEnd } = useImageHoverPreview()
+const { onHoverStart, onAudioHoverStart, onVideoHoverStart, onHoverEnd } = useImageHoverPreview()
 
 const props = defineProps({
   id: String,
@@ -103,28 +108,26 @@ const musicModels = computed(() => {
 })
 
 const selectedAudioGroup = ref('')
-const audioModelGroups = computed(() => {
-  const groups = []
-  const groupMap = new Map()
-  musicModels.value.forEach(model => {
-    const name = model.kind === 'music' ? translateUi('uiMessages.mdb9514212493') : (model.groupName || translateUi('uiMessages.md2909f1647e7'))
-    const value = `${model.kind}:${name}`
-    if (!groupMap.has(value)) {
-      const group = { name, value, logo: model.groupLogo || model.icon || '♫', models: [] }
-      groupMap.set(value, group)
-      groups.push(group)
-    }
-    groupMap.get(value).models.push(model)
-  })
-  return groups
-})
+const audioModelGroups = computed(() => buildAudioModelGroups(
+  musicModels.value,
+  config.audio_model_groups || [],
+  {
+    musicLabel: translateUi('uiMessages.mdb9514212493'),
+    ungroupedLabel: translateUi('uiMessages.md2909f1647e7')
+  }
+))
+const visibleMusicModels = computed(() => audioModelGroups.value.flatMap(group => group.models))
 const currentAudioGroupModels = computed(() => {
   const selectedGroup = audioModelGroups.value.find(group => group.value === selectedAudioGroup.value)
-  return selectedGroup?.models || audioModelGroups.value[0]?.models || musicModels.value
+  return selectedGroup?.models || audioModelGroups.value[0]?.models || []
 })
 
 // 音乐生成相关状态
-const selectedMusicModel = ref(props.data.musicModel || musicModels.value[0]?.value || 'chirp-v4')
+const savedMusicModel = ref(props.data.musicModel || '')
+const selectedMusicModel = computed({
+  get: () => savedMusicModel.value || visibleMusicModels.value[0]?.value || '',
+  set: value => { savedMusicModel.value = value }
+})
 const customMode = ref(props.data.customMode || false)
 const musicPrompt = ref(props.data.musicPrompt || '')
 const promptEditorRenderKey = ref(0)
@@ -396,7 +399,7 @@ const showAdvancedOptions = ref(false)
 
 // 当前选中模型的配置
 const currentMusicModelConfig = computed(() => {
-  return musicModels.value.find(m => m.value === selectedMusicModel.value) || musicModels.value[0]
+  return visibleMusicModels.value.find(model => model.value === selectedMusicModel.value)
 })
 const isMiniMaxAudio = computed(() => currentMusicModelConfig.value?.provider === 'minimax')
 const isFishAudio = computed(() => currentMusicModelConfig.value?.provider === 'fish')
@@ -445,31 +448,100 @@ const speechProvider = computed(() => {
 })
 const speechOptions = computed(() => props.data.speechOptions?.[speechProvider.value] || {})
 const speechBusy = ref(false)
-const cloneConsent = ref(false)
+const speechToolbarTarget = ref(null)
+async function generateSeedVoicePreview(speaker) {
+  const url = await requestSeedVoicePreview(apiClient, {
+    ...teamStore.getSpaceParams('current'),
+    model: selectedMusicModel.value,
+    speaker
+  })
+  window.dispatchEvent(new CustomEvent('user-info-updated'))
+  return url
+}
+
 function updateSpeechOptions(patch) {
   canvasStore.updateNodeData(props.id, {
     speechOptions: { ...props.data.speechOptions, [speechProvider.value]: { ...speechOptions.value, ...patch } }
   })
 }
-const speech = computed(() => {
-  if (!speechProvider.value) return {}
-  const refs = { audio: inheritedAudioUrl.value }
-  for (const edge of canvasStore.edges) {
+async function addSeedAudioReference(file, kind) {
+  const tabId = canvasStore.activeTabId
+  const { url } = await uploadCanvasMedia(file, kind, { tabId })
+  const target = canvasStore.nodes.find(node => node.id === props.id)
+  if (canvasStore.activeTabId !== tabId || !target) throw new Error('画布已切换，未连接参考素材')
+  const position = {
+    x: target.position.x - 450,
+    y: target.position.y + canvasStore.edges.filter(edge => edge.target === target.id).length * 200
+  }
+  const data = kind === 'image'
+    ? { nodeRole: 'source', sourceImages: [url] }
+    : { status: 'success', output: { type: kind, url },
+        ...(kind === 'video' ? { detectAspectRatio: true } : { audioUrl: url }) }
+  const selectedId = canvasStore.selectedNodeId
+  const source = canvasStore.addNode({
+    type: kind + '-input',
+    position,
+    data: { ...data, title: file.name }
+  })
+  canvasStore.addEdge({ source: source.id, sourceHandle: 'output', target: target.id, targetHandle: 'input' })
+  if (selectedId) canvasStore.selectNode(selectedId)
+}
+
+const SPEECH_REFERENCE_LABELS = { audio: '音频', image: '图片', video: '视频', text: '文本' }
+const SPEECH_REFERENCE_TAG = /@(音频|图片|视频|文本)(\d+)/g
+const speechReferenceSources = computed(() => {
+  const sources = { text: [] }
+  if (!speechProvider.value) return sources
+  for (const edge of [...canvasStore.edges].reverse()) {
     if (edge.target !== props.id) continue
     const node = canvasStore.nodes.find(n => n.id === edge.source)
     const data = node?.data
     if (!data) continue
-    if (['video','video-input','video-gen','image-to-video','text-to-video'].includes(node.type)) {
-      refs.video ||= data.output?.url || data.sourceVideo || data.videoUrl
+    if (['text', 'text-input'].includes(node.type)) {
+      const text = stripHtmlToText(data.llmResponse || data.output?.content || data.text)
+      if (text) sources.text.unshift({ text, edgeId: edge.id })
     }
-    if (['image','image-input','image-gen','text-to-image','image-to-image'].includes(node.type)) {
-      refs.image ||= data.output?.url || data.output?.urls?.[0] || data.sourceImages?.[0]
+    if (!sources.audio && AUDIO_REFERENCE_NODE_TYPES.includes(node.type)) {
+      const url = data.output?.url || data.audioUrl || data.audioData || data.previewUrl
+      if (url) sources.audio = { url, title: data.title, edgeId: edge.id }
+    }
+    if (speechProvider.value === 'qwen') continue
+    if (!sources.video && ['video', 'video-input', 'video-gen', 'image-to-video', 'text-to-video', 'video-to-video'].includes(node.type)) {
+      const url = getVideoQuickActionSourceUrl(node)
+      if (url) sources.video = { url, edgeId: edge.id }
+    }
+    if (!sources.image && ['image', 'image-input', 'image-gen', 'text-to-image', 'image-to-image'].includes(node.type)) {
+      const url = data.output?.url || data.output?.urls?.[0] || data.sourceImages?.[0]
+      if (url) sources.image = { url, edgeId: edge.id }
     }
   }
-  return speechInput(speechProvider.value, speechOptions.value, refs, musicPrompt.value)
+  return sources
 })
-watch([selectedMusicModel, () => speech.value.mode, () => speech.value.audio], () => { cloneConsent.value = false })
-const speechError = computed(() => speechIssue({ ...speech.value, consent: cloneConsent.value }))
+const speechPrompt = computed(() => musicPrompt.value.replace(SPEECH_REFERENCE_TAG, (_, label, index) =>
+  label === SPEECH_REFERENCE_LABELS.text ? speechReferenceSources.value.text[Number(index) - 1]?.text || '' : ''
+))
+const speech = computed(() => {
+  if (!speechProvider.value) return {}
+  const { audio, image, video } = speechReferenceSources.value
+  return speechInput(speechProvider.value, speechOptions.value, {
+    audio: audio?.url, title: audio?.title, image: image?.url, video: video?.url
+  }, speechPrompt.value)
+})
+const speechReferenceCards = computed(() => {
+  const sources = speechReferenceSources.value
+  const cards = []
+  for (const type of ['video', 'audio', 'image']) {
+    const url = speech.value[type]
+    if (url) cards.push({ type, url, edgeId: sources[type]?.edgeId, tag: `@${SPEECH_REFERENCE_LABELS[type]}1` })
+  }
+  if (speech.value.mode && speech.value.mode !== 'video_dubbing') {
+    sources.text.forEach((source, index) => {
+      cards.push({ ...source, type: 'text', tag: `@${SPEECH_REFERENCE_LABELS.text}${index + 1}` })
+    })
+  }
+  return cards
+})
+const speechError = computed(() => speechIssue(speech.value))
 const referenceAudioDuration = ref(null)
 const referenceAudioError = ref('')
 watch([isLongCatVoiceClone, inheritedAudioUrl], ([enabled, url], _, onCleanup) => {
@@ -517,11 +589,13 @@ const voiceCloneReadingTexts = computed(() => {
 })
 const audioPromptPlaceholder = computed(() => {
   if (speechProvider.value) return {
-    generate: '写出台词和想要的声音，也可上传参考音频或一张图片。',
-    video_voiceover: '写出完整台词，也可描述音效和配乐。',
-    separate: '描述要拆出的音轨，例如将人声和背景音乐分别输出。',
+    generate: '示例：用轻快的女声说「欢迎来到周末市集」，背景有轻微的街道人声。',
+    video_voiceover: '示例：镜头推近时，旁白说「雨停了，我们出发吧」，随后响起脚步声。',
+    video_dubbing: '示例：从节点左侧连接一段有中文对白的视频，将目标语言设为英语，即可生成英文配音。',
+    separate: '示例：拆成两条音轨。第一轨只保留对白，第二轨只保留背景音乐。',
+    tts: '示例：欢迎来到周末市集。沿着花店旁的小路往前走，就能闻到刚出炉的面包香。',
     design: '输入 15–200 字试听文本，生成后音色将保存到「我的音色」。',
-    clone: '输入希望克隆音色朗读的文案。'
+    clone: '添加或连接一段单人录音，输入希望克隆音色朗读的文案。'
   }[speech.value.mode] || '输入需要朗读的文案…'
   if (isRunningHubSuno6.value) return ['custom', 'wild-custom', 'mini-custom'].includes(sunoV6Params.operation) ? translateUi('uiMessages.m7654b6bbc6a1') : sunoV6Params.operation === 'sounds' ? translateUi('uiMessages.m828c651e9461') : translateUi('uiMessages.m010ee4edf33b')
   if (isRunningHubMusic.value) return isRunningHubCustom.value ? translateUi('uiMessages.m7654b6bbc6a1') : translateUi('uiMessages.m868644a5a08a')
@@ -549,7 +623,7 @@ const audioPromptLimit = computed(() => {
   return 4100
 })
 const canGenerateCurrentAudio = computed(() => {
-  if (props.data.speechResult && currentMusicModelConfig.value?.value !== selectedMusicModel.value) return false
+  if (!currentMusicModelConfig.value) return false
   if (speechProvider.value) return !speechBusy.value && !speechError.value
   if (isLongCatVoiceClone.value) return !longCatVoiceInputError.value
   if (isRunningHubMusic.value) return !runninghubInputError.value
@@ -596,7 +670,7 @@ function formatModelSuccessRate(modelName) {
 const musicPointsCost = computed(() => {
   const model = currentMusicModelConfig.value
   if (model?.provider === 'seed' || model?.provider === 'qwen') {
-    const points = model.provider === 'seed' ? model.pointsCost : calculateAudioPointsCost(model.pointsCost, musicPrompt.value)
+    const points = model.provider === 'seed' ? model.pointsCost : calculateAudioPointsCost(model.pointsCost, speechPrompt.value)
     return Math.round(points * getUserNodeRate('audio') * 100) / 100
   }
   const cost = currentMusicModelConfig.value?.pointsCost || 20
@@ -651,10 +725,9 @@ const inheritedText = computed(() => props.data.inheritedData?.content || '')
 const highlightedMusicPromptSegments = computed(() => {
   if (!musicPrompt.value) return []
   const segments = []
-  const regex = /@音频\d+/g
+  const regex = speechProvider.value ? SPEECH_REFERENCE_TAG : /@音频\d+/g
   let lastIndex = 0
-  let match
-  while ((match = regex.exec(musicPrompt.value)) !== null) {
+  for (const match of musicPrompt.value.matchAll(regex)) {
     if (match.index > lastIndex) {
       segments.push({
         text: musicPrompt.value.slice(lastIndex, match.index),
@@ -663,17 +736,17 @@ const highlightedMusicPromptSegments = computed(() => {
         isTag: false
       })
     }
-    const index = Number(match[0].replace('@音频', ''))
+    const media = speechProvider.value
+      ? speechReferenceCards.value.find(reference => reference.tag === match[0])
+      : match[0] === '@音频1' && inheritedAudioUrl.value ? { type: 'audio', url: inheritedAudioUrl.value } : null
     segments.push({
       text: match[0],
       start: match.index,
-      end: regex.lastIndex,
+      end: match.index + match[0].length,
       isTag: true,
-      media: index === 1 && inheritedAudioUrl.value
-        ? { type: 'audio', index, get label() { return translateUi('uiMessages.m01182cf2cda3', { value1: (index) }) }, url: inheritedAudioUrl.value }
-        : null
+      media: media?.type === 'text' ? { ...media, type: 'file' } : media
     })
-    lastIndex = regex.lastIndex
+    lastIndex = match.index + match[0].length
   }
   if (lastIndex < musicPrompt.value.length) {
     segments.push({
@@ -687,8 +760,8 @@ const highlightedMusicPromptSegments = computed(() => {
 })
 
 // 监听继承数据，自动填充到提示词
-watch(inheritedText, (newText) => {
-  if (newText && !musicPrompt.value) {
+watch(inheritedText, (newText, previousText) => {
+  if (newText && (!musicPrompt.value || musicPrompt.value === previousText)) {
     musicPrompt.value = newText
   }
 }, { immediate: true })
@@ -738,6 +811,7 @@ watch(sunoV6Params, value => {
 // 切换模型下拉框
 function toggleMusicModelDropdown(event) {
   event.stopPropagation()
+  if (!visibleMusicModels.value.length) return
   
   // 计算下拉方向
   if (musicModelSelectorRef.value) {
@@ -919,7 +993,7 @@ function handleDropdownWheel(event) {
 
 // 生成音乐
 async function handleGenerateMusic() {
-  if (props.data.speechResult && currentMusicModelConfig.value?.value !== selectedMusicModel.value) return
+  if (!currentMusicModelConfig.value) return
   if (audioCapability.value) {
     await handleGenerateCozeAudio()
     return
@@ -1108,7 +1182,6 @@ async function handleGenerateCozeAudio() {
       const input = speech.value
       Object.assign(body, input)
       if (input.mode === 'clone') {
-        body.consent = cloneConsent.value
         body.wav = await cloneSample(input.audio)
         delete body.audio
       }
@@ -1185,9 +1258,10 @@ async function handleGenerateCozeAudio() {
 }
 
 async function pollCozeAudioStatus(nodeId, taskId) {
-  if (canvasStore.nodes.find(node => node.id === nodeId)?.data?.taskId !== taskId) return
+  const current = canvasStore.nodes.find(node => node.id === nodeId)?.data
+  if (current?.taskId !== taskId) return
   try {
-    const response = await apiClient.get(`/api/audio/query/${taskId}`)
+    const response = await apiClient.get(`/api/audio/query/${taskId}`, { seedAudio: ['seed-audio', 'qwen-tts'].includes(current.audioModel) })
     if (canvasStore.nodes.find(node => node.id === nodeId)?.data?.taskId !== taskId) return
     if (response.status === 'failed') {
       canvasStore.updateNodeData(nodeId, { status: 'error', error: response.data?.error_message || translateUi('uiMessages.mda11b5d15a13') })
@@ -1484,8 +1558,12 @@ function insertParalinguisticCue(cue) {
 }
 
 function insertAudioReferenceTag() {
+  insertSpeechReferenceTag('@音频1')
+}
+
+function insertSpeechReferenceTag(tag) {
+  if (props.data?.readonly) return
   const editor = promptTextareaRef.value
-  const tag = '@音频1'
   if (!editor) {
     const prefix = musicPrompt.value && !/[\s\n]$/.test(musicPrompt.value) ? ' ' : ''
     musicPrompt.value += `${prefix}${tag} `
@@ -1520,6 +1598,19 @@ function removeReferenceAudio(event) {
   event?.stopPropagation()
   const edgeId = inheritedAudioSource.value?.edgeId
   if (edgeId) canvasStore.removeEdge(edgeId)
+}
+
+function removeSpeechReference(reference) {
+  if (props.data?.readonly) return
+  if (reference.edgeId) canvasStore.removeEdge(reference.edgeId)
+  else updateSpeechOptions({ [reference.type]: '' })
+}
+
+function handleSpeechReferenceHover(reference, event) {
+  if (!reference?.url) return
+  if (reference.type === 'audio') onAudioHoverStart(reference.url, event)
+  if (reference.type === 'video') onVideoHoverStart(reference.url, event)
+  if (reference.type === 'image') onHoverStart(reference.url, event)
 }
 
 // 自动调整文本框高度
@@ -1710,12 +1801,10 @@ const showConfigPanel = computed(() => {
   return props.selected === true && getSelectedNodes.value.length <= 1
 })
 
-// Keep the controls reachable for nodes next to the canvas toolbar or viewport edge.
+// 横向避开画布工具栏和视口边缘。
 const speechOffset = ref(0)
-const speechAbove = ref(false)
 watch([showConfigPanel, speechProvider, isConfigPanelExpanded], async ([open, provider, expanded]) => {
   speechOffset.value = 0
-  speechAbove.value = false
   if (!open || !provider || expanded) return
   await nextTick()
   const panel = configPanelRef.value
@@ -1723,8 +1812,35 @@ watch([showConfigPanel, speechProvider, isConfigPanelExpanded], async ([open, pr
   const rect = panel.getBoundingClientRect()
   const shift = Math.max(88 - rect.left, Math.min(0, window.innerWidth - 16 - rect.right))
   speechOffset.value = shift / getViewport().zoom
-  const node = nodeRef.value?.getBoundingClientRect()
-  speechAbove.value = rect.bottom > window.innerHeight - 24 && node?.top > rect.height + 130
+}, { flush: 'post' })
+
+const inlineConfigPanel = computed(() => {
+  return showConfigPanel.value && !showSpeedEditor.value && !isConfigPanelExpanded.value
+    ? configPanelRef.value
+    : null
+})
+
+watch(inlineConfigPanel, (panel, _, onCleanup) => {
+  const pane = panel?.closest('.vue-flow')
+  if (!pane) return
+
+  const observer = new ResizeObserver(() => {
+    const panelRect = panel.getBoundingClientRect()
+    if (!panelRect.height) return
+
+    const paneRect = pane.getBoundingClientRect()
+    const padding = 24
+    const overflow = panelRect.bottom - (paneRect.bottom - padding)
+    // 面板比视口高时，优先让面板顶部留在视口内。
+    const shift = Math.min(overflow, panelRect.top - (paneRect.top + padding))
+    if (shift <= 0) return
+
+    const viewport = getViewport()
+    setViewport({ ...viewport, y: viewport.y - shift })
+  })
+  observer.observe(panel)
+  observer.observe(pane)
+  onCleanup(() => observer.disconnect())
 }, { flush: 'post' })
 
 watch(showConfigPanel, (val) => {
@@ -2650,22 +2766,18 @@ function handleSpeedEditorClickOutside(event) {
     <BreakdownReferenceDetails v-if="data.breakdown" :reference="data.breakdown" />
     <!-- 音频工具栏（选中且有音频时显示）- 与 ImageNode 保持一致 -->
     <div v-show="showToolbar && !props.data?.readonly" class="audio-toolbar">
-      <SeedanceReviewButton :node-id="id" :data="data" asset-type="Audio" />
+      <SeedanceReviewButton :node-id="id" :data="data" asset-type="Audio">
+        <template #icon><ShieldCheck aria-hidden="true" /></template>
+      </SeedanceReviewButton>
       <button class="toolbar-btn" :title="translateUi('uiMessages.mb32222d6ea20')" @mousedown.stop.prevent="openAudioEditor" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M4 7h3a3 3 0 013 3v4a3 3 0 003 3h7" stroke-linecap="round"/>
-          <path d="M4 17h3a3 3 0 003-3v-4a3 3 0 013-3h7M16 5l4 4m0-4l-4 4M16 15l4 4m0-4l-4 4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Scissors aria-hidden="true" />
         <span>{{ translateUi('uiMessages.m043a57f12fb2') }}</span>
       </button>
 
       <div class="toolbar-divider"></div>
 
       <button class="toolbar-btn speed-toolbar-btn" :title="translateUi('uiMessages.m1eede67ef0f6')" @mousedown.stop.prevent="toggleSpeedEditor" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M12 7V3l-4 4 4 4V7a5 5 0 11-4.8 6.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M15.5 12.5l-3 2v-4z" stroke-linejoin="round"/>
-        </svg>
+        <Gauge aria-hidden="true" />
         <span>{{ translateUi('uiMessages.m1eede67ef0f6') }}</span>
       </button>
 
@@ -2673,14 +2785,10 @@ function handleSpeedEditorClickOutside(event) {
       
       <!-- 下载按钮 -->
       <button class="toolbar-btn icon-only" :title="downloadAfterSpeedTask || speedDownloadStarting ? translateUi('uiMessages.m93c6003e5daf') : translateUi('canvas.assetPanel.directory.download')" :disabled="!!downloadAfterSpeedTask || speedDownloadStarting" @mousedown.stop.prevent="handleToolbarDownload" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Download aria-hidden="true" />
       </button>
       <button class="toolbar-btn icon-only" :title="translateUi('canvas.contextMenu.fullscreenPreview')" @mousedown.stop.prevent="handleToolbarPreview" @click.stop.prevent>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <Maximize aria-hidden="true" />
       </button>
     </div>
 
@@ -2718,6 +2826,7 @@ function handleSpeedEditorClickOutside(event) {
     
     <!-- 节点主体 -->
     <div class="node-wrapper">
+      <NodeResultHistory v-if="!props.data.readonly" :id="props.id" :data="props.data" kind="audio" />
       <!-- 左侧输入端口（与左侧加号共用定位坐标系） -->
       <Handle
         type="target"
@@ -2984,7 +3093,6 @@ function handleSpeedEditorClickOutside(event) {
       ref="configPanelRef"
       class="audio-config-panel"
       :class="{
-        'speech-above': speechAbove,
         'config-panel': showConfigPanel && !showSpeedEditor,
         'config-panel-expanded': isConfigPanelExpanded,
         'canvas-fixed-prompt-panel': isPromptInputFixedScale && !isConfigPanelExpanded
@@ -3017,9 +3125,16 @@ function handleSpeedEditorClickOutside(event) {
       <div class="music-gen-panel">
         <SpeechControls v-if="(speechProvider || props.data.speechResult) && showConfigPanel" :key="selectedMusicModel"
           :provider="speechProvider" :input="speech" :options="speechOptions" :issue="speechError"
-          :model="selectedMusicModel" :node-id="props.id" :consent="cloneConsent"
+          :references="speechReferenceCards" :prompt="musicPrompt"
+          :model="selectedMusicModel" :toolbar-target="speechToolbarTarget"
+          :add-reference="addSeedAudioReference" :readonly="props.data?.readonly"
+          @insert-reference="insertSpeechReferenceTag" @remove-reference="removeSpeechReference"
+          @hover-reference="handleSpeechReferenceHover" @leave-reference="onHoverEnd"
+          @import-text="handlePromptTranslated"
+          :preview-cost="speechProvider === 'seed' ? musicPointsCost : undefined"
+          :generate-preview="speechProvider === 'seed' ? generateSeedVoicePreview : undefined"
           :result="props.data.speechResult" :selected-url="props.data.audioUrl"
-          @patch="updateSpeechOptions" @busy="speechBusy = $event" @consent="cloneConsent = $event"
+          @patch="updateSpeechOptions" @busy="speechBusy = $event"
           @select="selectRunningHubMusicResult" />
         <div v-if="!speechProvider && !isLongCatVoiceClone" class="speech-tone-toolbar nodrag" @mousedown.prevent.stop>
           <button
@@ -3131,6 +3246,15 @@ function handleSpeedEditorClickOutside(event) {
         </div>
 
         <!-- 大文本输入区 -->
+        <div v-if="speech.mode === 'design'" class="prompt-area voice-description-area">
+          <textarea class="prompt-textarea" rows="2" maxlength="500" aria-label="音色描述"
+            placeholder="描述音色（4–500 字），例如温暖、明亮的年轻女声，语速舒缓，带一点气声。"
+            :value="speechOptions.description" :readonly="props.data?.readonly"
+            @input="updateSpeechOptions({ description: $event.target.value })" @keydown.stop @wheel.stop @dblclick.stop />
+        </div>
+        <div v-if="speech.mode === 'video_dubbing'" class="prompt-area">
+          <p class="speech-mode-example">{{ audioPromptPlaceholder }}</p>
+        </div>
         <div v-show="speech.mode !== 'video_dubbing'" class="prompt-area">
           <div
             :key="promptEditorRenderKey"
@@ -3141,6 +3265,7 @@ function handleSpeedEditorClickOutside(event) {
             role="textbox"
             aria-multiline="true"
             :data-placeholder="audioPromptPlaceholder"
+            :aria-placeholder="audioPromptPlaceholder"
             @keydown="handleMusicKeyDown"
             @wheel="handlePromptWheel"
             @input="handleMusicInput"
@@ -3163,7 +3288,7 @@ function handleSpeedEditorClickOutside(event) {
               v-if="seg.isTag"
               :text="seg.text"
               :media="seg.media"
-              @mouseenter="seg.media && onAudioHoverStart(seg.media.url, $event)"
+              @mouseenter="handleSpeechReferenceHover(seg.media, $event)"
               @mouseleave="onHoverEnd"
             /><template v-else>{{ seg.text }}</template></span>
           </div>
@@ -3173,16 +3298,25 @@ function handleSpeedEditorClickOutside(event) {
         <div class="control-bar">
           <!-- 模型选择器：左侧分组，右侧对应模型 -->
           <div class="model-selector" ref="musicModelSelectorRef" @click.stop>
-            <div class="model-trigger" @click="toggleMusicModelDropdown">
-              <span class="model-icon">{{ currentMusicModelConfig?.icon || '♫' }}</span>
-              <span class="model-name">{{ currentMusicModelConfig?.label || selectedMusicModel }}</span>
-              <span class="model-arrow" :class="{ 'rotate': isMusicModelDropdownOpen }">▾</span>
-            </div>
-            
+            <button
+              type="button"
+              class="model-trigger"
+              :title="currentMusicModelConfig?.label"
+              :disabled="!visibleMusicModels.length"
+              :aria-expanded="isMusicModelDropdownOpen"
+              @click="toggleMusicModelDropdown"
+            >
+              <span v-if="currentMusicModelConfig?.icon && currentMusicModelConfig.icon !== '♫'" class="model-icon" aria-hidden="true">{{ currentMusicModelConfig.icon }}</span>
+              <Music2 v-else class="model-icon" :size="14" aria-hidden="true" />
+              <span class="model-name">{{ currentMusicModelConfig?.label || translateUi(visibleMusicModels.length ? 'uiMessages.m1afed6a81a25' : 'directorStudio.modelLibrary.empty') }}</span>
+              <ChevronDown v-if="visibleMusicModels.length" class="model-arrow" :size="12"
+                :class="{ rotate: isMusicModelDropdownOpen }" aria-hidden="true" />
+            </button>
+
             <!-- 模型下拉列表 -->
             <Transition name="dropdown-fade">
               <div 
-                v-if="isMusicModelDropdownOpen" 
+                v-if="isMusicModelDropdownOpen && visibleMusicModels.length"
                 class="model-dropdown-list"
                 :class="{ 'dropdown-up': dropdownDirection === 'up', 'dropdown-down': dropdownDirection === 'down', 'audio-vendor-layout': audioModelGroups.length > 1 }"
                 @wheel="handleDropdownWheel"
@@ -3226,6 +3360,21 @@ function handleSpeedEditorClickOutside(event) {
               </div>
             </Transition>
           </div>
+
+          <div v-if="speechProvider" ref="speechToolbarTarget"></div>
+          <button
+            v-if="speechProvider === 'seed' && ['generate', 'video_voiceover'].includes(speech.mode)"
+            type="button"
+            class="speech-timestamp-button nodrag"
+            :disabled="props.data?.readonly"
+            title="[0.0s:3.0s]"
+            @mousedown.prevent
+            @click.stop="insertMusicEditorPlainText('[0.0s:3.0s]')"
+          >
+            <Clock3 :size="14" aria-hidden="true" />
+            {{ translateUi('canvas.audioNode.timestamp') }}
+          </button>
+
 
           <div
             v-if="!isLongCatVoiceClone && (audioCapability === 'voice_design' || audioCapability === 'voice_clone')"
@@ -3299,27 +3448,29 @@ function handleSpeedEditorClickOutside(event) {
             <span class="voice-preset-arrow">▾</span>
           </button>
           
-          <!-- 字数统计 -->
-          <span v-if="speech.mode !== 'video_dubbing'" class="char-count">{{ musicPrompt.length }}/{{ audioPromptLimit }}</span>
+          <div class="audio-send-controls">
+            <!-- 字数统计 -->
+            <span v-if="speech.mode !== 'video_dubbing'" class="char-count">{{ speechProvider ? [...speechPrompt].length : musicPrompt.length }}/{{ audioPromptLimit }}</span>
 
-          <PromptTranslateButton v-if="speech.mode !== 'video_dubbing'" :text="musicPrompt" @translated="handlePromptTranslated" />
-          
-          <!-- 积分显示 -->
-          <div class="points-badge">
-            <span class="points-value">{{ formatPoints(musicPointsCost) }}{{ isLongCatVoiceClone ? '' : translateUi('user.points') }}</span>
+            <PromptTranslateButton v-if="speech.mode !== 'video_dubbing'" :text="musicPrompt" @translated="handlePromptTranslated" />
+
+            <!-- 积分显示 -->
+            <div v-if="currentMusicModelConfig" class="points-badge">
+              <span class="points-value">{{ formatPoints(musicPointsCost) }}{{ isLongCatVoiceClone ? '' : translateUi('user.points') }}</span>
+            </div>
+
+            <!-- 生成按钮 -->
+            <button
+              class="gen-btn"
+              :disabled="isGeneratingMusic || !canGenerateCurrentAudio"
+              @click="handleGenerateMusic"
+            >
+              <svg v-if="!isGeneratingMusic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M12 19V5M5 12l7-7 7 7"/>
+              </svg>
+              <span v-else class="loading-dots">···</span>
+            </button>
           </div>
-          
-          <!-- 生成按钮 -->
-          <button
-            class="gen-btn"
-            :disabled="isGeneratingMusic || !canGenerateCurrentAudio"
-            @click="handleGenerateMusic"
-          >
-            <svg v-if="!isGeneratingMusic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path d="M12 19V5M5 12l7-7 7 7"/>
-            </svg>
-            <span v-else class="loading-dots">···</span>
-          </button>
         </div>
         
         <div v-if="isRunningHubSuno6" class="advanced-options">
@@ -3509,7 +3660,7 @@ function handleSpeedEditorClickOutside(event) {
   padding: 6px 10px;
   border: none;
   background: transparent;
-  color: #888;
+  color: var(--canvas-text-secondary);
   border-radius: 6px;
   cursor: pointer;
   font-size: 12px;
@@ -3517,12 +3668,18 @@ function handleSpeedEditorClickOutside(event) {
   white-space: nowrap;
 }
 
-.audio-toolbar .toolbar-btn:hover {
+.audio-toolbar .toolbar-btn:hover:not(:disabled) {
   background: #3a3a3a;
   color: #fff;
 }
 
-.audio-toolbar .toolbar-btn svg {
+.audio-toolbar .toolbar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.audio-toolbar .toolbar-btn svg,
+.audio-toolbar .lucide-shield-check {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
@@ -4271,11 +4428,6 @@ function handleSpeedEditorClickOutside(event) {
   pointer-events: auto;
 }
 
-.config-panel.speech-above {
-  top: auto;
-  bottom: calc(100% + 110px);
-}
-
 .config-panel-expanded {
   position: fixed;
   top: 50%;
@@ -4327,7 +4479,7 @@ function handleSpeedEditorClickOutside(event) {
   padding-right: 56px;
 }
 
-.config-panel-expanded .prompt-textarea {
+.config-panel-expanded .prompt-textarea:not(textarea) {
   min-height: 320px;
   max-height: calc(70vh - 220px);
 }
@@ -4648,6 +4800,8 @@ function handleSpeedEditorClickOutside(event) {
 
 .prompt-textarea {
   position: relative;
+  display: block;
+  box-sizing: border-box;
   width: 100%;
   min-height: 63px;
   max-height: min(50vh, 420px);
@@ -4676,9 +4830,25 @@ function handleSpeedEditorClickOutside(event) {
   top: 8px;
   left: 10px;
   right: 10px;
-  color: #ffffff;
+  color: var(--canvas-text-placeholder);
   pointer-events: none;
   white-space: pre-wrap;
+}
+
+.voice-description-area { border-bottom: none; }
+.voice-description-area .prompt-textarea::placeholder {
+  color: var(--canvas-text-placeholder);
+  opacity: 1;
+}
+
+.speech-mode-example {
+  box-sizing: border-box;
+  min-height: 63px;
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--canvas-text-placeholder);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 /* 提示词框滚动条样式 - 黑白灰风格 */
@@ -4715,17 +4885,56 @@ function handleSpeedEditorClickOutside(event) {
 .control-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
-  background: #141414;
-  border-top: 1px solid #252525;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  min-height: 48px;
+  border-top: 1px solid var(--canvas-border-subtle, #2a2a2a);
+}
+
+.audio-send-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.speech-timestamp-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 8px;
+  flex-shrink: 0;
+  border: 1px solid var(--canvas-border-default);
+  border-radius: 7px;
+  color: var(--canvas-text-primary);
+  background: var(--canvas-bg-elevated);
+  font: 13px/1.45 system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.speech-timestamp-button:hover:not(:disabled) {
+  border-color: var(--canvas-border-active);
+}
+
+.speech-timestamp-button:focus-visible {
+  outline: 2px solid var(--canvas-text-primary);
+  outline-offset: 1px;
+}
+
+.speech-timestamp-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
 }
 
 /* 模型选择器 */
 .model-selector {
   position: relative;
-  flex: 1;
+  flex: 0 1 150px;
   min-width: 0;
+  max-width: 150px;
 }
 
 .voice-style-selector {
@@ -5113,36 +5322,53 @@ function handleSpeedEditorClickOutside(event) {
 .model-trigger {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  background: #252525;
-  border-radius: 8px;
+  gap: 4px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: var(--canvas-bg-tertiary);
+  border: 1px solid var(--canvas-border-default);
+  border-radius: 6px;
+  color: var(--canvas-text-primary);
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background-color .2s ease, border-color .2s ease;
 }
 
-.model-trigger:hover {
-  background: #2a2a2a;
+.model-trigger:hover:not(:disabled) {
+  background: var(--canvas-bg-elevated);
+  border-color: var(--canvas-border-active);
+}
+
+.model-trigger:focus-visible {
+  outline: 2px solid var(--canvas-text-primary);
+  outline-offset: 1px;
+}
+
+.model-trigger:disabled {
+  opacity: .5;
+  cursor: not-allowed;
 }
 
 .model-icon {
-  font-size: 14px;
-  color: #888888;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--canvas-text-secondary);
   filter: grayscale(1);
 }
 
 .model-name {
-  flex: 1;
-  font-size: 14px;
-  color: #ffffff;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .model-arrow {
-  font-size: 10px;
-  color: #666666;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--canvas-text-secondary);
   transition: transform 0.2s;
 }
 
@@ -5785,40 +6011,10 @@ function handleSpeedEditorClickOutside(event) {
   scrollbar-color: rgba(0, 0, 0, 0.16) rgba(0, 0, 0, 0.03);
 }
 
-:root.canvas-theme-light .audio-node .prompt-textarea.is-empty:empty::before {
-  color: #a8a29e;
-}
-
-:root.canvas-theme-light .audio-config-panel .prompt-textarea.is-empty:empty::before {
-  color: #a8a29e;
-}
-
-/* 控制栏 */
-:root.canvas-theme-light .audio-node .control-bar {
-  background: rgba(0, 0, 0, 0.02);
-  border-top-color: rgba(0, 0, 0, 0.06);
-}
-
-:root.canvas-theme-light .audio-config-panel .control-bar {
-  background: rgba(0, 0, 0, 0.02);
-  border-top-color: rgba(0, 0, 0, 0.06);
-}
-
-/* 模型选择器 */
-:root.canvas-theme-light .audio-node .model-trigger {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-:root.canvas-theme-light .audio-config-panel .model-trigger {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-:root.canvas-theme-light .audio-node .model-trigger:hover {
-  background: rgba(0, 0, 0, 0.06);
-}
-
-:root.canvas-theme-light .audio-config-panel .model-trigger:hover {
-  background: rgba(0, 0, 0, 0.06);
+:root.canvas-theme-light .audio-config-panel.config-panel-expanded .voice-description-area .prompt-textarea::placeholder,
+:root.canvas-theme-light .audio-config-panel.config-panel-expanded .prompt-textarea.is-empty:empty::before,
+:root.canvas-theme-light .audio-config-panel.config-panel-expanded .speech-mode-example {
+  color: #78716c;
 }
 
 :root.canvas-theme-light .audio-node .voice-style-trigger {
@@ -5959,30 +6155,6 @@ function handleSpeedEditorClickOutside(event) {
 
 :root.canvas-theme-light .audio-node .voice-style-custom-input textarea::placeholder {
   color: rgba(0, 0, 0, 0.32);
-}
-
-:root.canvas-theme-light .audio-node .model-icon {
-  color: #57534e;
-}
-
-:root.canvas-theme-light .audio-config-panel .model-icon {
-  color: #57534e;
-}
-
-:root.canvas-theme-light .audio-node .model-name {
-  color: #1c1917;
-}
-
-:root.canvas-theme-light .audio-config-panel .model-name {
-  color: #1c1917;
-}
-
-:root.canvas-theme-light .audio-node .model-arrow {
-  color: #78716c;
-}
-
-:root.canvas-theme-light .audio-config-panel .model-arrow {
-  color: #78716c;
 }
 
 /* 模型下拉列表 */
@@ -6176,7 +6348,7 @@ function handleSpeedEditorClickOutside(event) {
   color: #57534e;
 }
 
-:root.canvas-theme-light .audio-node .audio-toolbar .toolbar-btn:hover {
+:root.canvas-theme-light .audio-node .audio-toolbar .toolbar-btn:hover:not(:disabled) {
   background: rgba(0, 0, 0, 0.05);
   color: #1c1917;
 }

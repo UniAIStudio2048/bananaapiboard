@@ -13,17 +13,48 @@ function getAuthHeaders() {
   }
 }
 
-/** 获取项目列表 */
+// 只保留最近一个空间的选项。完整列表始终走原请求，保存弹窗可复用其结果。
+let projectOptions = null
+
+function optionRows(result) {
+  return result.data.map(({ id, name, is_default }) => ({ id, name, is_default }))
+}
+
 export async function getProjectList(params = {}) {
+  const headers = getAuthHeaders()
+  const key = JSON.stringify([headers['X-Tenant-ID'], headers.Authorization, params.spaceType, params.teamId || ''])
+  if (params.optionsOnly && projectOptions?.key === key) {
+    const { pending, rows, expires } = projectOptions
+    if (pending) return { success: true, data: optionRows(await pending) }
+    if (Date.now() < expires) return { success: true, data: [...rows] }
+  }
+
+  const entry = { key, pending: requestProjectList(params, headers) }
+  projectOptions = entry
+  try {
+    const result = await entry.pending
+    entry.rows = optionRows(result)
+    entry.expires = Date.now() + 5 * 60 * 1000
+    return params.optionsOnly ? { success: true, data: [...entry.rows] } : result
+  } catch (error) {
+    if (projectOptions === entry) projectOptions = null
+    throw error
+  } finally {
+    entry.pending = null
+  }
+}
+
+async function requestProjectList(params, headers) {
   const queryParams = new URLSearchParams()
   if (params.spaceType) queryParams.set('spaceType', params.spaceType)
   if (params.teamId) queryParams.set('teamId', params.teamId)
 
+  if (params.optionsOnly) queryParams.set('optionsOnly', '1')
   const qs = queryParams.toString()
   const response = await fetch(getApiUrl(`/api/canvas/projects${qs ? '?' + qs : ''}`), {
     method: 'GET',
     credentials: 'include',
-    headers: getAuthHeaders()
+    headers
   })
   if (!response.ok) {
     const error = await response.json()
@@ -44,6 +75,7 @@ export async function createProject(data) {
     const error = await response.json()
     throw new Error(error.message || translateUi('uiMessages.mbd71a5a12e6c'))
   }
+  projectOptions = null
   return response.json()
 }
 
@@ -73,6 +105,7 @@ export async function updateProject(id, data) {
     const error = await response.json()
     throw new Error(error.message || translateUi('uiMessages.mccea400ddf6e'))
   }
+  projectOptions = null
   return response.json()
 }
 
@@ -87,6 +120,7 @@ export async function deleteProject(id) {
     const error = await response.json()
     throw new Error(error.message || translateUi('uiMessages.m0fc85039279b'))
   }
+  projectOptions = null
   return response.json()
 }
 
@@ -132,6 +166,7 @@ export async function transferProjectSpace(projectId, data) {
     const error = await response.json()
     throw new Error(error.message || translateUi('uiMessages.m2811a114e863'))
   }
+  projectOptions = null
   return response.json()
 }
 
@@ -156,5 +191,6 @@ export async function copyProjectToSpace(projectId, data) {
     const error = await response.json()
     throw new Error(error.message || translateUi('uiMessages.m1e1f490cb27e'))
   }
+  projectOptions = null
   return response.json()
 }

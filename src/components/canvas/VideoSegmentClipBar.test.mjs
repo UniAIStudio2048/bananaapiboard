@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { parse } from '@babel/parser'
+import { resizeClipRange } from '../../utils/videoSegmentClip.js'
 
 const source = readFileSync(new URL('./VideoSegmentClipBar.vue', import.meta.url), 'utf8').match(/<script setup>([\s\S]*?)<\/script>/)[1]
 const declarations = parse(source, { sourceType: 'module' }).program.body.filter(node => node.type === 'FunctionDeclaration')
@@ -10,6 +11,35 @@ function getFunction(name, context) {
   const declaration = declarations.find(node => node.id.name === name)
   assert.ok(declaration, `${name} should exist`)
   return runInNewContext(`${source.slice(declaration.start, declaration.end)}\n;${name}`, context)
+}
+
+for (const paused of [true, false]) {
+  test(`右侧拖动实时预览吸附后的结束帧，松手后保持${paused ? '暂停' : '循环播放'}`, () => {
+    const video = {
+      paused, currentTime: 2,
+      pause() { this.paused = true },
+      play() { this.paused = false; return Promise.resolve() }
+    }
+    const context = {
+      video, drag: null, ready: { value: true }, snap: { value: true }, loop: { value: true },
+      duration: { value: 12 }, range: { value: { start: 2, end: 5 } },
+      currentTime: { value: 2 }, timeAt: x => x, resizeClipRange
+    }
+    for (const name of ['seek', 'togglePlay', 'startDrag', 'onPointerMove', 'updateTime', 'onPointerUp']) {
+      context[name] = getFunction(name, context)
+    }
+    context.startDrag({ clientX: 5 }, 'end')
+    for (const [clientX, expected] of [[6.68, 7], [1, 3], [8.1, 8]]) {
+      context.onPointerMove({ clientX })
+      context.updateTime()
+      assert.equal(video.currentTime, expected)
+      assert.equal(context.currentTime.value, expected)
+      assert.equal(context.range.value.start, 2)
+    }
+    context.onPointerUp()
+    assert.equal(video.paused, paused)
+    assert.equal(video.currentTime, paused ? 8 : 2)
+  })
 }
 
 test('焦点在按钮时 Enter 和空格保留按钮的原生键盘操作', () => {

@@ -2,27 +2,36 @@ export const seedModes = { generate: '音频生成', video_voiceover: '视频配
 export const qwenModes = { tts: '语音合成', clone: '声音克隆', design: '音色设计' }
 
 export function speechInput(provider, options, refs, prompt) {
-  const audio = options.audio || refs.audio
   if (provider === 'qwen') {
     const { mode = 'tts', voice = 'yuxiaoyun_v3.1', name, description, language, rate, volume, pitch, instruction } = options
     const input = { mode, text: prompt, rate, volume, pitch, instruction }
     if (mode === 'tts') return { ...input, voice }
-    if (mode === 'clone') return { ...input, name, language, audio, max_prompt_audio_length: options.max_prompt_audio_length ?? 10 }
-    return { mode, text: prompt, name, language, description }
+    if (mode === 'clone') return {
+      ...input,
+      name: name?.trim() || refs.title?.trim().slice(0, 40) || '克隆音色',
+      language: language || 'zh',
+      audio: refs.audio || options.audio,
+      consent: true,
+      max_prompt_audio_length: options.max_prompt_audio_length ?? 10
+    }
+    const firstLine = description?.trim().split(/[。！？!?\n]/, 1)[0].trim() || ''
+    const designName = name?.trim() || Array.from(firstLine).slice(0, 20).join('') || '设计音色'
+    return { mode, text: prompt, name: designName, language: language || 'zh', description }
   }
-  const { mode = 'generate', output_format, sample_rate, target_language, dialogue_enhancement, speaker, speech_rate, pitch_rate, loudness_rate, subtitles, include_video } = options
+  const { mode = 'generate', output_format = 'mp3', sample_rate, target_language, dialogue_enhancement, speaker, speech_rate, pitch_rate, loudness_rate, subtitles, include_video } = options
   const input = { mode, output_format, sample_rate }
-  const video = options.video || refs.video
+  const video = refs.video
   if (mode === 'video_dubbing') return { ...input, video, target_language, dialogue_enhancement, include_video, subtitles }
-  if (mode === 'separate') return { ...input, audio, prompt }
-  return { ...input, prompt, speaker, audio, speech_rate, pitch_rate, loudness_rate, subtitles,
-    ...(mode === 'video_voiceover' ? { video, include_video } : { image: options.image || refs.image }) }
+  if (mode === 'separate') return { ...input, audio: refs.audio, prompt }
+  return { ...input, prompt, speaker, audio: refs.audio || options.audio, speech_rate, pitch_rate, loudness_rate, subtitles,
+    ...(mode === 'video_voiceover' ? { video, include_video } : { image: refs.image || options.image }) }
 }
 
 export function speechIssue(input) {
   const { mode, audio, video, image, speaker, name, description, consent } = input
-  if (['video_voiceover', 'video_dubbing'].includes(mode) && !video) return '请连接或上传视频'
-  if (['separate', 'clone'].includes(mode) && !audio) return '请连接或上传音频'
+  if (['video_voiceover', 'video_dubbing'].includes(mode) && !video) return '请从节点左侧连接视频'
+  if (mode === 'separate' && !audio) return '请从节点左侧连接音频'
+  if (mode === 'clone' && !audio) return '请从节点左侧连接音频'
   if (image && (audio || speaker)) return '参考图片与音色只能选一种'
   if (['design', 'clone'].includes(mode) && !name?.trim()) return '请填写音色名称'
   if (mode === 'clone' && !consent) return '请确认声音使用授权'

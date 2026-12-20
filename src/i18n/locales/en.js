@@ -1075,6 +1075,7 @@ export default {
       upload: 'Upload Audio',
       currentFile: 'Current File',
       changeAudio: 'Change Audio',
+      timestamp: 'Timestamp',
       musicPromptPlaceholder: 'Describe the music style, mood you want... (Press Enter to generate, Shift+Enter for new line)'
     },
     // Text node quick actions

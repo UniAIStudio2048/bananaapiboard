@@ -27,7 +27,7 @@ test('AudioNode switches among Coze voice design, clone and TTS capabilities', (
   assert.match(source, /canvasStore\.edges\.find\(edge => edge\.target === props\.id/)
   assert.match(source, /body\.style = voiceDesignStyle\.value/)
   assert.match(source, /audioCapability\.value === 'tts'[\s\S]*body\.text = musicPrompt\.value/)
-  assert.match(source, /const response = await apiClient\.get\(`\/api\/audio\/query\/\$\{taskId\}`\)/)
+  assert.match(source, /const response = await apiClient\.get\(`\/api\/audio\/query\/\$\{taskId\}`, \{ seedAudio: \['seed-audio', 'qwen-tts'\]\.includes\(current\.audioModel\) \}\)/)
   assert.match(source, /const url = data\.audio_url \|\| data\.preview_url/)
   assert.match(source, /audioCapability\.value === 'voice_clone'\) \{\s*body\.prompt = musicPrompt\.value\s*body\.reference_audio_url = inheritedAudioUrl\.value/)
   assert.match(source, localizedPattern(/说话的文本内容，描述希望角色说出的内容/))

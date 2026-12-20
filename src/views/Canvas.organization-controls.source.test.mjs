@@ -29,12 +29,16 @@ for (const hook of controlHooks) {
 }
 
 assert.match(source, /canvas-asset-toggle-btn[\s\S]*?@click="openAssetPanel"/)
-assert.match(source, /import\s*\{[^}]*FolderOpen[^}]*\}\s*from\s*['"]@lucide\/vue['"]/)
-assert.match(source, /canvas-asset-toggle-btn[\s\S]*?<FolderOpen\b[^>]*aria-hidden="true"[^>]*\/>/)
+assert.match(source, /import\s*\{[^}]*FolderKanban[^}]*\}\s*from\s*['"]@lucide\/vue['"]/)
+assert.match(source, /canvas-asset-toggle-btn[\s\S]*?<FolderKanban\b[^>]*aria-hidden="true"[^>]*\/>/)
 assert.match(source, localizedPattern(/canvas-asset-toggle-btn[\s\S]*?<span class="canvas-control-label">资产管理<\/span>/))
 assert.match(source, /canvas-organize-btn[\s\S]*?@click="requestCanvasOrganization"/)
 assert.match(source, /canvas-edge-toggle-btn[\s\S]*?@click="toggleEdgesHidden"/)
 assert.match(source, /canvas-grid-snap-btn[\s\S]*?@click="toggleGridSnap"/)
+assert.match(source, /canvas-organize-btn[\s\S]*?<LayoutGrid /)
+assert.match(source, /<Workflow v-if="interactionMode === 'comfyui'"[^>]*\/>\s*<InfinityIcon v-else /)
+assert.match(source, /<Link2Off v-if="edgesHidden"[^>]*\/>\s*<Link2 v-else /)
+assert.match(source, /<Magnet [^>]*>\s*<path v-if="!gridSnapEnabled"/)
 assert.match(source, /gridSnapEnabled[\s\S]*resolveCanvasGridSnap/)
 assert.match(source, /updateUserPreferences[\s\S]*gridSnap/)
 assert.match(source, /lastVisibleEdgeStyle[\s\S]*canvas-edge-style-change/)

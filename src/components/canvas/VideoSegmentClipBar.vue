@@ -151,11 +151,20 @@ function onPointerMove(event) {
     seek(range.value.start)
   } else {
     range.value = resizeClipRange(range.value, duration.value, drag.type, time, snap.value)
-    if (drag.type === 'start') seek(range.value.start)
+    // 播放中的循环检查会把结束帧立即跳回起点，拖动时先暂停。
+    if (drag.type === 'end' && video && !video.paused) {
+      drag.resumePlayback = true
+      video.pause()
+    }
+    seek(range.value[drag.type])
   }
 }
 
-function onPointerUp() { drag = null }
+function onPointerUp() {
+  const resumePlayback = drag?.resumePlayback
+  drag = null
+  if (resumePlayback && video?.paused) togglePlay()
+}
 
 function handleKey(event) {
   if (event.key === 'Shift') shiftPressed.value = true
@@ -180,7 +189,10 @@ function handleKey(event) {
 }
 
 function handleKeyUp(event) { if (event.key === 'Shift') shiftPressed.value = false }
-function handleBlur() { shiftPressed.value = false }
+function handleBlur() {
+  shiftPressed.value = false
+  onPointerUp()
+}
 
 function updatePosition() {
   if (props.anchorElement?.isConnected && bar.value) {

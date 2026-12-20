@@ -2175,6 +2175,8 @@ export const getTenantHeaders = () => {
 // apiBase 为空：使用相对路径（本地 Nginx/Vite 代理，无跨域）
 // apiBase 非空：使用绝对路径（远程 API，需后端 CORS 支持）
 export const getApiUrl = (path) => {
+  if (viteEnv.DEV && viteEnv.VITE_LOCAL_SEED_PREVIEWS === '1' &&
+    /^\/api\/audio\/seed\/system-voice-previews(?:[/?]|$)/.test(path)) return path
   if (config.apiBase) {
     return `${config.apiBase}${path}`
   }

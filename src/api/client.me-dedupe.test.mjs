@@ -55,6 +55,7 @@ test('concurrent getMe calls (and the router guard request) share one /api/user/
   assert.equal(fetchCalls.length, 1)
   assert.ok(fetchCalls[0].url.includes('/api/user/me'))
   assert.equal(fetchCalls[0].options.headers.Authorization, 'Bearer token-a')
+  assert.equal(fetchCalls[0].options.priority, 'high')
   assert.deepEqual(a, b)
   assert.notEqual(a, b, 'each caller gets its own object')
   assert.equal(guard.status, 200)
@@ -145,4 +146,37 @@ test('persistAuthSession 写入用户信息后广播 auth-user-updated，供画�
   } finally {
     globalThis.window.dispatchEvent = originalDispatch
   }
+})
+
+test('登录切换账号后，先前发出的用户信息请求不能恢复旧会话', async () => {
+  reset()
+  const old = getMe()
+  persistAuthSession('token-b', { id: 2, username: 'bob' })
+  assert.equal(await old, null)
+  assert.equal(store.get('token'), 'token-b')
+  assert.equal(store.get('username'), 'bob')
+})
+
+test('仅本页近期登录成功或资料校验成功的对应账号可快速进入画布', async t => {
+  reset()
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const user = { id: 1, username: 'alice' }
+  persistAuthSession('token-a', user)
+  assert.equal(client.hasRecentCanvasAuth('token-a'), false)
+  persistAuthSession('token-a', user, { verified: true })
+  assert.equal(client.hasRecentCanvasAuth('token-a'), true)
+  assert.equal(client.hasRecentCanvasAuth('token-b'), false)
+  store.set('user_id', '2')
+  assert.equal(client.hasRecentCanvasAuth('token-a'), false)
+  store.set('user_id', '1')
+  t.mock.timers.tick(61000)
+  assert.equal(client.hasRecentCanvasAuth('token-a'), false)
+  await getMe()
+  assert.equal(client.hasRecentCanvasAuth('token-a'), true)
+  nextResponse = () => ({ ok: false, status: 401 })
+  await getMe(true)
+  assert.equal(client.hasRecentCanvasAuth('token-a'), false)
+  persistAuthSession('token-a', user, { verified: true })
+  clearAuthSession()
+  assert.equal(client.hasRecentCanvasAuth('token-a'), false)
 })

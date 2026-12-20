@@ -62,6 +62,7 @@ function createHarness(result) {
     setInterval: callback => { const id = ++nextTimer; intervals.set(id, callback); return id },
     clearInterval: id => intervals.delete(id),
     canvasStore,
+    canvasEditLease: { isReadonly: () => false },
     teamStore: { getSpaceParams: () => ({ spaceType: 'personal', teamId: null }) },
     uploadManager: { failedCount: 0 },
     findBlockingCanvasUploads: () => [],

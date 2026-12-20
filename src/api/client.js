@@ -3,6 +3,7 @@ import { getApiUrl, getTenantHeaders } from '@/config/tenant'
 import { logApiRequest, logApiResponse, logApiError, logAuth, logUserAction } from '@/utils/logger'
 import { createPromptSafetyError } from '@/utils/promptSafetyError'
 import { createInflightRequestCache } from '@/utils/inflightRequestCache'
+import { isLocalSeedRequest } from './localSeedGeneration.js'
 import {
   buildDirectCdnDownloadUrl,
   buildMediaProxyDownloadPath,
@@ -17,8 +18,21 @@ let KEY = ''
 export function setApiKey(k) { KEY = k || '' }
 export function getApiKey() { return KEY }
 
-export function persistAuthSession(token, user = null) {
+// 仅在当前页面短暂复用登录或 /me 的服务端确认，不从本地存储恢复认证结论。
+let canvasAuth = null
+export function hasRecentCanvasAuth(token) {
+  return !!canvasAuth && canvasAuth.token === token && Date.now() < canvasAuth.expiresAt
+    && token === localStorage.getItem('token')
+    && canvasAuth.id === localStorage.getItem('user_id')
+    && canvasAuth.id === localStorage.getItem('userId')
+    && canvasAuth.username === localStorage.getItem('username')
+}
+
+export function persistAuthSession(token, user = null, { verified = false } = {}) {
   const previousToken = localStorage.getItem('token')
+  canvasAuth = verified && token && user?.id && user.username
+    ? { token, id: String(user.id), username: user.username, expiresAt: Date.now() + 60000 }
+    : null
 
   if (token) {
     localStorage.setItem('token', token)
@@ -50,6 +64,7 @@ export function persistAuthSession(token, user = null) {
 }
 
 export function clearAuthSession() {
+  canvasAuth = null
   invalidateMeCache()
   localStorage.removeItem('token')
   localStorage.removeItem('user')
@@ -487,6 +502,7 @@ async function requestMe(url, forceRefresh) {
   try {
     const r = await fetch(url, {
       headers: getHeaders(),
+      priority: 'high',
       signal: controller.signal,
       cache: forceRefresh ? 'no-store' : 'default' // 强制刷新时禁用缓存
     })
@@ -531,12 +547,14 @@ export async function getMe(forceRefresh = false, { teamId } = {}) {
 
     if (!r.ok) {
       if (r.status === 401) {
+        if (canvasAuth?.token === token) canvasAuth = null
         console.warn('[getMe] 认证失败(401)，token可能已过期，但不主动清除session（由路由守卫统一处理）')
       }
       return null
     }
+    if (localStorage.getItem('token') !== token) return null
     const data = JSON.parse(r.text)
-    persistAuthSession(token, data)
+    persistAuthSession(token, data, { verified: true })
     return data
   } catch (e) {
     if (e.name === 'AbortError') {
@@ -606,7 +624,8 @@ export async function apiRequest(path, options = {}) {
     fetchOptions.body = json ? JSON.stringify(body) : body
   }
   
-  const r = await fetch(getApiUrl(path), fetchOptions)
+  const url = isLocalSeedRequest(path, options) ? '/__local-seed' + path : getApiUrl(path)
+  const r = await fetch(url, fetchOptions)
   
   if (!r.ok) {
     const error = new Error('request_failed')
@@ -948,7 +967,7 @@ export async function downloadWithAuth(downloadUrl, filename) {
 
 // 导出便捷方法
 export const api = {
-  get: (path) => apiRequest(path, { method: 'GET' }),
+  get: (path, options) => apiRequest(path, { method: 'GET', seedAudio: options?.seedAudio }),
   post: (path, body) => apiRequest(path, { method: 'POST', body }),
   put: (path, body) => apiRequest(path, { method: 'PUT', body }),
   patch: (path, body) => apiRequest(path, { method: 'PATCH', body }),

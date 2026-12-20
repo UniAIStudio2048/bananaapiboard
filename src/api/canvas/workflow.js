@@ -291,6 +291,7 @@ export async function saveWorkflow(workflowData) {
 export async function loadWorkflow(workflowId) {
   const response = await fetch(getApiUrl(`/api/canvas/workflows/${workflowId}`), {
     method: 'GET',
+    cache: 'no-store',
     credentials: 'include',
     headers: getAuthHeaders()
   })

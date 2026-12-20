@@ -70,7 +70,8 @@ export function createEditLeaseClient({ request, getSessionId, getBeaconAuth = (
   }
 
   function isReadonly(workflowId) {
-    return getState(workflowId)?.mode === 'readonly'
+    const state = getState(workflowId)
+    return state?.mode === 'readonly' || (state?.mode === 'pending' && state.takingOver === true)
   }
 
   function applyResult(workflowId, response) {
@@ -81,10 +82,10 @@ export function createEditLeaseClient({ request, getSessionId, getBeaconAuth = (
     if (data.mode === 'editor') {
       return setState(workflowId, { mode: 'editor', token: Number(data.token), holder: data.holder || null })
     }
-    return setState(workflowId, { mode: 'readonly', holder: data.holder || null, reason: data.holder ? 'held' : 'free' })
+    return setState(workflowId, { mode: 'readonly', holder: data.holder || null, reason: data.reason || (data.holder ? 'held' : 'free') })
   }
 
-  async function call(workflowId, action) {
+  async function call(workflowId, action, beforeEdit) {
     const pending = pendingCalls.get(workflowId)
     if (pending) {
       // 同一次获取只发送一个请求；关闭后重开或显式抢占则排在旧请求清理之后。
@@ -92,10 +93,10 @@ export function createEditLeaseClient({ request, getSessionId, getBeaconAuth = (
       const releaseVersion = pending.releaseVersion
       await pending.promise
       if (pending.releaseVersion !== releaseVersion) return getState(workflowId)
-      return call(workflowId, action)
+      return call(workflowId, action, beforeEdit)
     }
     const previous = getState(workflowId)
-    setState(workflowId, { ...(previous || {}), mode: 'pending' })
+    setState(workflowId, { ...(previous || {}), mode: 'pending', takingOver: action === 'takeover' })
     const operation = { action, releaseVersion: 0, promise: null }
     pendingCalls.set(workflowId, operation)
     operation.promise = (async () => {
@@ -107,9 +108,24 @@ export function createEditLeaseClient({ request, getSessionId, getBeaconAuth = (
       } catch (err) {
         response = { ok: false, status: 0, data: { error: err?.message || '网络错误' } }
       }
+      if (action === 'takeover' && !operation.releaseVersion) {
+        if (!response?.ok) return setState(workflowId, { mode: 'readonly', reason: 'sync_failed', holder: previous?.holder })
+        if (response.data?.mode === 'editor' && beforeEdit) {
+          try {
+            await beforeEdit(workflowId)
+          } catch (error) {
+            await sendRelease(workflowId, response.data.token)
+            if (operation.releaseVersion) return getState(workflowId)
+            return setState(workflowId, { mode: 'readonly', reason: 'sync_failed', error: error.message })
+          }
+        }
+      }
       if (operation.releaseVersion > 0) {
         if (response?.ok && response.data?.mode === 'editor') await sendRelease(workflowId, response.data.token)
         return getState(workflowId)
+      }
+      if (operation.newHolder?.token > Number(response?.data?.token)) {
+        return setState(workflowId, { mode: 'readonly', reason: 'taken', holder: operation.newHolder.holder })
       }
       const next = applyResult(workflowId, response)
       return { ...next, becameEditor: next.mode === 'editor' && previous?.mode !== 'editor' }
@@ -118,14 +134,14 @@ export function createEditLeaseClient({ request, getSessionId, getBeaconAuth = (
   }
 
   const acquire = workflowId => call(workflowId, 'acquire')
-  const takeover = workflowId => call(workflowId, 'takeover')
+  const takeover = (workflowId, beforeEdit) => call(workflowId, 'takeover', beforeEdit)
 
   /** 收到 handover_request 且已保存完毕后调用，让抢占方立即继续 */
-  async function yieldLease(workflowId) {
+  async function yieldLease(workflowId, body = {}) {
     const state = getState(workflowId)
     if (state?.mode !== 'editor') return false
     try {
-      const response = await request(workflowPath(workflowId, 'yield'), { headers: getLeaseHeaders(workflowId), body: {} })
+      const response = await request(workflowPath(workflowId, 'yield'), { headers: getLeaseHeaders(workflowId), body })
       return Boolean(response?.ok && response.data?.ok)
     } catch {
       return false
@@ -186,8 +202,14 @@ export function createEditLeaseClient({ request, getSessionId, getBeaconAuth = (
    */
   function applyLeaseChanged(workflowId, payload = {}) {
     const state = getState(workflowId)
-    if (!state || state.mode === 'pending') return false
     const token = Number(payload.token)
+    if (!state || state.mode === 'pending') {
+      const pending = pendingCalls.get(workflowId)
+      if (pending && payload.holder && token > (pending.newHolder?.token || 0)) {
+        pending.newHolder = { token, holder: payload.holder }
+      }
+      return false
+    }
     if (!payload.holder) {
       if (state.mode === 'readonly') setState(workflowId, { mode: 'readonly', holder: null, reason: 'free' })
       return false
