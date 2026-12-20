@@ -78,3 +78,13 @@ test('publishes both RunningHub music modes at fixed cost without credentials', 
     assert.equal(Object.hasOwn(model, 'apiKey'), false)
   }
 })
+
+test('Seed and Qwen follow tenant visibility, group order and secret filtering', () => {
+  const models = normalizeAudioModels([
+    { name: 's', apiType: 'seed-audio', apiKey: 'secret' },
+    { name: 'hidden', apiType: 'seed-audio', enabled: false },
+    { name: 'q', apiType: 'qwen-tts', apiKey: 'secret' }
+  ], [{ name: '声音', models: ['q', 's'] }])
+  assert.deepEqual(models.map(m => m.provider), ['qwen', 'seed'])
+  assert.ok(models.every(m => !('apiKey' in m)))
+})

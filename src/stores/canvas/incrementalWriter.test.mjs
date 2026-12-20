@@ -299,4 +299,16 @@ function makeApi({ failTimes = 0, captureCalls = true } = {}) {
   w.dispose()
 }
 
+// Audio metadata often arrives in the same batch as the generated tracks.
+{
+  const update = data => ({ op: 'update', target: 'node', id: 'audio', payload: { id: 'audio', data } })
+  const [merged] = __test__.coalesceOps([
+    update({ audioUrl: 'track.wav', status: 'success', error: 'old', speechResult: { results: [1, 2] } }),
+    update({ audioDuration: 8, error: null })
+  ])
+  assert.deepEqual(merged.payload.data, {
+    audioUrl: 'track.wav', status: 'success', speechResult: { results: [1, 2] }, audioDuration: 8, error: null
+  })
+}
+
 console.log('incrementalWriter unit tests passed')

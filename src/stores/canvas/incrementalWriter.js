@@ -39,7 +39,12 @@ function coalesceOps(ops) {
       const key = `${op.target}:${op.id}`
       const existing = updateIndex.get(key)
       if (existing) {
+        // Node data is itself a patch. A later duration update must not discard the generated URLs.
+        const previous = existing.payload?.data
         existing.payload = { ...(existing.payload || {}), ...(op.payload || {}) }
+        if (op.target === 'node' && previous && op.payload?.data) {
+          existing.payload.data = { ...previous, ...op.payload.data }
+        }
         existing.ts = op.ts // 取最新时间戳
         // baseVersion 保留最早的（用于乐观锁）
         continue

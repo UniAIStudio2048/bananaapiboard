@@ -1,6 +1,8 @@
 <script setup>
 import { t as translateUi } from '@/i18n'
 
+import SpeechControls from '../SpeechControls.vue'
+import { speechInput, speechIssue, cloneSample } from '@/utils/speechInput'
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
 import SeedanceReviewButton from '../SeedanceReviewButton.vue'
 defineOptions({
@@ -437,6 +439,37 @@ const inheritedAudioSource = computed(() => {
   return url ? { edgeId: edge.id, sourceData, url } : null
 })
 const inheritedAudioUrl = computed(() => inheritedAudioSource.value?.url || '')
+const speechProvider = computed(() => {
+  const model = currentMusicModelConfig.value
+  return model?.value === selectedMusicModel.value && ['seed', 'qwen'].includes(model.provider) ? model.provider : ''
+})
+const speechOptions = computed(() => props.data.speechOptions?.[speechProvider.value] || {})
+const speechBusy = ref(false)
+const cloneConsent = ref(false)
+function updateSpeechOptions(patch) {
+  canvasStore.updateNodeData(props.id, {
+    speechOptions: { ...props.data.speechOptions, [speechProvider.value]: { ...speechOptions.value, ...patch } }
+  })
+}
+const speech = computed(() => {
+  if (!speechProvider.value) return {}
+  const refs = { audio: inheritedAudioUrl.value }
+  for (const edge of canvasStore.edges) {
+    if (edge.target !== props.id) continue
+    const node = canvasStore.nodes.find(n => n.id === edge.source)
+    const data = node?.data
+    if (!data) continue
+    if (['video','video-input','video-gen','image-to-video','text-to-video'].includes(node.type)) {
+      refs.video ||= data.output?.url || data.sourceVideo || data.videoUrl
+    }
+    if (['image','image-input','image-gen','text-to-image','image-to-image'].includes(node.type)) {
+      refs.image ||= data.output?.url || data.output?.urls?.[0] || data.sourceImages?.[0]
+    }
+  }
+  return speechInput(speechProvider.value, speechOptions.value, refs, musicPrompt.value)
+})
+watch([selectedMusicModel, () => speech.value.mode, () => speech.value.audio], () => { cloneConsent.value = false })
+const speechError = computed(() => speechIssue({ ...speech.value, consent: cloneConsent.value }))
 const referenceAudioDuration = ref(null)
 const referenceAudioError = ref('')
 watch([isLongCatVoiceClone, inheritedAudioUrl], ([enabled, url], _, onCleanup) => {
@@ -483,6 +516,13 @@ const voiceCloneReadingTexts = computed(() => {
   return texts.length ? texts : DEFAULT_VOICE_CLONE_READING_TEXTS
 })
 const audioPromptPlaceholder = computed(() => {
+  if (speechProvider.value) return {
+    generate: '写出台词和想要的声音，也可上传参考音频或一张图片。',
+    video_voiceover: '写出完整台词，也可描述音效和配乐。',
+    separate: '描述要拆出的音轨，例如将人声和背景音乐分别输出。',
+    design: '输入 15–200 字试听文本，生成后音色将保存到「我的音色」。',
+    clone: '输入希望克隆音色朗读的文案。'
+  }[speech.value.mode] || '输入需要朗读的文案…'
   if (isRunningHubSuno6.value) return ['custom', 'wild-custom', 'mini-custom'].includes(sunoV6Params.operation) ? translateUi('uiMessages.m7654b6bbc6a1') : sunoV6Params.operation === 'sounds' ? translateUi('uiMessages.m828c651e9461') : translateUi('uiMessages.m010ee4edf33b')
   if (isRunningHubMusic.value) return isRunningHubCustom.value ? translateUi('uiMessages.m7654b6bbc6a1') : translateUi('uiMessages.m868644a5a08a')
   if (isRunningHubAudio.value && audioCapability.value === 'voice_design') return translateUi('uiMessages.m9ba4b1cd90a2')
@@ -497,6 +537,8 @@ const audioPromptPlaceholder = computed(() => {
   return translateUi('uiMessages.m88eb171e3932')
 })
 const audioPromptLimit = computed(() => {
+  if (speechProvider.value === 'seed') return 10000
+  if (speechProvider.value === 'qwen') return speech.value.mode === 'design' ? 200 : 5000
   if (isRunningHubSuno6.value) return ['custom', 'wild-custom', 'mini-custom'].includes(sunoV6Params.operation) ? 5000 : 3000
   if (isRunningHubMusic.value) return isRunningHubCustom.value ? 5000 : 400
   if (isRunningHubAudio.value) return 500
@@ -507,6 +549,8 @@ const audioPromptLimit = computed(() => {
   return 4100
 })
 const canGenerateCurrentAudio = computed(() => {
+  if (props.data.speechResult && currentMusicModelConfig.value?.value !== selectedMusicModel.value) return false
+  if (speechProvider.value) return !speechBusy.value && !speechError.value
   if (isLongCatVoiceClone.value) return !longCatVoiceInputError.value
   if (isRunningHubMusic.value) return !runninghubInputError.value
   if (isRunningHubAudio.value && audioCapability.value === 'voice_design') return !!musicPrompt.value.trim() && !!voiceDesignStyle.value.trim() && musicPrompt.value.length <= audioPromptLimit.value
@@ -550,6 +594,11 @@ function formatModelSuccessRate(modelName) {
 
 // 音乐生成积分消耗（生成2首歌）
 const musicPointsCost = computed(() => {
+  const model = currentMusicModelConfig.value
+  if (model?.provider === 'seed' || model?.provider === 'qwen') {
+    const points = model.provider === 'seed' ? model.pointsCost : calculateAudioPointsCost(model.pointsCost, musicPrompt.value)
+    return Math.round(points * getUserNodeRate('audio') * 100) / 100
+  }
   const cost = currentMusicModelConfig.value?.pointsCost || 20
   if (isRunningHubSuno6.value) {
     const usd = Number(sunoV6Operation.value?.usd)
@@ -870,6 +919,7 @@ function handleDropdownWheel(event) {
 
 // 生成音乐
 async function handleGenerateMusic() {
+  if (props.data.speechResult && currentMusicModelConfig.value?.value !== selectedMusicModel.value) return
   if (audioCapability.value) {
     await handleGenerateCozeAudio()
     return
@@ -1010,7 +1060,7 @@ async function handleGenerateMusic() {
 
 async function handleGenerateCozeAudio() {
   if (!canGenerateCurrentAudio.value) {
-    const message = isLongCatVoiceClone.value ? longCatVoiceInputError.value
+    const message = speechProvider.value ? speechError.value : isLongCatVoiceClone.value ? longCatVoiceInputError.value
       : isRunningHubMusic.value ? runninghubInputError.value
       : isMiniMaxAudio.value && audioCapability.value === 'voice_design'
       ? translateUi('uiMessages.me71bdcb4a01c')
@@ -1035,9 +1085,16 @@ async function handleGenerateCozeAudio() {
     ? canvasStore.duplicateNodeWithIncomingEdges(props.id, { offset: { x: 40, y: 40 } })
     : null
   const targetNodeId = targetNode?.id || props.id
+  const provider = currentMusicModelConfig.value?.provider
+  const isSpeech = provider === 'seed' || provider === 'qwen'
+  const audioProvider = isRunningHubAudio.value ? 'runninghub' : isMiniMaxAudio.value ? 'minimax' : isFishAudio.value ? 'fish' : provider || 'coze'
+  const modelName = selectedMusicModel.value
+  const sourceTab = canvasStore.activeTabId
   isGeneratingMusic.value = true
   canvasStore.updateNodeData(targetNodeId, {
     status: 'processing', processingStartedAt: Date.now(), error: null, output: null, audioUrl: null,
+    ...(isSpeech ? { audioData: null, taskId: null } : {}),
+    ...(props.data.speechResult ? { speechResult: null } : {}),
     ...(isRunningHubAudio.value ? { audioData: null, runninghubMusicResults: [] } : {})
   })
   try {
@@ -1047,7 +1104,15 @@ async function handleGenerateCozeAudio() {
       spaceType: spaceParams.spaceType,
       ...(spaceParams.teamId ? { teamId: spaceParams.teamId } : {})
     }
-    if (isRunningHubMusic.value) {
+    if (isSpeech) {
+      const input = speech.value
+      Object.assign(body, input)
+      if (input.mode === 'clone') {
+        body.consent = cloneConsent.value
+        body.wav = await cloneSample(input.audio)
+        delete body.audio
+      }
+    } else if (isRunningHubMusic.value) {
       Object.assign(body, buildRunningHubMusicInput(currentMusicModelConfig.value, {
         prompt: musicPrompt.value, title: title.value, tags: tags.value,
         makeInstrumental: makeInstrumental.value, webhookUrl: runninghubWebhookUrl.value, ...sunoV6Params
@@ -1093,20 +1158,27 @@ async function handleGenerateCozeAudio() {
       }
     }
     const response = await apiClient.post('/api/audio/generate', body)
-    canvasStore.updateNodeData(targetNodeId, {
+    const taskData = {
       taskId: response.task_id,
       taskType: 'audio-generation',
       status: 'processing',
       processingStartedAt: Date.now(),
-      audioProvider: isRunningHubAudio.value ? 'runninghub' : isMiniMaxAudio.value ? 'minimax' : isFishAudio.value ? 'fish' : 'coze',
-      audioModel: selectedMusicModel.value,
-      audioCapability: audioCapability.value,
+      audioProvider,
+      audioModel: modelName,
+      audioCapability: isSpeech ? response.capability : audioCapability.value,
       canSaveDesignedVoice: false,
       designedVoiceSaved: false
-    })
+    }
+    if (sourceTab !== canvasStore.activeTabId) {
+      canvasStore.updateInactiveWorkflowTabNodeData(targetNodeId, taskData, sourceTab)
+      return
+    }
+    canvasStore.updateNodeData(targetNodeId, taskData)
     pollCozeAudioStatus(targetNodeId, response.task_id)
   } catch (error) {
-    canvasStore.updateNodeData(targetNodeId, { status: 'error', error: formatAudioErrorMessage(error.response?.data?.error || error.message) })
+    const failed = { status: 'error', error: formatAudioErrorMessage(error.response?.data?.error || error.message) }
+    if (sourceTab === canvasStore.activeTabId) canvasStore.updateNodeData(targetNodeId, failed)
+    else canvasStore.updateInactiveWorkflowTabNodeData(targetNodeId, failed, sourceTab)
   } finally {
     isGeneratingMusic.value = false
   }
@@ -1132,6 +1204,9 @@ async function pollCozeAudioStatus(nodeId, taskId) {
       status: 'success',
       audioUrl: url,
       audioData: url,
+      ...(['seed', 'qwen'].includes(generatedNodeData.audioProvider) ? {
+        speechResult: { results: data.results, video_url: data.video_url, subtitle_url: data.subtitle_url, voice_id: data.voice_id }
+      } : {}),
       ...(generatedNodeData.audioProvider === 'runninghub' ? { runninghubMusicResults: data.results || [] } : {}),
       voiceId: data.voice_id || null,
       audioProvider: generatedNodeData.audioProvider || currentMusicModelConfig.value?.provider || 'coze',
@@ -1634,6 +1709,23 @@ const nodeClass = computed(() => ({
 const showConfigPanel = computed(() => {
   return props.selected === true && getSelectedNodes.value.length <= 1
 })
+
+// Keep the controls reachable for nodes next to the canvas toolbar or viewport edge.
+const speechOffset = ref(0)
+const speechAbove = ref(false)
+watch([showConfigPanel, speechProvider, isConfigPanelExpanded], async ([open, provider, expanded]) => {
+  speechOffset.value = 0
+  speechAbove.value = false
+  if (!open || !provider || expanded) return
+  await nextTick()
+  const panel = configPanelRef.value
+  if (!panel) return
+  const rect = panel.getBoundingClientRect()
+  const shift = Math.max(88 - rect.left, Math.min(0, window.innerWidth - 16 - rect.right))
+  speechOffset.value = shift / getViewport().zoom
+  const node = nodeRef.value?.getBoundingClientRect()
+  speechAbove.value = rect.bottom > window.innerHeight - 24 && node?.top > rect.height + 130
+}, { flush: 'post' })
 
 watch(showConfigPanel, (val) => {
   if (!val) {
@@ -2890,12 +2982,14 @@ function handleSpeedEditorClickOutside(event) {
     <div
       v-show="showConfigPanel && !showSpeedEditor"
       ref="configPanelRef"
-      class="config-panel audio-config-panel"
+      class="audio-config-panel"
       :class="{
+        'speech-above': speechAbove,
+        'config-panel': showConfigPanel && !showSpeedEditor,
         'config-panel-expanded': isConfigPanelExpanded,
         'canvas-fixed-prompt-panel': isPromptInputFixedScale && !isConfigPanelExpanded
       }"
-      :style="[{ '--config-panel-scale': configPanelScale }, promptInputFixedScaleStyle]"
+      :style="[{ '--config-panel-scale': configPanelScale, marginLeft: speechOffset ? speechOffset + 'px' : undefined }, promptInputFixedScaleStyle]"
       @mousedown.stop
       @wheel="handleConfigPanelWheel($event, isConfigPanelExpanded)"
     >
@@ -2921,7 +3015,13 @@ function handleSpeedEditorClickOutside(event) {
       </button>
       <!-- 音乐生成配置（与视频/图像节点一致，生成后仍可继续输入和提交） -->
       <div class="music-gen-panel">
-        <div v-if="!isLongCatVoiceClone" class="speech-tone-toolbar nodrag" @mousedown.prevent.stop>
+        <SpeechControls v-if="(speechProvider || props.data.speechResult) && showConfigPanel" :key="selectedMusicModel"
+          :provider="speechProvider" :input="speech" :options="speechOptions" :issue="speechError"
+          :model="selectedMusicModel" :node-id="props.id" :consent="cloneConsent"
+          :result="props.data.speechResult" :selected-url="props.data.audioUrl"
+          @patch="updateSpeechOptions" @busy="speechBusy = $event" @consent="cloneConsent = $event"
+          @select="selectRunningHubMusicResult" />
+        <div v-if="!speechProvider && !isLongCatVoiceClone" class="speech-tone-toolbar nodrag" @mousedown.prevent.stop>
           <button
             type="button"
             class="speech-tone-trigger"
@@ -3001,7 +3101,7 @@ function handleSpeedEditorClickOutside(event) {
         </div>
 
         <!-- 参考音频，与视频节点参考素材区保持相同层级 -->
-        <div class="audio-reference-section">
+        <div v-if="!speechProvider" class="audio-reference-section">
           <div class="audio-reference-header">
             <span class="audio-reference-label">{{ translateUi('canvas.audioNode.refAudio') }}</span>
             <span class="audio-reference-hint">{{ translateUi('uiMessages.m7efb5eb0dd74') }}</span>
@@ -3031,7 +3131,7 @@ function handleSpeedEditorClickOutside(event) {
         </div>
 
         <!-- 大文本输入区 -->
-        <div class="prompt-area">
+        <div v-show="speech.mode !== 'video_dubbing'" class="prompt-area">
           <div
             :key="promptEditorRenderKey"
             ref="promptTextareaRef"
@@ -3188,7 +3288,7 @@ function handleSpeedEditorClickOutside(event) {
           </div>
 
           <button
-            v-if="audioCapability === 'tts'"
+            v-if="!speechProvider && audioCapability === 'tts'"
             type="button"
             class="voice-preset-trigger"
             :title="isMiniMaxAudio ? translateUi('uiMessages.mefe5bd71ca4c') : (inheritedAudioUrl ? translateUi('uiMessages.m68efb4c6e563') : translateUi('uiMessages.m316a68378d2a'))"
@@ -3200,9 +3300,9 @@ function handleSpeedEditorClickOutside(event) {
           </button>
           
           <!-- 字数统计 -->
-          <span class="char-count">{{ musicPrompt.length }}/{{ audioPromptLimit }}</span>
+          <span v-if="speech.mode !== 'video_dubbing'" class="char-count">{{ musicPrompt.length }}/{{ audioPromptLimit }}</span>
 
-          <PromptTranslateButton :text="musicPrompt" @translated="handlePromptTranslated" />
+          <PromptTranslateButton v-if="speech.mode !== 'video_dubbing'" :text="musicPrompt" @translated="handlePromptTranslated" />
           
           <!-- 积分显示 -->
           <div class="points-badge">
@@ -3278,7 +3378,7 @@ function handleSpeedEditorClickOutside(event) {
 
         <!-- 展开/收起按钮 -->
         <div v-if="isLongCatVoiceClone" class="option-hint">{{ longCatVoiceInputError || translateUi('uiMessages.m95c833c6f30d', { value1: (referenceAudioDuration.toFixed(2)) }) }}</div>
-        <button v-else class="collapse-trigger" @click="showAdvancedOptions = !showAdvancedOptions">
+        <button v-else-if="!speechProvider" class="collapse-trigger" @click="showAdvancedOptions = !showAdvancedOptions">
           <span class="collapse-icon" :class="{ 'expanded': showAdvancedOptions }">∧</span>
           <span>{{ showAdvancedOptions ? translateUi('common.collapse') : translateUi('common.expand') }}</span>
         </button>
@@ -3328,7 +3428,7 @@ function handleSpeedEditorClickOutside(event) {
               <input v-model="negativeTags" type="text" class="option-input" :placeholder="translateUi('uiMessages.m07a7f1dd375a')" />
             </div>
           </div>
-          <div v-else-if="!isLongCatVoiceClone && showAdvancedOptions && (audioCapability === 'voice_clone' || audioCapability === 'tts')" class="advanced-options">
+          <div v-else-if="!speechProvider && !isLongCatVoiceClone && showAdvancedOptions && (audioCapability === 'voice_clone' || audioCapability === 'tts')" class="advanced-options">
             <div class="option-row vertical">
               <span class="option-label">{{ translateUi('uiMessages.m3cc6ae6e9c83') }}</span>
               <span class="option-hint">{{ inheritedVoiceId ? translateUi('uiMessages.mb2ee431ae57f', { value1: (inheritedVoiceId) }) : inheritedAudioUrl ? translateUi('uiMessages.m1591c33f33bb') : translateUi('uiMessages.m075c372dbf07') }}</span>
@@ -4169,6 +4269,11 @@ function handleSpeedEditorClickOutside(event) {
   overflow: visible;
   z-index: 1000;
   pointer-events: auto;
+}
+
+.config-panel.speech-above {
+  top: auto;
+  bottom: calc(100% + 110px);
 }
 
 .config-panel-expanded {

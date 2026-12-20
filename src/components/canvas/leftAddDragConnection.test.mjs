@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getLeftDragUpstreamOptions } from '../../config/canvas/nodeTypes.js'
+import { canConnect, getLeftDragUpstreamOptions } from '../../config/canvas/nodeTypes.js'
 import { findConnectionSnapTarget } from '../../utils/canvasConnectionPosition.js'
 import { buildDragConnectionEdge, watchLeftAddButtonDrag } from '../../utils/canvasLeftAddDrag.js'
 
@@ -18,7 +18,7 @@ test('left drag recommends upstream node types per node kind', () => {
   for (const nodeType of ['text-input', 'text']) assert.deepEqual(types(nodeType), all, nodeType)
   for (const nodeType of ['image-input', 'image']) assert.deepEqual(types(nodeType), ['text-input', 'image-input'], nodeType)
   for (const nodeType of ['video-input', 'video']) assert.deepEqual(types(nodeType), all, nodeType)
-  for (const nodeType of ['audio-input', 'audio']) assert.deepEqual(types(nodeType), ['text-input', 'audio-input'], nodeType)
+  for (const nodeType of ['audio-input', 'audio']) assert.deepEqual(types(nodeType), all, nodeType)
   assert.ok(getLeftDragUpstreamOptions('image').every(option => option.label), 'options carry node config')
   assert.deepEqual(types('group'), [])
 })
@@ -139,4 +139,8 @@ test('text, image, video and audio nodes start a reverse drag from the left add 
       `${file} starts a reverse drag from the left button center`
     )
   }
+})
+
+test('Seed accepts video, image and audio upstream nodes', () => {
+  for (const type of ['video-input', 'image-input', 'video', 'image', 'audio-input']) assert.ok(canConnect(type, 'audio-input'))
 })

@@ -666,6 +666,10 @@ export const CONNECTION_RULES = {
   ]
 }
 
+for (const type of ['image', 'image-input', 'image-gen', 'text-to-image', 'image-to-image', 'video', 'video-input', 'video-gen', 'text-to-video', 'image-to-video']) {
+  CONNECTION_RULES[type].push(NODE_TYPES.AUDIO_INPUT)
+}
+
 for (const type of ['video', 'video-input', 'video-gen', 'text-to-video', 'image-to-video']) {
   CONNECTION_RULES[type] = [...(CONNECTION_RULES[type] || []), NODE_TYPES.VIDEO_BREAKDOWN]
 }
@@ -875,7 +879,6 @@ export function getUpstreamOptions(targetType) {
 // 从节点左侧 + 号拖出连线、松开在空白处时推荐的上游节点
 const LEFT_DRAG_ALL_MEDIA = [NODE_TYPES.TEXT_INPUT, NODE_TYPES.IMAGE_INPUT, NODE_TYPES.VIDEO_INPUT, NODE_TYPES.AUDIO_INPUT]
 const LEFT_DRAG_TEXT_IMAGE = [NODE_TYPES.TEXT_INPUT, NODE_TYPES.IMAGE_INPUT]
-const LEFT_DRAG_TEXT_AUDIO = [NODE_TYPES.TEXT_INPUT, NODE_TYPES.AUDIO_INPUT]
 
 export const LEFT_DRAG_UPSTREAM_RULES = {
   [NODE_TYPES.TEXT_INPUT]: LEFT_DRAG_ALL_MEDIA,
@@ -884,8 +887,8 @@ export const LEFT_DRAG_UPSTREAM_RULES = {
   image: LEFT_DRAG_TEXT_IMAGE,
   [NODE_TYPES.VIDEO_INPUT]: LEFT_DRAG_ALL_MEDIA,
   video: LEFT_DRAG_ALL_MEDIA,
-  [NODE_TYPES.AUDIO_INPUT]: LEFT_DRAG_TEXT_AUDIO,
-  audio: LEFT_DRAG_TEXT_AUDIO
+  [NODE_TYPES.AUDIO_INPUT]: LEFT_DRAG_ALL_MEDIA,
+  audio: LEFT_DRAG_ALL_MEDIA
 }
 
 export function getLeftDragUpstreamOptions(targetType) {

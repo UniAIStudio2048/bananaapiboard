@@ -18,7 +18,7 @@ export function normalizeAudioModels(models = [], groups = []) {
     })
   })
   return (Array.isArray(models) ? models : [])
-    .filter(model => model?.enabled !== false && ['coze-audio-workflow', 'minimax-audio', 'fish-audio', 'runninghub-audio'].includes(model?.apiType) && !(model?.apiType === 'fish-audio' && model?.capability === 'voice_clone'))
+    .filter(model => model?.enabled !== false && ['coze-audio-workflow', 'minimax-audio', 'fish-audio', 'runninghub-audio', 'seed-audio', 'qwen-tts'].includes(model?.apiType) && !(model?.apiType === 'fish-audio' && model?.capability === 'voice_clone'))
     .map((model, sourceIndex) => ({
       value: model.name || model.id,
       label: model.displayName || model.name || model.id,
@@ -26,7 +26,7 @@ export function normalizeAudioModels(models = [], groups = []) {
       pointsCost: Number(model.pointsCost) || 0,
       capability: model.capability,
       apiType: model.apiType,
-      provider: model.apiType === 'runninghub-audio' ? 'runninghub' : model.apiType === 'minimax-audio' ? 'minimax' : model.apiType === 'fish-audio' ? 'fish' : 'coze',
+      provider: model.apiType === 'seed-audio' ? 'seed' : model.apiType === 'qwen-tts' ? 'qwen' : model.apiType === 'runninghub-audio' ? 'runninghub' : model.apiType === 'minimax-audio' ? 'minimax' : model.apiType === 'fish-audio' ? 'fish' : 'coze',
       pricingMode: model.pricingMode || (model.apiType === 'runninghub-audio' ? 'fixed' : undefined),
       actualModel: model.actualModel || '',
       nodeInfoList: Array.isArray(model.nodeInfoList) ? model.nodeInfoList : [],
