@@ -120,6 +120,10 @@ async function upload(event, kind) {
           <label v-if="mode !== 'separate'"><input type="checkbox" :checked="options.subtitles" @change="update('subtitles', $event.target.checked)" />字幕</label>
         </template>
         <template v-if="speak || !seed">
+          <label v-if="mode === 'clone'" title="限制百炼预处理后用于克隆的音频长度，不会改变合成语音的时长">参考时长上限
+            <input type="range" min="3" max="30" step="0.5" :value="input.max_prompt_audio_length"
+              @input="update('max_prompt_audio_length', +$event.target.value)" />{{ input.max_prompt_audio_length }} 秒
+          </label>
           <label v-for="[id,label,min,max,step,initial] in sliders" :key="id">{{ label }}
             <input type="range" :min="min" :max="max" :step="step" :value="options[id] ?? initial" @input="update(id,+$event.target.value)" />{{ options[id] ?? initial }}
           </label>
@@ -135,7 +139,8 @@ async function upload(event, kind) {
       <a v-if="result.video_url" :href="result.video_url" target="_blank" rel="noopener"><Film :size="14" />合成视频</a>
       <a v-if="result.subtitle_url" :href="result.subtitle_url" target="_blank" rel="noopener"><FileText :size="14" />字幕 SRT</a>
     </div>
-    <small v-if="provider && (error || issue || mode === 'clone' || video)">{{ error || issue || (mode === 'clone' ? '8–60 秒清晰单人录音，生成后存入我的音色' : '请使用 4–360 秒视频，翻配需带对白') }}</small>
+    <small v-if="provider && mode === 'clone'">可提交 3–60 秒单人录音，推荐 10–20 秒。连续清晰人声不足 5 秒可能失败。成功后存入我的音色。</small>
+    <small v-if="provider && (error || issue || video)">{{ error || issue || '请使用 4–360 秒视频，翻配需带对白' }}</small>
   </div>
 </template>
 

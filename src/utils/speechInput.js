@@ -7,7 +7,7 @@ export function speechInput(provider, options, refs, prompt) {
     const { mode = 'tts', voice = 'yuxiaoyun_v3.1', name, description, language, rate, volume, pitch, instruction } = options
     const input = { mode, text: prompt, rate, volume, pitch, instruction }
     if (mode === 'tts') return { ...input, voice }
-    if (mode === 'clone') return { ...input, name, language, audio }
+    if (mode === 'clone') return { ...input, name, language, audio, max_prompt_audio_length: options.max_prompt_audio_length ?? 10 }
     return { mode, text: prompt, name, language, description }
   }
   const { mode = 'generate', output_format, sample_rate, target_language, dialogue_enhancement, speaker, speech_rate, pitch_rate, loudness_rate, subtitles, include_video } = options
@@ -39,7 +39,7 @@ export async function cloneSample(url) {
   if (!response.ok) throw new Error('参考音频下载失败')
   const rate = 24000
   const decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await response.arrayBuffer())
-  if (decoded.duration < 8 || decoded.duration > 60) throw new Error('请提供 8–60 秒的单人声音样本')
+  if (decoded.duration < 3 || decoded.duration > 60) throw new Error('请提供 3–60 秒的单人录音，建议包含至少 5 秒连续清晰人声')
   const ctx = new OfflineAudioContext(1, decoded.length, rate)
   const source = ctx.createBufferSource()
   source.buffer = decoded
