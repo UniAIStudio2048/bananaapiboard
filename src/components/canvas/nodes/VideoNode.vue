@@ -36,6 +36,7 @@ import { formatPoints } from '@/utils/format'
 import { formatVideoNodePoints } from '@/utils/canvasVideoPointsDisplay'
 import { applyNodeRateToPoints, getUserNodeRate } from '@/utils/userGroupRate'
 import { estimateWan3Points, getWan3OutputEstimate, readWan3ReferenceDuration } from '@/utils/wan3Billing'
+import { museModes, museDurations, museInputError, appendMuseMedia } from '@/utils/museVideo'
 import { getGrsaiVideoLimits, grsaiModeAcceptsVideo, isGrsaiVideoReference } from '@/utils/grsaiVideo'
 import { getTotalUserPoints } from '@/utils/points'
 import { config as tenantConfig, getTenantConfigVersion, getTenantHeaders, isModelEnabled, getModelDisplayName, getApiUrl, getAvailableVideoModels, isSoraCharacterLibraryEnabled } from '@/config/tenant'
@@ -1682,6 +1683,7 @@ const currentMinimaxH3ModeConfig = computed(() => {
 })
 
 // Wan 3.0 模式选择
+const isMuseModel = computed(() => currentModelConfig.value?.apiType === 'zyg-muse')
 const isWan3Model = computed(() => ['wan3', 'atlascloud-wan3', 'wavespeed-wan3', 'siray-wan3', 'grsai-wan3'].includes(currentModelConfig.value?.apiType))
 const isOfficialWan3Model = computed(() => currentModelConfig.value?.apiType === 'wan3')
 const isRouterBeeWan3Model = computed(() => currentModelConfig.value?.apiType === 'routerbee-wan3')
@@ -2425,6 +2427,7 @@ function buildOmniReferenceUrls(images = referenceImages.value, videos = referen
 
 // 可用的时长选项（优先从模型配置的 durations 数组获取，兼容从 pointsCost 计算）
 const availableDurations = computed(() => {
+  if (isMuseModel.value) return museDurations(currentModelConfig.value, selectedWan3Mode.value)
   const configuredDurations = currentModelConfig.value?.durations
   if (grsaiLimits.value) {
     const supported = Array.from({ length: grsaiLimits.value.maxDuration - 1 }, (_, index) => index + 2)
@@ -3993,6 +3996,10 @@ const activeVideoModeSelector = computed(() => {
     }
   }
 
+  if (isMuseModel.value) {
+    return { key: 'wan3', label: 'Muse', value: selectedWan3Mode.value, options: museModes(currentModelConfig.value) }
+  }
+
   if (isWan3Model.value) {
     return {
       key: 'wan3',
@@ -5162,6 +5169,10 @@ watch(selectedModel, () => {
 })
 
 watch(currentModelConfig, modelConfig => {
+  if (modelConfig?.apiType === 'zyg-muse') {
+    selectedWan3Mode.value = pickInitialSubmode(props.data.wan3Mode, 'text2video', museModes(modelConfig), 'text2video')
+    return
+  }
   if (!['wan3', 'atlascloud-wan3', 'wavespeed-wan3', 'siray-wan3', 'grsai-wan3'].includes(modelConfig?.apiType)) return
   const configuredMode = modelConfig.wan3Config?.defaultMode
   selectedWan3Mode.value = pickInitialSubmode(
@@ -6422,8 +6433,9 @@ async function sendGenerateRequest(nodeId, finalPrompt, finalImages, capturedSta
     console.log('[VideoNode] Coze 视频工作流参考媒体 | 首帧:', finalImages.length > 0, '视频:', cozeReferenceVideos.length, '音频:', cozeReferenceAudios.length)
   }
   
-  // GR 模式已写入独立的首尾帧或参考图字段。
-  if (capturedState.apiType !== 'grsai-wan3' && finalImages.length > 0) {
+  if (capturedState.apiType === 'zyg-muse') {
+    appendMuseMedia(formData, finalImages, capturedState)
+  } else if (capturedState.apiType !== 'grsai-wan3' && finalImages.length > 0) {
     for (const imageUrl of finalImages) {
       formData.append('image_urls', imageUrl)
     }
@@ -6979,6 +6991,7 @@ async function processGenerationInBackground(targetNodeId, allNodeIds, finalProm
     }
 
     const shouldPrepareReferenceVideos = capturedState.isSeedance2 ||
+      capturedState.apiType === 'zyg-muse' ||
       capturedState.isOmniVideoModel ||
       capturedState.isCozeVideoSwapModel ||
       (capturedState.apiType === 'wan' && ['r2v', 'videoedit', 'animate_mix'].includes(capturedState.wanMode)) ||
@@ -6996,7 +7009,7 @@ async function processGenerationInBackground(targetNodeId, allNodeIds, finalProm
     }
 
     // 确保参考音频可访问（blob URL 无法被外部 API 使用）
-    if (capturedState.isSeedance2 || capturedState.isMinimaxH3 || capturedState.apiType === 'atlascloud-wan3') {
+    if (capturedState.isSeedance2 || capturedState.isMinimaxH3 || ['atlascloud-wan3', 'zyg-muse'].includes(capturedState.apiType)) {
       const currentRefAudios = [...(capturedState.referenceAudios || referenceAudios.value || [])]
       const hasBlobAudios = currentRefAudios.some(url => url.startsWith('blob:'))
       if (hasBlobAudios) {
@@ -7468,6 +7481,16 @@ async function handleGenerate(options = {}) {
     }
   }
 
+  if (!isHeygenFlow && isMuseModel.value) {
+    const message = museInputError(currentModelConfig.value, selectedWan3Mode.value, selectedDuration.value,
+      finalImages.length, referenceVideos.value.length, referenceAudios.value.length)
+    if (message || !finalPrompt.trim()) {
+      await showAlert(message || '请填写 Muse 提示词', t('common.info'))
+      return
+    }
+    validatedVideoDuration = String(selectedDuration.value)
+  }
+
   if (!isHeygenFlow && isWan3Model.value) {
     if (wan3FileUploading.value) {
       await showAlert(translateUi('uiMessages.md29c50b9b427'), translateUi('uiMessages.m51f99b84e650'))
@@ -7694,7 +7717,7 @@ async function handleGenerate(options = {}) {
       seedanceMode: isSeedance2Model.value ? selectedSeedance2Mode.value : '',
       seedanceDraft: seedanceDraftEnabled.value,
       minimaxH3Mode: isMinimaxH3Model.value ? (selectedMinimaxH3Mode.value || minimaxH3DefaultMode.value) : '',
-      wan3Mode: isWan3Model.value ? selectedWan3Mode.value : '',
+      wan3Mode: (isWan3Model.value || isMuseModel.value) ? selectedWan3Mode.value : '',
       wan3PromptExtend: isOfficialWan3Model.value ? wan3PromptExtend.value : false,
       grsaiAudio: grsaiLimits.value ? grsaiAudioEnabled.value : undefined,
       wan3File: isWan3Model.value ? wan3File.value : null,
@@ -7762,7 +7785,7 @@ async function handleGenerate(options = {}) {
     minimaxHailuoResolution: isMinimaxHailuoModel.value ? minimaxHailuoResolution.value : '',
     minimaxH3Resolution: isMinimaxH3Model.value ? minimaxH3Resolution.value : '',
     minimaxH3Mode: isMinimaxH3Model.value ? (selectedMinimaxH3Mode.value || minimaxH3DefaultMode.value) : '',
-    wan3Mode: isWan3Model.value ? selectedWan3Mode.value : '',
+    wan3Mode: (isWan3Model.value || isMuseModel.value) ? selectedWan3Mode.value : '',
     wan3PromptExtend: isOfficialWan3Model.value ? wan3PromptExtend.value : false,
     grsaiLimits: grsaiLimits.value,
     grsaiAudio: grsaiAudioEnabled.value,
