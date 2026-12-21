@@ -14,7 +14,7 @@ import { getCachedAssets, cacheAssets, invalidateAssetCache } from '@/utils/asse
 import { getAssetPanelStats, getAssetPanelTagCounts, getAssetPanelUserTags, getVisibleAssetPanelAssets } from '@/utils/assetPanelVisibility'
 import { preloadImages } from '@/utils/imageCache'
 import { toSameOriginUrl } from '@/utils/canvasThumbnail'
-import { listAssetGroups, listAssets as listSeedanceAssets, deleteAssetGroup } from '@/api/canvas/volcengine-assets'
+import { getAssetReviewProviders, listAssetGroups, listAssets as listSeedanceAssets, deleteAssetGroup } from '@/api/canvas/volcengine-assets'
 import { getApiUrl, getMediaUrl, getTenantHeaders, isSeedanceFeaturesEnabled, getSeedanceCharacterLibraryName, isSoraCharacterLibraryEnabled, isByteforCharacterLibraryEnabled, isDigitalHumanLibraryEnabled } from '@/config/tenant'
 import { useI18n } from '@/i18n'
 import { useTeamStore } from '@/stores/team'
@@ -121,6 +121,8 @@ let addCharacterDropdownTimer = null
 const showSeedanceDropdownMenu = ref(false)
 let seedanceDropdownTimer = null
 const seedanceGroups = ref([])
+const seedanceProviders = ref([])
+const selectedSeedanceProvider = ref('')
 const seedanceAssetCount = ref(0)
 const selectedSeedanceGroupId = ref(null)
 const seedancePendingAction = ref(null)
@@ -1173,9 +1175,18 @@ function handleAddCharacterClick() {
 
 async function loadSeedanceGroups() {
   try {
-    const result = await listAssetGroups({ pageSize: 100 })
+    const providers = await getAssetReviewProviders().catch(() => null)
+    if (providers) {
+      seedanceProviders.value = providers.enabledProviders || []
+      if (!seedanceProviders.value.some(p => p.id === selectedSeedanceProvider.value)) {
+        selectedSeedanceProvider.value = providers.activeProvider || ''
+      }
+    }
+    const providerType = selectedSeedanceProvider.value
+    const result = await listAssetGroups({ pageSize: 100, providerType })
+    if (providerType !== selectedSeedanceProvider.value) return
     seedanceGroups.value = result.groups || []
-    seedanceActiveProvider.value = result.activeProvider || ''
+    seedanceActiveProvider.value = result.activeProvider || providerType
 
     // 按当前渠道分组过滤资产数量
     const spaceParams = teamStore.getSpaceParams(spaceFilter.value)
@@ -1191,6 +1202,14 @@ async function loadSeedanceGroups() {
     seedanceActiveProvider.value = ''
     seedanceAssetCount.value = 0
   }
+}
+
+function changeSeedanceProvider(event) {
+  selectedSeedanceProvider.value = event.target.value
+  selectedSeedanceGroupId.value = null
+  seedanceGroups.value = []
+  seedanceAssetCount.value = 0
+  loadSeedanceGroups()
 }
 
 async function handleSeedanceAssetsUpdated() {
@@ -1904,11 +1923,20 @@ onUnmounted(() => {
         </div>
         </div>
 
+        <select
+          v-if="selectedType === 'seedance-character' && seedanceFeaturesEnabled && seedanceProviders.length > 1"
+          class="seedance-provider" aria-label="角色库素材渠道"
+          :value="selectedSeedanceProvider" @change="changeSeedanceProvider"
+        >
+          <option v-for="provider in seedanceProviders" :key="provider.id" :value="provider.id">{{ provider.label }}</option>
+        </select>
         <!-- 资产列表 -->
         <div class="asset-list" ref="assetListRef" @scroll="handleAssetScroll">
           <!-- Seedance 角色库独立面板 -->
           <SeedanceCharacterPanel 
             v-if="selectedType === 'seedance-character' && seedanceFeaturesEnabled" 
+            :key="selectedSeedanceProvider"
+            :provider-type="selectedSeedanceProvider"
             :selectedGroupId="selectedSeedanceGroupId"
             :pendingAction="seedancePendingAction"
             :spaceFilter="spaceFilter"
@@ -4329,6 +4357,18 @@ onUnmounted(() => {
   position: relative;
   display: inline-flex;
 }
+
+.seedance-provider {
+  margin: 4px 12px 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--canvas-border-default);
+  border-radius: 6px;
+  background: var(--canvas-bg-secondary);
+  color: var(--canvas-text-primary);
+  font-size: 13px;
+}
+.seedance-provider:hover { background: var(--canvas-bg-tertiary); }
+.seedance-provider:focus-visible { outline: 2px solid var(--canvas-text-secondary); }
 
 .seedance-dropdown {
   position: absolute;

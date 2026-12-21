@@ -1555,6 +1555,7 @@ const seedance2Limits = computed(() => resolveSeedance2Limits(currentModelConfig
 const selectedSeedance2Mode = ref(props.data.seedance2Mode || 'text2video')
 const seedanceResolution = ref(props.data.seedanceResolution || '720p')
 const supportsSeedanceDraft = computed(() => !isFly4kSeedanceModel(currentModelConfig.value) &&
+  !/^doubao-seedance-2-(?:6-|5-flash-)/.test(currentModelConfig.value?.seedanceConfig?.model || currentModelConfig.value?.actualModel || '') &&
   (currentModelConfig.value?.apiType === 'seedance-2.5' ||
     (currentModelConfig.value?.apiType === 'seedance-2.0' && isSeedance25Model(currentModelConfig.value))))
 const seedanceDraftEnabled = computed(() => supportsSeedanceDraft.value && props.data.seedanceDraftEnabled === true)
@@ -7310,6 +7311,7 @@ async function handleGenerate(options = {}) {
       return
     }
     const seedanceValidationMessage = validateSeedanceModeInputs({
+      model: currentModelConfig.value?.actualModel,
       mode: selectedSeedance2Mode.value,
       imageCount: Math.min(finalImages.length, SEEDANCE_MAX_IMAGES),
       videoCount: Math.min(referenceVideos.value.length, SEEDANCE_MAX_VIDEOS),

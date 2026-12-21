@@ -30,6 +30,7 @@ const teamStore = useTeamStore()
 const seedanceCharacterLibraryName = computed(() => getSeedanceCharacterLibraryName())
 
 const props = defineProps({
+  providerType: String,
   selectedGroupId: {
     type: String,
     default: null
@@ -68,7 +69,7 @@ const searchQuery = ref('')
 const statusFilter = ref('all')
 const errorMessage = ref('')
 const currentGroupName = ref('')
-const activeProvider = ref('')
+const activeProvider = ref(props.providerType || '')
 const activeProviderLabel = ref('')
 
 // 创建角色组弹窗
@@ -76,9 +77,9 @@ const showCreateGroupModal = ref(false)
 const createGroupForm = ref({ Name: '', Description: '' })
 const createGroupLoading = ref(false)
 const createGroupType = ref('AIGC') // 'AIGC' | 'LivenessFace'
-const supportsLiveness = computed(() => ['volcengine', 'volcengine_proxy', 'thirdparty', 'stars_asset'].includes(activeProvider.value))
+const supportsLiveness = computed(() => ['volcengine', 'volcengine_proxy', 'thirdparty', 'stars_asset', 'topenrouter_asset'].includes(activeProvider.value))
 const isByteforLibrary = computed(() => props.libraryType === 'bytefor')
-const requestedProviderType = computed(() => isByteforLibrary.value ? 'bytefor' : undefined)
+const requestedProviderType = computed(() => isByteforLibrary.value ? 'bytefor' : props.providerType || undefined)
 const isSeedanceOpenApiProProvider = computed(() => activeProvider.value === 'seedance_openapi_pro' || isByteforLibrary.value)
 const seedanceAssetType = computed(() => {
   if (isByteforLibrary.value) return 'bytefor-character'
@@ -418,6 +419,7 @@ async function handleCreateGroup() {
     const spaceParams = teamStore.getSpaceParams(props.spaceFilter)
     const result = await createAssetGroup({
       ...createGroupForm.value,
+      ProviderType: requestedProviderType.value,
       spaceType: spaceParams.spaceType,
       teamId: spaceParams.teamId
     })
@@ -979,7 +981,7 @@ onUnmounted(() => {
     />
 
     <!-- 当前渠道指示器 -->
-    <div v-if="activeProviderLabel" class="channel-indicator">
+    <div v-if="activeProviderLabel && !props.providerType" class="channel-indicator">
       <svg class="channel-icon" viewBox="0 0 16 16" fill="none" width="12" height="12">
         <path d="M2 8h12M8 2v12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </svg>

@@ -159,7 +159,7 @@ export const SEEDANCE_MAX_IMAGES = 9
 export const SEEDANCE_MAX_VIDEOS = 3
 export const SEEDANCE_MAX_AUDIOS = 3
 
-export function validateSeedanceModeInputs({ mode, imageCount = 0, videoCount = 0, audioCount = 0 } = {}) {
+export function validateSeedanceModeInputs({ mode, model, imageCount = 0, videoCount = 0, audioCount = 0 } = {}) {
   if (imageCount > SEEDANCE_MAX_IMAGES) {
     return `参考图片数量不能超过${SEEDANCE_MAX_IMAGES}张，当前${imageCount}张`
   }
@@ -177,6 +177,7 @@ export function validateSeedanceModeInputs({ mode, imageCount = 0, videoCount = 
     if (imageCount < 2) return '请上传或连接尾帧图片'
   }
   if (mode === 'multimodal_ref' && imageCount < 1 && videoCount < 1) {
+    if (audioCount > 0 && /^doubao-seedance-2-[56]-/.test(model)) return ''
     return '多模态模式至少需要一个参考图片或参考视频'
   }
   if (mode === 'video_edit' && videoCount < 1) {

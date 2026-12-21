@@ -1640,6 +1640,7 @@ async function generateVideo() {
       return
     }
     const seedanceValidationMessage = validateSeedanceModeInputs({
+      model: currentModelConfig.value?.actualModel,
       mode: sm,
       imageCount: Math.min(imageCount, SEEDANCE_MAX_IMAGES),
       videoCount: Math.min(videoCount, SEEDANCE_MAX_VIDEOS),
