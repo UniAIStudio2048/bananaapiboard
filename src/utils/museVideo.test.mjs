@@ -23,3 +23,22 @@ test('Muse preserves internal routing and captured frame order', () => {
   assert.ok(museInputError(model,'multimodal_ref',35,2,0,0))
   assert.equal(museInputError(model,'multimodal_ref',40,2,1,1),undefined)
 })
+
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { ref, computed } from 'vue'
+import { resolveVideoResolutionPricing, calculateVideoResolutionPrice } from './videoResolutionPricing.js'
+
+test('Muse preview matches the server charge for odd durations', () => {
+  const source = readFileSync(new URL('../components/canvas/nodes/VideoNode.vue', import.meta.url), 'utf8')
+  const start = source.indexOf('const basePointsCost = computed(')
+  const end = source.indexOf('// VEO 模型：使用当前模式的积分配置', start)
+  const price = runInNewContext(source.slice(start, end) + '}); basePointsCost.value', {
+    computed, resolveVideoResolutionPricing, calculateVideoResolutionPrice,
+    isMotionTransferModel: ref(false), isLongCatModel: ref(false), isWan3Model: ref(false),
+    isRouterBeeWan3Model: ref(false), shouldApplyVideoInputMultiplier: ref(false),
+    currentModelConfig: ref({apiType:'zyg-muse',resolutionPricing:{'720p':{enabled:true,costPerSecond:1.5}}}),
+    genericVideoResolution: ref('720p'), selectedDuration: ref('5')
+  })
+  assert.equal(price, 7.5)
+})

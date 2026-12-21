@@ -4451,7 +4451,7 @@ const basePointsCost = computed(() => {
       : 0
   }
 
-  if (['heizhu-video', 'rh-h3-enhanced'].includes(currentModelConfig.value?.apiType)) {
+  if (['heizhu-video', 'rh-h3-enhanced', 'zyg-muse'].includes(currentModelConfig.value?.apiType)) {
     const pricing = resolveVideoResolutionPricing(currentModelConfig.value.resolutionPricing, genericVideoResolution.value)
     if (pricing) return Math.round(pricing.costPerSecond * Number(selectedDuration.value) * 100) / 100
   }
