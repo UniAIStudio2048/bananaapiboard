@@ -1,4 +1,5 @@
 <script setup>
+import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
 import { dropNodeImage } from '../dropNodeImage.js'
@@ -28,7 +29,7 @@ import {
   ArrowUp, Bandage, Brush, Camera, ChevronDown, ChevronLeft, ChevronRight,
   ChevronUp, Crop, Download, Eraser, Expand, Film, FolderPlus,
   Globe, Grid3x3, Hd, ImageIcon, ImagePlus, Layers, Loader2,
-  Maximize, Maximize2, Minimize2, Minus, Palette, PanelsTopLeft, Pencil,
+  Maximize, Maximize2, Minimize2, Minus, Music2, Palette, PanelsTopLeft, Pencil,
   PersonStanding, Plus, RotateCcw, Scissors, Settings, ShieldAlert, ShieldCheck,
   SlidersHorizontal, SquareMousePointer, SquarePen, Timer, TriangleAlert, Type, Upload,
   WandSparkles, X, ZoomIn, ZoomOut
@@ -79,7 +80,7 @@ import { useNodeVisibility } from '@/composables/useNodeVisibility'
 import { isTextareaResizeHandlePointer } from '@/utils/promptTextareaResize'
 import { createConfigPanelWheelZoom } from '@/utils/configPanelWheelZoom'
 import { handlePromptWheel as handlePromptWheelEvent } from '@/utils/promptWheel'
-import { applyPromptEditorTextInput, capturePromptEditorSelection, getActivePromptMentionRange, getMentionPopupPosition, getPromptMediaTagCaretIndex, getPromptEditorSelectionRange, hasPromptEditorOrphanTextNodes, isPromptEditorSelectionAtMentionBoundary, removePromptEditorOrphanTextNodes, replacePromptEditorMentionText, restorePromptEditorSelection, serializePromptEditorContent, shouldDeferPromptEditorBoundaryBeforeInputForIme, snapPromptEditorCaretOutOfMention } from '@/utils/promptMention'
+import { applyPromptEditorTextInput, capturePromptEditorSelection, copyPromptEditorSelection, selectPromptMentionForDeletion, getActivePromptMentionRange, getMentionPopupPosition, getPromptMediaTagCaretIndex, getPromptEditorSelectionRange, hasBrokenPromptSegments, hasPromptEditorOrphanTextNodes, isPromptEditorSelectionAtMentionBoundary, removePromptEditorOrphanTextNodes, replacePromptEditorMentionText, restorePromptEditorSelection, serializePromptEditorContent, shouldDeferPromptEditorBoundaryBeforeInputForIme, snapPromptEditorCaretOutOfMention } from '@/utils/promptMention'
 import {
   bindMediaMention,
   getMediaMentionKey,
@@ -150,7 +151,7 @@ const canvasStableZoom = inject('canvasStableZoom', null)
 const canvasPromptInputScale = inject('canvasPromptInputScale', computed(() => ({ enabled: false, style: {} })))
 const isPromptInputFixedScale = computed(() => !!canvasPromptInputScale.value?.enabled)
 const promptInputFixedScaleStyle = computed(() => canvasPromptInputScale.value?.style || {})
-const { onHoverStart, onVideoHoverStart, onHoverEnd } = useImageHoverPreview()
+const { onHoverStart, onVideoHoverStart, onAudioHoverStart, onHoverEnd } = useImageHoverPreview()
 
 // Vue Flow 实例 - 用于在节点尺寸变化时更新连线
 const { updateNodeInternals, findNode, setViewport, getViewport, getSelectedNodes } = useVueFlow()
@@ -273,10 +274,18 @@ const isRefDragOver = ref(false) // 参考图片区域拖拽状态
 const refDragCounter = ref(0) // 参考图片拖拽计数器
 
 // @ 提及弹出相关
+const assetPopup = ref(null)
 const showMentionPopup = ref(false)
+const promptHistory = usePromptEditHistory({
+  text: promptText, editor: promptTextareaRef, renderKey: promptEditorRenderKey,
+  bindings: promptMentionBindings, setBindings: updatePromptMentionBindings,
+  closeMenu: () => { showMentionPopup.value = false }
+})
+
 const mentionActiveIndex = ref(0)
 const mentionPosition = ref({ top: 0, left: 0 })
 let mentionStartPos = -1
+let mentionEndPos = -1
 
 // 模型下拉框状态
 const isModelDropdownOpen = ref(false)
@@ -402,7 +411,8 @@ const cameraSettings = ref({
   prompt: props.data?.cameraSettings?.prompt || props.data?.cameraPrompt || ''
 })
 
-// 图片列表拖拽排序状态
+// 参考素材仅在同类型内排序
+const dragSortType = ref('')
 const dragSortIndex = ref(-1)
 const dragOverIndex = ref(-1)
 
@@ -1763,7 +1773,7 @@ const showCameraControlOption = computed(() => {
 })
 
 const aspectRatios = [
-  { value: 'auto', get label() { return translateUi('uiMessages.m2d6a84595d97') }, get displayLabel() { return translateUi('uiMessages.m2d6a84595d97') } },
+  { value: 'auto', label: 'Auto', displayLabel: 'Auto' },
   { value: '16:9', get label() { return translateUi('uiMessages.mad2164a05f00') } },
   { value: '1:1', get label() { return translateUi('uiMessages.m5a2d829e4234') } },
   { value: '9:16', get label() { return translateUi('uiMessages.m30f5816508c2') } },
@@ -4722,6 +4732,7 @@ const referenceImages = computed(() => {
     const node = nodeIndex.get(edge.source)
     if (!node?.data) continue
     if (VIDEO_NODE_TYPES.includes(node.type)) continue
+    if (node.type === 'audio-input' || node.type === 'audio') continue
 
     // 源节点优先使用 sourceImages，与画布显示一致
     if (node.data.nodeRole === 'source' && node.data.sourceImages?.length > 0) {
@@ -4875,6 +4886,23 @@ function getReferenceMediaKey(type, url, index, sourceNodeId) {
     : getMediaMentionKey({ type, url })
 }
 
+const referenceAudios = computed(() => {
+  const items = []
+  for (const edge of canvasStore.edgesByTarget.get(props.id) || []) {
+    const node = canvasStore.nodesById.get(edge.source)
+    if (node?.type !== 'audio-input' && node?.type !== 'audio') continue
+    const url = node.data?.output?.url || node.data?.audioUrl || node.data?.audioData
+    if (!url) continue
+    const index = items.length + 1
+    items.push({
+      type: 'audio', url, index, edgeId: edge.id,
+      label: translateUi('uiMessages.m01182cf2cda3', { value1: index }),
+      key: getReferenceMediaKey('audio', url, index, node.id)
+    })
+  }
+  return items
+})
+
 const referenceMediaList = computed(() => {
   const list = []
   referenceVideos.value.forEach((url, i) => {
@@ -4898,7 +4926,7 @@ const referenceMediaList = computed(() => {
       key: getReferenceMediaKey('image', url, i + 1, sourceNode?.id)
     })
   })
-  return list
+  return [...list, ...referenceAudios.value]
 })
 
 function updatePromptMentionBindings(bindings) {
@@ -4930,7 +4958,7 @@ function handlePromptTranslated(translatedText) {
 const highlightedPromptSegments = computed(() => {
   if (!promptText.value) return []
   const segments = []
-  const regex = /【?@(视频|图片)\d+】?/g
+  const regex = /【?@(视频|图片|音频)\d+】?/g
   let lastIndex = 0
   let match
   while ((match = regex.exec(promptText.value)) !== null) {
@@ -4962,14 +4990,18 @@ const highlightedPromptSegments = computed(() => {
   return segments
 })
 function getMediaForPromptTag(text) {
-  const match = String(text || '').match(/^【?@(视频|图片)(\d+)】?$/)
+  const match = String(text || '').match(/^【?@(视频|图片|音频)(\d+)】?$/)
   if (!match) return null
-  const typeMap = { 视频: 'video', 图片: 'image' }
+  const typeMap = { 视频: 'video', 图片: 'image', 音频: 'audio' }
   const index = Number(match[2])
   return referenceMediaList.value.find(item => item.type === typeMap[match[1]] && item.index === index) || null
 }
 
 function handlePromptTagHover(media, event) {
+  if (media?.type === 'audio' && media.url) {
+    onAudioHoverStart(media.url, event)
+    return
+  }
   if (media?.type === 'video' && media.url) {
     onVideoHoverStart(media.url, event)
     return
@@ -7019,31 +7051,7 @@ function handleRegenerate() {
 
 // 处理键盘事件
 function handleKeyDown(event) {
-  if (showMentionPopup.value) {
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      mentionActiveIndex.value = Math.max(0, mentionActiveIndex.value - 1)
-      return
-    }
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      mentionActiveIndex.value = Math.min(referenceMediaList.value.length - 1, mentionActiveIndex.value + 1)
-      return
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      event.stopPropagation()
-      if (referenceMediaList.value[mentionActiveIndex.value]) {
-        handleMentionSelect(referenceMediaList.value[mentionActiveIndex.value])
-      }
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      showMentionPopup.value = false
-      return
-    }
-  }
+  if (assetPopup.value?.handleKeydown(event)) return
 
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
@@ -7055,13 +7063,6 @@ function handleKeyDown(event) {
     event.preventDefault()
     insertPromptEditorPlainText('\n')
   }
-}
-
-function handlePromptPaste(event) {
-  event.preventDefault()
-  const text = (event.clipboardData || window.clipboardData)?.getData('text/plain') || ''
-  if (!text) return
-  insertPromptEditorPlainText(text)
 }
 
 function insertPromptEditorPlainText(text) {
@@ -7632,7 +7633,7 @@ function removeReferenceImage(index) {
   
   canvasStore.updateNodeData(props.id, {
     imageOrder: currentImages,
-    hasUpstream: currentImages.length > 0 || referenceVideos.value.length > 0
+    hasUpstream: currentImages.length > 0 || referenceVideos.value.length > 0 || referenceAudios.value.length > 0
   })
   
   const edgesToRemove = []
@@ -7657,6 +7658,15 @@ function removeReferenceImage(index) {
   syncPromptMentionsWithMedia({ previousMediaItems })
 }
 
+function removeReferenceAudio(edgeId) {
+  const previousMediaItems = [...referenceMediaList.value]
+  canvasStore.removeEdge(edgeId)
+  canvasStore.updateNodeData(props.id, {
+    hasUpstream: canvasStore.edges.some(edge => edge.target === props.id)
+  })
+  syncPromptMentionsWithMedia({ previousMediaItems })
+}
+
 function removeReferenceVideo(index) {
   const previousMediaItems = [...referenceMediaList.value]
   const currentVideos = [...(referenceVideos.value || [])]
@@ -7665,7 +7675,7 @@ function removeReferenceVideo(index) {
 
   canvasStore.updateNodeData(props.id, {
     videoOrder: currentVideos,
-    hasUpstream: currentVideos.length > 0 || referenceImages.value.length > 0
+    hasUpstream: currentVideos.length > 0 || referenceImages.value.length > 0 || referenceAudios.value.length > 0
   })
 
   const edgesToRemove = []
@@ -7772,6 +7782,12 @@ function handlePromptCompositionEnd(event) {
 
 function handlePromptBeforeInput(event) {
   if (isPromptInputComposing || event?.isComposing) return
+  if (selectPromptMentionForDeletion(event)) {
+    event.preventDefault()
+    showMentionPopup.value = false
+    insertPromptEditorPlainText('')
+    return
+  }
   if (event.inputType !== 'insertText' || typeof event.data !== 'string' || !event.data) return
   if (shouldDeferPromptEditorBoundaryBeforeInputForIme(event)) return
   const editor = event.currentTarget || event.target
@@ -7798,6 +7814,14 @@ function handlePromptBeforeInput(event) {
       nextEditor.focus()
       restorePromptEditorSelection(nextEditor, next.cursor, next.cursor)
       autoResizeTextarea()
+      const active = getActivePromptMentionRange(next.text, next.cursor)
+      if (active) {
+        showMentionPopup.value = true
+        mentionStartPos = active.start
+        mentionEndPos = active.end
+        mentionActiveIndex.value = 0
+        mentionPosition.value = getMentionPopupPosition({ caretRect: getPromptEditorCaretViewportRect(nextEditor) })
+      }
       nextEditor.scrollTop = scrollPosition.scrollTop
       nextEditor.scrollLeft = scrollPosition.scrollLeft
     }
@@ -7815,8 +7839,7 @@ function handlePromptInput(event) {
     promptText.value = text
   }
   autoResizeTextarea()
-  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) ||
-    Array.from(editor.childNodes).some(node => node.nodeType === 1 && node.tagName !== 'SPAN')
+  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) || hasBrokenPromptSegments(editor)
 
   // 当 contenteditable 内容从非空被清空时，浏览器可能已经移除了 Vue 管理的 <span>
   // 子节点（或留下 <br>），导致 Vue 的 vnode 引用失效，下一次 patch 时会抛出
@@ -7862,7 +7885,7 @@ function handlePromptInput(event) {
 
   const atIndex = textBeforeCursor.lastIndexOf('@')
 
-  if (atIndex !== -1 && referenceMediaList.value.length > 0) {
+  if (atIndex !== -1) {
     const query = textBeforeCursor.slice(atIndex + 1)
 
     // 已完成的引用（如 @图片1）不再弹窗
@@ -7874,6 +7897,7 @@ function handlePromptInput(event) {
     if (query.length < 4 && !/\s/.test(query)) {
       showMentionPopup.value = true
       mentionStartPos = atIndex
+      mentionEndPos = cursorIndex
       mentionActiveIndex.value = 0
 
       mentionPosition.value = getMentionPopupPosition({
@@ -7892,7 +7916,7 @@ function handleMentionSelect(media) {
   if (editor && mentionStartPos >= 0) {
     const resolvedMedia = resolveMediaMentionItem(media, referenceMediaList.value)
     const mentionMedia = resolvedMedia || media
-    const tag = `@${normalizeMediaMentionLabel(mentionMedia.label)}`
+    const tag = media.upstream ? '' : `@${normalizeMediaMentionLabel(mentionMedia.label)}`
     const selection = getPromptEditorSelectionRange(editor)
     const currentText = serializePromptEditorContent(editor)
     if (currentText !== promptText.value) {
@@ -7901,14 +7925,14 @@ function handleMentionSelect(media) {
     const result = replacePromptEditorMentionText({
       text: currentText,
       mentionStart: mentionStartPos,
-      caret: selection.start,
+      caret: mentionEndPos >= 0 ? mentionEndPos : selection.start,
       replacement: tag,
-      appendSpace: true
+      appendSpace: !media.upstream
     })
     const scrollPosition = { scrollTop: editor.scrollTop, scrollLeft: editor.scrollLeft }
     promptText.value = result.text
     promptEditorRenderKey.value += 1
-    updatePromptMentionBindings(bindMediaMention(promptMentionBindings.value, mentionMedia))
+    if (!media.upstream) updatePromptMentionBindings(bindMediaMention(promptMentionBindings.value, mentionMedia))
     showMentionPopup.value = false
     mentionStartPos = -1
     nextTick(() => {
@@ -7925,7 +7949,7 @@ function handleMentionSelect(media) {
   insertMediaTag(media)
 }
 
-// ========== 参考图片拖拽排序 ==========
+// ========== 参考素材拖拽排序 ==========
 function handleImageMouseDown(event) {
   event.stopPropagation()
   promptSelectionBeforeReferenceClick.value = capturePromptEditorSelection(promptTextareaRef.value)
@@ -7936,18 +7960,21 @@ function handleReferenceMediaMouseDown(event) {
   promptSelectionBeforeReferenceClick.value = capturePromptEditorSelection(promptTextareaRef.value)
 }
 
-function handleImageDragStart(event, index) {
+function handleRefMediaDragStart(event, index, type) {
   event.stopPropagation()
+  dragSortType.value = type
   dragSortIndex.value = index
   event.dataTransfer.effectAllowed = 'move'
   event.dataTransfer.setData('text/plain', index.toString())
-  event.target.classList.add('dragging')
 }
 
-function handleImageDragOver(event, index) {
+function handleRefMediaDragOver(event, index, type) {
+  if (!dragSortType.value) return
   event.preventDefault()
-  event.dataTransfer.dropEffect = 'move'
-  dragOverIndex.value = index
+  event.stopPropagation()
+  const allowed = dragSortType.value === type
+  event.dataTransfer.dropEffect = allowed ? 'move' : 'none'
+  dragOverIndex.value = allowed ? index : -1
 }
 
 function handleImageDragLeave(event) {
@@ -7956,32 +7983,24 @@ function handleImageDragLeave(event) {
   }
 }
 
-function handleImageDrop(event, dropIndex) {
+function handleRefMediaDrop(event, dropIndex, type) {
+  if (!dragSortType.value) return
   event.preventDefault()
+  event.stopPropagation()
   const dragIndex = dragSortIndex.value
-  
-  if (dragIndex === -1 || dragIndex === dropIndex) {
-    resetDragState()
-    return
-  }
-  
-  const images = [...(referenceImages.value || [])]
-  const [draggedImage] = images.splice(dragIndex, 1)
-  images.splice(dropIndex, 0, draggedImage)
-  
-  canvasStore.updateNodeData(props.id, {
-    imageOrder: images
-  })
-  
+  const sameType = dragSortType.value === type
   resetDragState()
-}
+  if (!sameType || dragIndex === dropIndex) return
 
-function handleImageDragEnd(event) {
-  event.target.classList.remove('dragging')
-  resetDragState()
+  const order = [...(type === 'video' ? referenceVideos.value : referenceImages.value)]
+  if (dragIndex < 0 || dragIndex >= order.length || dropIndex >= order.length) return
+  const [moved] = order.splice(dragIndex, 1)
+  order.splice(dropIndex, 0, moved)
+  canvasStore.updateNodeData(props.id, { [type === 'video' ? 'videoOrder' : 'imageOrder']: order })
 }
 
 function resetDragState() {
+  dragSortType.value = ''
   dragSortIndex.value = -1
   dragOverIndex.value = -1
 }
@@ -8832,9 +8851,19 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             v-for="(video, index) in referenceVideos"
             :key="'video-' + index"
             class="panel-frame-item panel-frame-video panel-frame-clickable"
+            :class="{
+              'drag-over': dragSortType === 'video' && dragOverIndex === index,
+              'dragging': dragSortType === 'video' && dragSortIndex === index
+            }"
+            draggable="true"
             :title="translateUi('uiMessages.m1308d5c1eec5', { value1: (index + 1) })"
             @mousedown="handleReferenceMediaMouseDown"
             @click="insertMediaTag({ type: 'video', index: index + 1, label: `视频${index + 1}` })"
+            @dragstart="handleRefMediaDragStart($event, index, 'video')"
+            @dragover="handleRefMediaDragOver($event, index, 'video')"
+            @dragleave="handleImageDragLeave"
+            @drop="handleRefMediaDrop($event, index, 'video')"
+            @dragend="resetDragState"
             @mouseenter="onVideoHoverStart(video, $event)"
             @mouseleave="onHoverEnd"
           >
@@ -8842,6 +8871,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               v-if="shouldShowReferenceVideoImage(video)"
               :src="getReferenceVideoPreviewSrc(video)"
               class="video-thumb"
+              draggable="false"
               :alt="translateUi('uiMessages.m78361d0df713')"
               loading="lazy"
               decoding="async"
@@ -8865,19 +8895,19 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             :key="img + index"
             class="panel-frame-item"
             :class="{
-              'drag-over': dragOverIndex === index,
-              'dragging': dragSortIndex === index,
+              'drag-over': dragSortType === 'image' && dragOverIndex === index,
+              'dragging': dragSortType === 'image' && dragSortIndex === index,
               'panel-frame-clickable': true
             }"
             draggable="true"
             :title="translateUi('uiMessages.m5b7e1aef10ce', { value1: (index + 1) })"
             @mousedown="handleImageMouseDown"
             @click="insertMediaTag({ type: 'image', index: index + 1, label: `图片${index + 1}` })"
-            @dragstart="handleImageDragStart($event, index)"
-            @dragover="handleImageDragOver($event, index)"
+            @dragstart="handleRefMediaDragStart($event, index, 'image')"
+            @dragover="handleRefMediaDragOver($event, index, 'image')"
             @dragleave="handleImageDragLeave"
-            @drop="handleImageDrop($event, index)"
-            @dragend="handleImageDragEnd"
+            @drop="handleRefMediaDrop($event, index, 'image')"
+            @dragend="resetDragState"
             @mouseenter="onHoverStart(img, $event)"
             @mouseleave="onHoverEnd"
           >
@@ -8886,6 +8916,21 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             <span class="panel-frame-label">{{ index + 1 }}</span>
             <span class="panel-frame-tag-badge">{{ translateUi('uiMessages.m4ce477e5a322', { value1: (index + 1) }) }}</span>
             <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceImage(index)"><X :size="12" aria-hidden="true" /></button>
+          </div>
+          <div
+            v-for="audio in referenceAudios"
+            :key="audio.edgeId"
+            class="panel-frame-item panel-frame-audio panel-frame-clickable"
+            @mousedown="handleReferenceMediaMouseDown"
+            @click="insertMediaTag(audio)"
+            @mouseenter="onAudioHoverStart(audio.url, $event)"
+            @mouseleave="onHoverEnd"
+          >
+            <Music2 :size="18" aria-hidden="true" />
+            <span class="panel-frame-tag-badge">@{{ audio.label }}</span>
+            <button class="panel-frame-remove" :aria-label="'移除' + audio.label" @click.stop="removeReferenceAudio(audio.edgeId)">
+              <X :size="12" aria-hidden="true" />
+            </button>
           </div>
           <!-- 添加按钮（直接点击触发文件选择） -->
           <div 
@@ -8918,7 +8963,8 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             @keydown="handleKeyDown"
             @beforeinput="handlePromptBeforeInput"
             @input="handlePromptInput"
-            @paste="handlePromptPaste"
+            @copy="copyPromptEditorSelection"
+            v-on="promptHistory"
             @compositionstart="handlePromptCompositionStart"
             @compositionend="handlePromptCompositionEnd"
             @focus="autoResizeTextarea"
@@ -8941,10 +8987,15 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               :data-prompt-segment-end="seg.end"
               :data-prompt-mention="seg.isTag ? seg.text : undefined"
               :contenteditable="seg.isTag ? 'false' : undefined"
-            ><PromptMediaTag v-if="seg.isTag" :text="seg.text" :media="seg.media" @mouseenter="handlePromptTagHover(seg.media, $event)" @mouseleave="onHoverEnd" /><template v-else>{{ seg.text }}</template></span>
+            ><PromptMediaTag v-if="seg.isTag" inline :text="seg.text" :media="seg.media" @mouseenter="handlePromptTagHover(seg.media, $event)" @mouseleave="onHoverEnd" /><template v-else>{{ seg.text }}</template></span>
+            <span v-if="promptText.endsWith('\n')" data-prompt-line-end contenteditable="false" aria-hidden="true" style="display: inline-block"></span>
           </div>
         </div>
         <PromptMentionPopup
+          v-if="showMentionPopup && !props.data.readonly"
+          ref="assetPopup"
+          :target-id="props.id"
+          @close="showMentionPopup = false"
           :visible="showMentionPopup"
           :items="referenceMediaList"
           :active-index="mentionActiveIndex"
@@ -10631,6 +10682,13 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   pointer-events: none;
 }
 
+.panel-frame-audio {
+  display: grid;
+  place-items: center;
+  padding-bottom: 12px;
+  color: var(--canvas-text-primary);
+}
+
 .panel-frame-video {
   background: var(--canvas-bg-secondary, #1a1a1a);
 }
@@ -10808,28 +10866,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   color: var(--canvas-text-placeholder, #4a4a4a);
   pointer-events: none;
   white-space: pre-wrap;
-}
-
-.prompt-highlight-segment.is-prompt-tag-slot {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: baseline;
-  box-sizing: border-box;
-  user-select: all;
-  -webkit-user-select: all;
-}
-
-.prompt-highlight-segment.is-prompt-tag-slot :deep(.prompt-media-tag-chip) {
-  flex-shrink: 0;
-}
-
-.prompt-media-tag {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--canvas-text-primary, #fff);
-  border-radius: 3px;
-  padding: 1px 2px;
-  border-bottom: 2px solid rgba(255, 255, 255, 0.45);
-  pointer-events: auto;
 }
 
 /* 提示词框滚动条样式 - 黑白灰风格 */
@@ -12597,7 +12633,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
 }
 
 :root.canvas-theme-light .config-panel-expanded .prompt-input,
-:root.canvas-theme-light .config-panel-expanded .prompt-media-tag,
 :root.canvas-theme-light .config-panel-expanded .model-name,
 :root.canvas-theme-light .config-panel-expanded .model-icon-text {
   color: #1c1917;
@@ -12794,10 +12829,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
 }
 
 :root.canvas-theme-light .image-node .prompt-input {
-  color: #1c1917;
-}
-
-:root.canvas-theme-light .image-node .prompt-media-tag {
   color: #1c1917;
 }
 

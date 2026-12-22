@@ -32,13 +32,13 @@ function menu(config) {
   return { available, modelLookupList, selectedModel }
 }
 
-test('legacy menus stay unchanged and enabled smart ratio is first with a Chinese display label', () => {
+test('legacy menus stay unchanged and enabled smart ratio is first with the Auto label', () => {
   const legacy = menu(undefined).available.value
   assert.deepEqual(legacy.map(r => r.value), defaultValues)
-  assert.equal(legacy[0].displayLabel, '智能比例')
+  assert.equal(legacy[0].displayLabel, 'Auto')
   const configured = menu(['8:1', 'auto', '1:4']).available.value
   assert.deepEqual(configured.map(r => r.value), ['auto', '1:4', '8:1'])
-  assert.equal(configured[0].displayLabel, '智能比例')
+  assert.equal(configured[0].displayLabel, 'Auto')
 })
 
 test('configured strings and objects expose every enabled ratio but never insert smart automatically', () => {

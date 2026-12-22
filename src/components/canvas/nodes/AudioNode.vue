@@ -1,4 +1,5 @@
 <script setup>
+import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { canShowMediaPrompt } from '@/utils/mediaPromptPanel.js'
 import NodeLabelRow from '../NodeLabelRow.vue'
@@ -45,7 +46,7 @@ import { createConfigPanelWheelZoom } from '@/utils/configPanelWheelZoom'
 import { handlePromptWheel as handlePromptWheelEvent } from '@/utils/promptWheel'
 import { buildCanvasSubmitFingerprint, createCanvasDuplicateSubmitGuard } from '@/utils/canvasDuplicateSubmitGuard'
 import { buildPromptSafetyDialog, isPromptSafetyBlockedError } from '@/utils/promptSafetyError'
-import { getPromptEditorSelectionRange, hasPromptEditorOrphanTextNodes, removePromptEditorOrphanTextNodes, restorePromptEditorSelection, serializePromptEditorContent } from '@/utils/promptMention'
+import { copyPromptEditorSelection, selectPromptMentionForDeletion, getActivePromptMentionRange, getMentionPopupPosition, replacePromptEditorMentionText, getPromptEditorSelectionRange, hasBrokenPromptSegments, hasPromptEditorOrphanTextNodes, removePromptEditorOrphanTextNodes, restorePromptEditorSelection, serializePromptEditorContent } from '@/utils/promptMention'
 import { getElementCenterFlowPosition } from '@/utils/canvasConnectionPosition'
 import { watchLeftAddButtonDrag } from '@/utils/canvasLeftAddDrag'
 import MusicTagsSelector from '@/components/canvas/MusicTagsSelector.vue'
@@ -58,6 +59,7 @@ import { registerTask, getTasksByNodeId, removeCompletedTask } from '@/stores/ca
 import { formatVideoNodeErrorMessage } from './video-error-message.js'
 import { useNodeVisibility } from '@/composables/useNodeVisibility'
 import { useImageHoverPreview } from '@/composables/useImageHoverPreview'
+import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VoicePresetPicker from '../VoicePresetPicker.vue'
@@ -1428,8 +1430,54 @@ async function pollMusicStatus(nodeId, taskIds) {
   poll()
 }
 
-// 键盘快捷键
+// 音频提示词引用
+const assetPopup = ref(null)
+const musicMention = ref(null)
+const musicMentionIndex = ref(0)
+const musicMentionItems = computed(() => {
+  if (!speechProvider.value) return inheritedAudioUrl.value
+    ? [{ type: 'audio', label: '音频1', url: inheritedAudioUrl.value }] : []
+  return speechReferenceCards.value.map(card => ({
+    ...card,
+    label: card.tag,
+    sourceId: canvasStore.edges.find(edge => edge.id === card.edgeId)?.source
+  }))
+})
+const musicAssetTypes = computed(() => {
+  // 音频模型每种媒体仅有一个槽位，避免把新文件误绑到已有的 @音频1。
+  if (!speechProvider.value) return inheritedAudioUrl.value ? [] : ['audio']
+  const input = speech.value
+  const types = ['text']
+  if ('image' in input && !input.image && !input.speaker && !input.audio) types.push('image')
+  if ('video' in input && !input.video) types.push('video')
+  if ('audio' in input && !input.audio && !input.image) types.push('audio')
+  return types
+})
+
+function selectMusicMention(item) {
+  const active = musicMention.value
+  if (!active) return
+  const result = replacePromptEditorMentionText({
+    text: musicPrompt.value,
+    mentionStart: active.start,
+    caret: active.end,
+    replacement: item.tag || '@' + item.label,
+    appendSpace: true
+  })
+  musicMention.value = null
+  musicPrompt.value = result.text
+  promptEditorRenderKey.value++
+  nextTick(() => {
+    const editor = promptTextareaRef.value
+    if (!editor) return
+    editor.focus()
+    restorePromptEditorSelection(editor, result.cursor, result.cursor)
+    autoResizeTextarea()
+  })
+}
+
 function handleMusicKeyDown(event) {
+  if (assetPopup.value?.handleKeydown(event)) return
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
     handleGenerateMusic()
@@ -1455,19 +1503,37 @@ function handleMusicCompositionEnd(event) {
   handleMusicInput(event)
 }
 
+function handleMusicBeforeInput(event) {
+  if (isMusicInputComposing || !selectPromptMentionForDeletion(event)) return
+  event.preventDefault()
+  musicMention.value = null
+  insertMusicEditorPlainText('')
+}
+
 function handleMusicInput(event) {
   if (isMusicInputComposing || event?.isComposing) return
   const editor = event.target
   const scrollPosition = { scrollTop: editor.scrollTop, scrollLeft: editor.scrollLeft }
   const selectionRange = getPromptEditorSelectionRange(editor)
   const text = serializePromptEditorContent(editor)
+  const selection = editor.ownerDocument?.getSelection()
+  if (selection?.rangeCount) {
+    const active = getActivePromptMentionRange(text, selectionRange.start, { completedPattern: /^(?:视频|图片|音频|文本)\d/ })
+    musicMentionIndex.value = 0
+    musicMention.value = active && {
+      ...active,
+      position: getMentionPopupPosition({
+        caretRect: selection.getRangeAt(0).getBoundingClientRect(),
+        fallbackRect: editor.getBoundingClientRect()
+      })
+    }
+  }
   const wasNonEmpty = !!musicPrompt.value
   if (text !== musicPrompt.value) {
     musicPrompt.value = text
   }
   autoResizeTextarea()
-  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) ||
-    Array.from(editor.childNodes).some(node => node.nodeType === 1 && node.tagName !== 'SPAN')
+  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) || hasBrokenPromptSegments(editor)
 
   if (wasNonEmpty && !text.trim()) {
     musicPrompt.value = ''
@@ -1751,6 +1817,10 @@ const localLabel = ref(props.data.label || 'Audio')
 const fileInputRef = ref(null)
 const audioRef = ref(null)
 const promptTextareaRef = ref(null)
+const promptHistory = usePromptEditHistory({
+  text: musicPrompt, editor: promptTextareaRef, renderKey: promptEditorRenderKey,
+  closeMenu: () => { musicMention.value = null }
+})
 
 // 播放状态
 const isPlaying = ref(false)
@@ -1849,6 +1919,7 @@ watch(inlineConfigPanel, (panel, _, onCleanup) => {
 
 watch(showConfigPanel, (val) => {
   if (!val) {
+    musicMention.value = null
     isConfigPanelExpanded.value = false
   }
 })
@@ -3268,6 +3339,9 @@ function handleSpeedEditorClickOutside(event) {
             :aria-placeholder="audioPromptPlaceholder"
             @keydown="handleMusicKeyDown"
             @wheel="handlePromptWheel"
+            @copy="copyPromptEditorSelection"
+            v-on="promptHistory"
+            @beforeinput="handleMusicBeforeInput"
             @input="handleMusicInput"
             @compositionstart="handleMusicCompositionStart"
             @compositionend="handleMusicCompositionEnd"
@@ -3286,12 +3360,27 @@ function handleSpeedEditorClickOutside(event) {
               :contenteditable="seg.isTag ? 'false' : undefined"
             ><PromptMediaTag
               v-if="seg.isTag"
+              inline
               :text="seg.text"
               :media="seg.media"
               @mouseenter="handleSpeechReferenceHover(seg.media, $event)"
               @mouseleave="onHoverEnd"
             /><template v-else>{{ seg.text }}</template></span>
+            <span v-if="musicPrompt.endsWith('\n')" data-prompt-line-end contenteditable="false" aria-hidden="true" style="display: inline-block"></span>
           </div>
+          <PromptMentionPopup
+            v-if="musicMention && !props.data.readonly && (musicMentionItems.length || musicAssetTypes.length)"
+            ref="assetPopup"
+            visible
+            :target-id="props.id"
+            :asset-types="musicAssetTypes"
+            :items="musicMentionItems"
+            :active-index="musicMentionIndex"
+            :position="musicMention.position"
+            @select="selectMusicMention"
+            @close="musicMention = null"
+            @update:active-index="musicMentionIndex = $event"
+          />
         </div>
         
         <!-- 控制栏 -->

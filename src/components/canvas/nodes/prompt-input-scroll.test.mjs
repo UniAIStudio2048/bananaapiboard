@@ -25,7 +25,7 @@ for (const [file, handler, value, key, ref] of cases) {
         isPromptInputComposing: false, isMusicInputComposing: false, isLLMInputComposing: false,
         getPromptEditorSelectionRange: () => ({ start: 4, end: 4 }),
         serializePromptEditorContent: () => 'text',
-        hasPromptEditorOrphanTextNodes: () => remount,
+        hasPromptEditorOrphanTextNodes: () => remount, hasBrokenPromptSegments: () => false,
         autoResizeTextarea: () => { editor.scrollTop = 0; editor.scrollLeft = 0 },
         autoResizeLLMInput: () => { editor.scrollTop = 0; editor.scrollLeft = 0 },
         nextTick: callback => callbacks.push(callback),

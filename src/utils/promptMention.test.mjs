@@ -4,11 +4,15 @@ import assert from 'node:assert/strict'
 import {
   applyPromptEditorTextInput,
   applyPromptEditorQueuedTextInput,
+  copyPromptEditorSelection,
+  selectPromptMentionForDeletion,
   getActivePromptMentionRange,
   getEnclosingPromptMention,
   getMentionPopupPosition,
   getMentionPreviewImageSrc,
   hasPromptEditorOrphanTextNodes,
+  hasBrokenPromptSegments,
+  removePromptEditorOrphanTextNodes,
   isPromptEditorSelectionAtMentionBoundary,
   replacePromptEditorMentionText,
   sanitizePromptEditorText,
@@ -88,6 +92,28 @@ test('restores textarea selection to an explicitly captured scroll position', ()
   assert.equal(textarea.scrollLeft, 24)
 })
 
+test('退格和 Delete 只选中光标相邻的引用，并保留已有选区和输入法操作', () => {
+  const mention = value => ({ nodeType: 1, getAttribute: () => value })
+  const first = mention('@图片1')
+  const last = mention('@图片4')
+  const selection = { isCollapsed: true, rangeCount: 1, getRangeAt: () => range }
+  const editor = { ownerDocument: { getSelection: () => selection }, childNodes: [first, last] }
+  let selected
+  const range = { startContainer: editor, startOffset: 2, selectNode: node => { selected = node } }
+  const event = { currentTarget: editor, inputType: 'deleteContentBackward', cancelable: true }
+  assert.equal(selectPromptMentionForDeletion(event), true)
+  assert.equal(selected, last)
+  range.startOffset = 1
+  assert.equal(selectPromptMentionForDeletion(event), true)
+  assert.equal(selected, first)
+  assert.equal(selectPromptMentionForDeletion({ ...event, inputType: 'deleteContentForward' }), true)
+  assert.equal(selected, last)
+  assert.equal(selectPromptMentionForDeletion({ ...event, isComposing: true }), false)
+  assert.equal(selectPromptMentionForDeletion({ ...event, inputType: 'insertText' }), false)
+  selection.isCollapsed = false
+  assert.equal(selectPromptMentionForDeletion(event), false)
+})
+
 test('serializes contenteditable prompt chips back to prompt mention text', () => {
   const text = (value) => ({ nodeType: 3, nodeValue: value })
   const element = (tagName, childNodes = [], attrs = {}) => ({
@@ -109,6 +135,45 @@ test('serializes contenteditable prompt chips back to prompt mention text', () =
   ])
 
   assert.equal(serializePromptEditorContent(root), '参考@视频1和@图片1\n生成')
+})
+
+test('copies only the selected prompt text, restoring mention numbers and excluding thumbnails', () => {
+  const text = nodeValue => ({ nodeType: 3, nodeValue })
+  const mention = value => ({
+    nodeType: 1,
+    getAttribute: name => name === 'data-prompt-mention' ? value : null,
+    childNodes: [text('♪'), text(value.slice(1))]
+  })
+  const image = mention('@图片2')
+  const video = mention('@视频1')
+  const range = {
+    startContainer: text('请参考'),
+    endContainer: text('的动作'),
+    cloneContents: () => ({ nodeType: 11, childNodes: selected })
+  }
+  const selection = { rangeCount: 1, isCollapsed: false, getRangeAt: () => range }
+  const editor = { ownerDocument: { getSelection: () => selection }, contains: node => !!node }
+  const copy = () => {
+    const clipboard = {}
+    copyPromptEditorSelection({
+      currentTarget: editor,
+      clipboardData: { setData: (type, value) => { clipboard[type] = value } },
+      preventDefault: () => { clipboard.prevented = true }
+    })
+    return clipboard
+  }
+
+  let selected = [range.startContainer, image, text('\n和'), video, range.endContainer]
+  assert.deepEqual(copy(), { 'text/plain': '请参考@图片2\n和@视频1的动作', prevented: true })
+  selected = [text('考'), image, text('\n和'), video, text('的')]
+  assert.deepEqual(copy(), { 'text/plain': '考@图片2\n和@视频1的', prevented: true })
+  selected = [video]
+  assert.deepEqual(copy(), { 'text/plain': '@视频1', prevented: true })
+  selection.isCollapsed = true
+  assert.deepEqual(copy(), {})
+  selection.isCollapsed = false
+  range.endContainer = null
+  assert.deepEqual(copy(), {})
 })
 
 test('serializes contenteditable prompt without browser object replacement placeholders', () => {
@@ -163,6 +228,35 @@ test('serializes pasted multiline text node with CRLF as LF only', () => {
     serializePromptEditorContent(root),
     '【第 30 集 片段三】\n0:00-0:15\n画面：@图片1\n台词'
   )
+})
+
+test('手打 @图片4 时保留 Vue 列表两端的空文本锚点，供后续插入引用', () => {
+  const root = { childNodes: [] }
+  const text = nodeValue => ({
+    nodeType: 3, nodeValue,
+    remove() { root.childNodes.splice(root.childNodes.indexOf(this), 1) }
+  })
+  const start = text('')
+  const end = text('')
+  const segment = { nodeType: 1, textContent: '@图片' }
+  root.childNodes.push(start, segment, text('4'), end)
+  assert.equal(hasPromptEditorOrphanTextNodes(root), true)
+  removePromptEditorOrphanTextNodes(root)
+  assert.equal(hasPromptEditorOrphanTextNodes(root), false)
+  assert.deepEqual(root.childNodes, [start, segment, end])
+})
+
+test('退格删除引用时识别丢失的列表锚点或被浏览器删除的中间片段', () => {
+  const anchor = { nodeType: 3, nodeValue: '' }
+  const span = index => ({ nodeType: 1, tagName: 'SPAN', dataset: { promptSegmentIndex: String(index) } })
+  const broken = (...childNodes) => hasBrokenPromptSegments({ childNodes })
+  assert.equal(broken(anchor, span(0), span(1), anchor), false)
+  assert.equal(broken(anchor, span(0), anchor, { nodeType: 8 }), false)
+  assert.equal(broken(anchor, span(0), anchor, { nodeType: 1, dataset: { promptLineEnd: '' } }), true)
+  assert.equal(broken(anchor, span(0)), true)
+  assert.equal(broken(span(0), anchor), true)
+  assert.equal(broken(anchor, span(0), span(2), anchor), true)
+  assert.equal(broken(anchor, { nodeType: 1, tagName: 'BR' }, anchor), true)
 })
 
 test('detects browser-inserted direct text nodes around prompt chips', () => {

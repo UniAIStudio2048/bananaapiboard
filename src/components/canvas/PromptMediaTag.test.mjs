@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const componentPath = join(__dirname, 'PromptMediaTag.vue')
@@ -15,9 +16,35 @@ const audioNodeSource = readFileSync(join(__dirname, 'nodes/AudioNode.vue'), 'ut
 const aiAssistantSource = readFileSync(join(__dirname, 'AIAssistantPanel.vue'), 'utf8')
 const aiAssistantMentionSource = readFileSync(join(__dirname, '../../utils/aiAssistantAttachmentMentions.js'), 'utf8')
 
-test('prompt media tag renders the thumbnail and mention label together as an inline chip that does not float outside its own bounds', () => {
+test('node editors show the original @ text beside a small inline thumbnail and copy as plain text', () => {
+  for (const source of [imageNodeSource, videoNodeSource, textNodeSource, audioNodeSource]) {
+    assert.ok(/<PromptMediaTag\s+[^>]*\binline\b[^>]*:text="seg\.text"[^>]*:media="seg\.media"/.test(source))
+    assert.ok(/contenteditable="true"[\s\S]*?@copy="copyPromptEditorSelection"/.test(source))
+  }
+  assert.doesNotMatch(aiAssistantSource, /<PromptMediaTag\s+[^>]*\binline\b/)
+  assert.match(componentSource, /if \(props\.inline\) return raw/)
+  assert.match(componentSource, /\.prompt-media-inline \.prompt-media-tag-thumb\s*\{[^}]*border-radius:\s*\d+px;/)
+  assert.match(componentSource, /\.prompt-media-tag-chip \.prompt-media-tag-text\s*\{[^}]*font-size:/)
+})
+
+test('inline references distinguish images, video and audio in both themes', () => {
+  assert.match(componentSource, /v-if="inline && media\?\.type === 'audio'"[^>]*>\s*<Music2/)
+  for (const [suffix, dark, light] of [
+    ['', '#d6ad5c', '#8a631a'],
+    ['.is-video', '#73b6ff', '#1d62b5'],
+    ['.is-audio', '#c4a1fc', '#7540b8']
+  ]) {
+    const selector = '.prompt-media-inline' + suffix
+    for (const [theme, color] of [['', dark], [':root.canvas-theme-light ', light]]) {
+      const rule = componentSource.split('\n' + theme + selector + ' {')[1]?.split('}')[0]
+      assert.ok(rule?.includes('color: ' + color), theme + selector)
+    }
+  }
+})
+
+test('the assistant keeps the default chip with a round thumbnail', () => {
   assert.ok(componentSource, 'Expected PromptMediaTag.vue to exist')
-  assert.match(componentSource, /class="prompt-media-tag prompt-media-tag-chip"/)
+  assert.match(componentSource, /inline \? 'prompt-media-inline' : 'prompt-media-tag prompt-media-tag-chip'/)
   assert.match(componentSource, /class="prompt-media-tag-thumb"/)
   assert.match(componentSource, /<span class="prompt-media-tag-text">\{\{ displayText \}\}<\/span>/)
   assert.match(componentSource, /getMentionPreviewImageSrc\(props\.media\)/)
@@ -90,7 +117,7 @@ test('video prompt media chips do not bind click selection handlers on tag eleme
 test('audio music prompt uses the same contenteditable input surface', () => {
   assert.match(audioNodeSource, /contenteditable="true"/)
   assert.match(audioNodeSource, /serializePromptEditorContent/)
-  assert.doesNotMatch(audioNodeSource, /<textarea[\s\S]*ref="promptTextareaRef"/)
+  assert.doesNotMatch(audioNodeSource, /<textarea[^>]*ref="promptTextareaRef"/)
 })
 
 test('migrated prompt editors no longer use legacy media overlays', () => {
@@ -112,6 +139,27 @@ test('migrated prompt editors no longer use legacy media overlays', () => {
 test('prompt media tag still exposes the media prop so hover preview from the parent keeps working', () => {
   assert.match(componentSource, /media:\s*\{\s*type:\s*Object/)
   assert.match(textNodeSource, /<PromptMediaTag[\s\S]*@mouseenter="handlePromptTagHover/)
+})
+
+test('视频引用菜单依次使用可用封面、云端快照和视频帧', () => {
+  const code = popupSource.match(/function videoPoster\(item\) \{[\s\S]*?\n\}/)?.[0]
+  assert.ok(code)
+  const failedPosters = { value: new Set() }
+  const videoPoster = runInNewContext(code + '\nvideoPoster', {
+    failedPosters, getMentionPreviewUrl: item => item.thumbnailUrl || item.url,
+    isBrowserRenderableUrl: url => !!url && !url.startsWith('asset://'),
+    toSameOriginUrl: url => url.replace('https://old.example', ''),
+    getVideoPosterUrl: url => url + '?snapshot'
+  })
+  const item = { url: 'a.mp4', thumbnailUrl: 'https://old.example/api/images/file/a.jpg' }
+  assert.equal(videoPoster(item), '/api/images/file/a.jpg')
+  failedPosters.value.add('/api/images/file/a.jpg')
+  assert.equal(videoPoster(item), 'a.mp4?snapshot')
+  failedPosters.value.add('a.mp4?snapshot')
+  assert.ok(!videoPoster(item))
+  assert.equal(videoPoster({ url: 'b.mp4' }), 'b.mp4?snapshot')
+  assert.match(popupSource, /@error="failedPosters\.add\(/)
+  assert.match(popupSource, /<video[^>]*:src="toSameOriginUrl\(item\.url\)"[^>]*muted[^>]*playsinline/)
 })
 
 test('video prompt media tag falls back to rendering the video source inside the chip', () => {

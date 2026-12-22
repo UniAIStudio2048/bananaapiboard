@@ -96,6 +96,7 @@ import {
 import { buildOrganizationSignature } from '@/utils/canvasOrganization'
 import { getCanvasNodeDownloadName, getCanvasNodeMedia } from '@/utils/canvasDirectory'
 import { getSelectedMediaNodeIds } from '@/utils/canvasBatchDownload'
+import { connectPromptAsset } from '@/utils/promptAssets'
 import { findCanvasReferenceAssetNode, isCanvasReferenceSource } from '@/utils/canvasReferenceSelection'
 import { createCanvasOrganizationPreviewController } from '@/utils/canvasOrganizationPreview'
 import { createCanvasPresentationShortcut } from '@/utils/canvasPresentationShortcut'
@@ -1047,6 +1048,11 @@ function handleAssetInsert(asset, referencePosition = null) {
 // 提供打开资产面板函数给子组件
 provide('openAssetPanel', openAssetPanel)
 provide('openReferencePicker', openReferencePicker)
+provide('connectPromptAsset', (targetId, asset) => {
+  const source = connectPromptAsset(canvasStore, targetId, asset, handleAssetInsert)
+  if (!source) return null
+  return { source, save: () => autoSaveWorkflow({ force: true, reason: 'prompt-asset' }) }
+})
 
 // 切换历史记录面板（打开/关闭）
 function openHistoryPanel() {

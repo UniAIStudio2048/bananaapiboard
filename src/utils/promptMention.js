@@ -106,16 +106,34 @@ function getPromptMentionText(node) {
   return isElementNode(node) ? node.getAttribute('data-prompt-mention') || '' : ''
 }
 
+// Vue 用空文本节点标记 v-for 片段的首尾。移除它们会使手打引用时的插入位置失效。
+function isOrphanPromptText(node) {
+  return node.nodeType === 3 && !!node.nodeValue
+}
+
 export function removePromptEditorOrphanTextNodes(root) {
   if (!root?.childNodes) return
   Array.from(root.childNodes)
-    .filter(node => node.nodeType === 3)
+    .filter(isOrphanPromptText)
     .forEach(node => node.remove())
 }
 
 export function hasPromptEditorOrphanTextNodes(root) {
   if (!root?.childNodes) return false
-  return Array.from(root.childNodes).some(node => node.nodeType === 3 && (node.nodeValue || '') !== '')
+  return Array.from(root.childNodes).some(isOrphanPromptText)
+}
+
+// 原生退格或跨引用替换可能连同片段锚点一起删除 DOM，不能再原地更新旧列表。
+export function hasBrokenPromptSegments(editor) {
+  const nodes = editor.childNodes
+  // 末行占位关闭时 Vue 会保留 v-if 注释。占位开启时重建编辑器，避免浏览器拆分尾段。
+  const last = nodes.length - (nodes[nodes.length - 1]?.nodeType === 8 ? 2 : 1)
+  if (last < 1 || nodes[0].nodeType !== 3 || nodes[last].nodeType !== 3) return true
+  for (let i = 1; i < last; i++) {
+    const node = nodes[i]
+    if (node.tagName !== 'SPAN' || node.dataset.promptSegmentIndex !== String(i - 1)) return true
+  }
+  return false
 }
 
 export function applyPromptEditorTextInput({ text = '', selection, data = '' } = {}) {
@@ -176,6 +194,23 @@ export function getEnclosingPromptMention(root, node) {
     current = current.parentNode
   }
   return null
+}
+
+// 连续的不可编辑引用之间，浏览器原生退格可能插入 <br>。选中目标后由编辑器替换为空文本。
+export function selectPromptMentionForDeletion(event) {
+  const backward = event.inputType === 'deleteContentBackward'
+  if (!backward && event.inputType !== 'deleteContentForward') return false
+  if (!event.cancelable || event.isComposing) return false
+  const editor = event.currentTarget
+  const selection = editor.ownerDocument.getSelection()
+  if (!selection?.rangeCount || !selection.isCollapsed) return false
+
+  const range = selection.getRangeAt(0)
+  if (range.startContainer !== editor) return false
+  const target = editor.childNodes[range.startOffset - (backward ? 1 : 0)]
+  if (!isPromptMentionElement(target)) return false
+  range.selectNode(target)
+  return true
 }
 
 export function isPromptEditorSelectionAtMentionBoundary(root) {
@@ -314,6 +349,20 @@ export function serializePromptEditorContent(root) {
 
   walk(root)
   return text
+}
+
+export function copyPromptEditorSelection(event) {
+  const editor = event.currentTarget
+  const selection = editor.ownerDocument.getSelection()
+  if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return
+
+  const range = selection.getRangeAt(0)
+  if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return
+
+  // 仅序列化选区，按 data-prompt-mention 还原引用，避免复制缩略图和占位图标。
+  const text = serializePromptEditorContent(range.cloneContents())
+  event.clipboardData.setData('text/plain', text)
+  event.preventDefault()
 }
 
 export function getPromptEditorSelectionRange(root) {

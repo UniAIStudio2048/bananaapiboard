@@ -1,8 +1,11 @@
 <template>
-  <span class="prompt-media-tag prompt-media-tag-chip" :class="chipClass">
-    <span class="prompt-media-tag-thumb" :class="thumbClass" aria-hidden="true">
+  <span :class="[inline ? 'prompt-media-inline' : 'prompt-media-tag prompt-media-tag-chip', chipClass]">
+    <span v-if="!inline || media" class="prompt-media-tag-thumb" :class="thumbClass" aria-hidden="true">
+      <span v-if="inline && media?.type === 'audio'" class="prompt-media-tag-fallback">
+        <Music2 :size="13" />
+      </span>
       <img
-        v-if="previewSrc && !hasPreviewError"
+        v-else-if="previewSrc && !hasPreviewError"
         :src="previewSrc"
         alt=""
         loading="lazy"
@@ -25,9 +28,11 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { Music2 } from '@lucide/vue'
 import { getMentionPreviewImageSrc, isBrowserRenderableUrl } from '@/utils/promptMention'
 
 const props = defineProps({
+  inline: Boolean,
   text: { type: String, default: '' },
   media: { type: Object, default: null }
 })
@@ -44,11 +49,11 @@ const thumbClass = computed(() => ({
   'is-audio': props.media?.type === 'audio',
   'is-file': props.media?.type === 'file'
 }))
-const chipClass = computed(() => ({
-  'is-video': props.media?.type === 'video',
-  'is-audio': props.media?.type === 'audio',
-  'is-file': props.media?.type === 'file'
-}))
+const chipClass = computed(() => {
+  if (!props.inline || props.media) return thumbClass.value
+  // 素材加载完成前按引用文字着色，不猜测缩略图。
+  return { 'is-video': /^【?@视频/.test(props.text), 'is-audio': /^【?@音频/.test(props.text) }
+})
 const fallbackIcon = computed(() => {
   if (props.media?.type === 'video') return '▶'
   if (props.media?.type === 'audio') return '♪'
@@ -57,6 +62,7 @@ const fallbackIcon = computed(() => {
 
 const displayText = computed(() => {
   const raw = String(props.text || '')
+  if (props.inline) return raw
   return raw.replace(/^[【\u3010]?@/, '').replace(/[】\u3011]$/, '')
 })
 
@@ -123,7 +129,7 @@ watch(() => props.media?.url, () => {
   background: rgba(64, 64, 66, 0.95);
 }
 
-.prompt-media-tag-text {
+.prompt-media-tag-chip .prompt-media-tag-text {
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
@@ -136,7 +142,43 @@ watch(() => props.media?.url, () => {
   border-color: rgba(0, 0, 0, 0.12);
 }
 
-:root.canvas-theme-light .prompt-media-tag-text {
+:root.canvas-theme-light .prompt-media-tag-chip .prompt-media-tag-text {
   color: #1a1a1a;
+}
+
+.prompt-media-inline {
+  color: #d6ad5c;
+  white-space: nowrap;
+  margin-inline: 2px;
+  cursor: text;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+.prompt-media-inline .prompt-media-tag-thumb {
+  border-radius: 3px;
+  margin-right: 3px;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.prompt-media-inline.is-video {
+  color: #73b6ff;
+}
+
+.prompt-media-inline.is-audio {
+  color: #c4a1fc;
+}
+
+:root.canvas-theme-light .prompt-media-inline {
+  color: #8a631a;
+}
+
+:root.canvas-theme-light .prompt-media-inline.is-video {
+  color: #1d62b5;
+}
+
+:root.canvas-theme-light .prompt-media-inline.is-audio {
+  color: #7540b8;
 }
 </style>

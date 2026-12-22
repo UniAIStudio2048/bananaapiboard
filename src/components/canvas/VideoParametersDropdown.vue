@@ -1,4 +1,5 @@
 <script setup>
+import AspectRatioIcon from './AspectRatioIcon.vue'
 import { t as translateUi } from '@/i18n'
 
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -102,10 +103,6 @@ const durationIndex = computed(() => {
   return Math.max(0, props.durationOptions.findIndex(option => String(option.value) === String(props.duration)))
 })
 
-function getAspectRatioClass(value) {
-  return `ratio-${String(value || '').replace(':', '-')}`
-}
-
 function togglePanel(event) {
   event.stopPropagation()
   if (isOpen.value) {
@@ -165,7 +162,7 @@ onUnmounted(() => document.removeEventListener('mousedown', handleDocumentMouseD
       :aria-expanded="isOpen"
       @click="togglePanel"
     >
-      <span class="video-parameters-trigger-icon" aria-hidden="true"></span>
+      <AspectRatioIcon :ratio="aspectRatio" class="video-parameters-trigger-icon" />
       <span class="video-parameters-trigger-label">{{ triggerLabel }}</span>
       <span class="video-parameters-trigger-arrow" :class="{ open: isOpen }" aria-hidden="true">⌃</span>
     </button>
@@ -219,7 +216,7 @@ onUnmounted(() => document.removeEventListener('mousedown', handleDocumentMouseD
               :class="{ active: option.value === aspectRatio }"
               @click="selectAspectRatio(option.value)"
             >
-              <span class="video-aspect-ratio-icon" :class="getAspectRatioClass(option.value)" aria-hidden="true"></span>
+              <AspectRatioIcon :ratio="option.value" />
               <span>{{ option.displayLabel || option.value }}</span>
             </button>
           </div>
@@ -318,12 +315,9 @@ onUnmounted(() => document.removeEventListener('mousedown', handleDocumentMouseD
 }
 
 .video-parameters-trigger-icon {
-  position: relative;
-  width: 17px;
-  height: 12px;
-  flex: 0 0 auto;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
 }
 
 .video-parameters-trigger-label {
@@ -424,30 +418,6 @@ onUnmounted(() => document.removeEventListener('mousedown', handleDocumentMouseD
   font-weight: 600;
 }
 
-.video-aspect-ratio-icon {
-  display: block;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
-}
-
-.video-aspect-ratio-icon.ratio-16-9 { width: 22px; height: 13px; }
-.video-aspect-ratio-icon.ratio-40-21 { width: 22px; aspect-ratio: 40 / 21; }
-.video-aspect-ratio-icon.ratio-9-16 { width: 12px; height: 22px; }
-.video-aspect-ratio-icon.ratio-1-1 { width: 17px; height: 17px; }
-.video-aspect-ratio-icon.ratio-1-2 { width: 12px; height: 22px; }
-.video-aspect-ratio-icon.ratio-2-1 { width: 22px; height: 12px; }
-.video-aspect-ratio-icon.ratio-2-3 { width: 14px; height: 20px; }
-.video-aspect-ratio-icon.ratio-3-2 { width: 20px; height: 14px; }
-.video-aspect-ratio-icon.ratio-3-4 { width: 14px; height: 19px; }
-.video-aspect-ratio-icon.ratio-4-3 { width: 19px; height: 14px; }
-.video-aspect-ratio-icon.ratio-4-5 { width: 14px; height: 17px; }
-.video-aspect-ratio-icon.ratio-5-4 { width: 17px; height: 14px; }
-.video-aspect-ratio-icon.ratio-9-21 { width: 10px; height: 22px; }
-.video-aspect-ratio-icon.ratio-1-4 { width: 6px; height: 24px; }
-.video-aspect-ratio-icon.ratio-4-1 { width: 24px; height: 6px; }
-.video-aspect-ratio-icon.ratio-1-8 { width: 3px; height: 24px; }
-.video-aspect-ratio-icon.ratio-8-1 { width: 24px; height: 3px; }
-.video-aspect-ratio-icon.ratio-21-9 { width: 22px; height: 10px; }
 
 .video-resolution-grid,
 .video-duration-option-grid {

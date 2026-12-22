@@ -1,4 +1,5 @@
 <script setup>
+import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import NodeLabelRow from '../NodeLabelRow.vue'
 import NodeResultHistory from '../NodeResultHistory.vue'
 import { t as translateUi } from '@/i18n'
@@ -35,7 +36,7 @@ import { useI18n } from '@/i18n'
 import { isTextareaResizeHandlePointer } from '@/utils/promptTextareaResize'
 import { createConfigPanelWheelZoom } from '@/utils/configPanelWheelZoom'
 import { handlePromptWheel as handlePromptWheelEvent } from '@/utils/promptWheel'
-import { applyPromptEditorTextInput, capturePromptEditorSelection, getActivePromptMentionRange, getMentionPopupPosition, getPromptMediaTagCaretIndex, getPromptEditorSelectionRange, hasPromptEditorOrphanTextNodes, isPromptEditorSelectionAtMentionBoundary, removePromptEditorOrphanTextNodes, replacePromptEditorMentionText, restorePromptEditorSelection, serializePromptEditorContent, shouldDeferPromptEditorBoundaryBeforeInputForIme, snapPromptEditorCaretOutOfMention } from '@/utils/promptMention'
+import { applyPromptEditorTextInput, capturePromptEditorSelection, copyPromptEditorSelection, getActivePromptMentionRange, getMentionPopupPosition, getPromptMediaTagCaretIndex, getPromptEditorSelectionRange, hasBrokenPromptSegments, hasPromptEditorOrphanTextNodes, isPromptEditorSelectionAtMentionBoundary, removePromptEditorOrphanTextNodes, replacePromptEditorMentionText, restorePromptEditorSelection, serializePromptEditorContent, shouldDeferPromptEditorBoundaryBeforeInputForIme, snapPromptEditorCaretOutOfMention } from '@/utils/promptMention'
 import { getElementCenterFlowPosition } from '@/utils/canvasConnectionPosition'
 import { watchLeftAddButtonDrag } from '@/utils/canvasLeftAddDrag'
 import { persistNodePromptDraft } from '@/utils/canvasPromptDraft'
@@ -139,6 +140,7 @@ let mentionRange = null // 用于 contenteditable
 let mentionStartPos = 0 // 用于 textarea
 
 // @ 媒体引用弹出相关
+const assetPopup = ref(null)
 const showMediaMentionPopup = ref(false)
 const mediaMentionActiveIndex = ref(0)
 const mediaMentionPosition = ref({ top: 0, left: 0 })
@@ -324,37 +326,17 @@ function handleLLMBeforeInput(event) {
       nextEditor.focus()
       restorePromptEditorSelection(nextEditor, next.cursor, next.cursor)
       autoResizeLLMInput()
+      const active = getActivePromptMentionRange(next.text, next.cursor)
+      if (active) {
+        showMediaMentionPopup.value = true
+        mediaMentionStartPos = active.start
+        mediaMentionEndPos = active.end
+        mediaMentionActiveIndex.value = 0
+        mediaMentionPosition.value = getMentionPopupPosition({ caretRect: getPromptEditorCaretViewportRect(nextEditor) })
+      }
       nextEditor.scrollTop = scrollPosition.scrollTop
       nextEditor.scrollLeft = scrollPosition.scrollLeft
     }
-  })
-}
-
-function handleLLMPaste(event) {
-  event.preventDefault()
-  const text = (event.clipboardData || window.clipboardData)?.getData('text/plain') || ''
-  if (!text) return
-  const editor = llmInputRef.value
-  if (!editor) return
-
-  const currentText = serializePromptEditorContent(editor)
-  if (currentText !== llmInputText.value) {
-    llmInputText.value = currentText
-  }
-  const { start, end } = getPromptEditorSelectionRange(editor)
-  const before = llmInputText.value.slice(0, start)
-  const after = llmInputText.value.slice(end)
-  const scrollPosition = { scrollTop: editor.scrollTop, scrollLeft: editor.scrollLeft }
-  llmInputText.value = before + text + after
-  llmInputRenderKey.value += 1
-  nextTick(() => {
-    const nextEditor = llmInputRef.value || editor
-    cleanOrphanedEditorTextNodes(nextEditor)
-    const nextPos = start + text.length
-    restorePromptEditorSelection(nextEditor, nextPos, nextPos)
-    nextEditor.scrollTop = scrollPosition.scrollTop
-    nextEditor.scrollLeft = scrollPosition.scrollLeft
-    autoResizeLLMInput()
   })
 }
 
@@ -370,8 +352,7 @@ function handleLLMInput(event) {
     llmInputText.value = text
   }
   autoResizeLLMInput()
-  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) ||
-    Array.from(editor.childNodes).some(node => node.nodeType === 1 && node.tagName !== 'SPAN')
+  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) || hasBrokenPromptSegments(editor)
 
   // 当 contenteditable 内容从非空被清空时，浏览器可能已经移除了 Vue 管理的 <span>
   // 子节点（或留下 <br>），导致 Vue 的 vnode 引用失效，下一次 patch 时会抛出
@@ -425,11 +406,12 @@ function handleLLMInput(event) {
       return
     }
 
-    const justTypedAt = event.data === '@'
+    const justTypedAt = !query
     const popupOpenForThisAt = showMediaMentionPopup.value && mediaMentionStartPos === atIndex
 
     if ((justTypedAt || popupOpenForThisAt) && query.length < 4 && !/\s/.test(query)) {
-      if (referenceMediaList.value.length > 0) {
+      mentionQuery.value = query
+      if (!query || referenceMediaList.value.length > 0 || !filteredCharacters.value.length) {
         showMediaMentionPopup.value = true
         mediaMentionStartPos = atIndex
         mediaMentionEndPos = cursorIndex
@@ -444,7 +426,6 @@ function handleLLMInput(event) {
       }
 
       showMentionList.value = true
-      mentionQuery.value = query
       mentionTarget.value = 'llm'
       mentionStartPos = atIndex
       showMediaMentionPopup.value = false
@@ -633,6 +614,15 @@ const showPresetDropdown = ref(false) // 功能预设下拉菜单
 const showLanguageDropdown = ref(false) // 语言下拉菜单
 const showLeftMenu = ref(false) // 左侧快捷操作菜单显示状态
 const llmInputRef = ref(null)
+const promptHistory = usePromptEditHistory({
+  text: llmInputText, editor: llmInputRef, renderKey: llmInputRenderKey,
+  bindings: promptMentionBindings, setBindings: updatePromptMentionBindings,
+  closeMenu: () => {
+    showMediaMentionPopup.value = false
+    showMentionList.value = false
+  }
+})
+
 const promptSelectionBeforeReferenceClick = ref(null)
 const llmConfigPanelRef = ref(null)
 const llmControlsRef = ref(null)
@@ -1606,7 +1596,7 @@ function handleMediaMentionSelect(media) {
   if (editor && mediaMentionStartPos >= 0) {
     const resolvedMedia = resolveMediaMentionItem(media, referenceMediaList.value)
     const mentionMedia = resolvedMedia || media
-    const tag = `@${normalizeMediaMentionLabel(mentionMedia.label)}`
+    const tag = media.upstream ? '' : `@${normalizeMediaMentionLabel(mentionMedia.label)}`
     const selection = getPromptEditorSelectionRange(editor)
     const currentText = serializePromptEditorContent(editor)
     if (currentText !== llmInputText.value) {
@@ -1617,12 +1607,12 @@ function handleMediaMentionSelect(media) {
       mentionStart: mediaMentionStartPos,
       caret: mediaMentionEndPos >= 0 ? mediaMentionEndPos : selection.start,
       replacement: tag,
-      appendSpace: true
+      appendSpace: !media.upstream
     })
     const scrollPosition = { scrollTop: editor.scrollTop, scrollLeft: editor.scrollLeft }
     llmInputText.value = result.text
     llmInputRenderKey.value += 1
-    updatePromptMentionBindings(bindMediaMention(promptMentionBindings.value, mentionMedia))
+    if (!media.upstream) updatePromptMentionBindings(bindMediaMention(promptMentionBindings.value, mentionMedia))
     showMediaMentionPopup.value = false
     mediaMentionEndPos = -1
     mediaMentionStartPos = -1
@@ -1969,31 +1959,7 @@ async function uploadTextNodeLlmMediaItems(items) {
 // 键盘快捷键
 function handleLLMKeyDown(event) {
   // @ 媒体引用弹出导航
-  if (showMediaMentionPopup.value) {
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      mediaMentionActiveIndex.value = Math.max(0, mediaMentionActiveIndex.value - 1)
-      return
-    }
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      mediaMentionActiveIndex.value = Math.min(referenceMediaList.value.length - 1, mediaMentionActiveIndex.value + 1)
-      return
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      event.stopPropagation()
-      if (referenceMediaList.value[mediaMentionActiveIndex.value]) {
-        handleMediaMentionSelect(referenceMediaList.value[mediaMentionActiveIndex.value])
-      }
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      showMediaMentionPopup.value = false
-      return
-    }
-  }
+  if (assetPopup.value?.handleKeydown(event)) return
 
   // 如果提及列表是打开的，处理导航
   if (showMentionList.value) {
@@ -3729,7 +3695,8 @@ onUnmounted(() => {
             @keydown="handleLLMKeyDown"
             @beforeinput="handleLLMBeforeInput"
             @input="handleLLMInput"
-            @paste="handleLLMPaste"
+            @copy="copyPromptEditorSelection"
+            v-on="promptHistory"
             @compositionstart="handleLLMCompositionStart"
             @compositionend="handleLLMCompositionEnd"
             @wheel="handlePromptWheel"
@@ -3750,10 +3717,15 @@ onUnmounted(() => {
               :data-prompt-segment-end="seg.end"
               :data-prompt-mention="seg.isTag ? seg.text : undefined"
               :contenteditable="seg.isTag ? 'false' : undefined"
-            ><PromptMediaTag v-if="seg.isTag" :text="seg.text" :media="seg.media" @mouseenter="handlePromptTagHover(seg.media, $event)" @mouseleave="onHoverEnd" /><template v-else>{{ seg.text }}</template></span>
+            ><PromptMediaTag v-if="seg.isTag" inline :text="seg.text" :media="seg.media" @mouseenter="handlePromptTagHover(seg.media, $event)" @mouseleave="onHoverEnd" /><template v-else>{{ seg.text }}</template></span>
+            <span v-if="llmInputText.endsWith('\n')" data-prompt-line-end contenteditable="false" aria-hidden="true" style="display: inline-block"></span>
           </div>
         </div>
         <PromptMentionPopup
+          v-if="showMediaMentionPopup && !props.data.readonly"
+          ref="assetPopup"
+          :target-id="props.id"
+          @close="showMediaMentionPopup = false"
           :visible="showMediaMentionPopup"
           :items="referenceMediaList"
           :active-index="mediaMentionActiveIndex"
@@ -5012,28 +4984,6 @@ onUnmounted(() => {
   white-space: pre-wrap;
 }
 
-.prompt-highlight-segment.is-prompt-tag-slot {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: baseline;
-  box-sizing: border-box;
-  user-select: all;
-  -webkit-user-select: all;
-}
-
-.prompt-highlight-segment.is-prompt-tag-slot :deep(.prompt-media-tag-chip) {
-  flex-shrink: 0;
-}
-
-.prompt-media-tag {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--canvas-text-primary, #ffffff);
-  border-radius: 3px;
-  padding: 1px 2px;
-  border-bottom: 2px solid rgba(255, 255, 255, 0.45);
-  pointer-events: auto;
-}
-
 /* 提示词框滚动条样式 */
 .llm-input::-webkit-scrollbar {
   width: 6px;
@@ -5738,10 +5688,6 @@ onUnmounted(() => {
 }
 
 :root.canvas-theme-light .text-node .prompt-input {
-  color: #1c1917;
-}
-
-:root.canvas-theme-light .text-node .prompt-media-tag {
   color: #1c1917;
 }
 

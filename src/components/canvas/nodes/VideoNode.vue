@@ -1,4 +1,5 @@
 <script setup>
+import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
 import { useNodeEditorHold } from '../useNodeEditorHold.js'
@@ -75,7 +76,7 @@ import { useNodeVisibility } from '@/composables/useNodeVisibility'
 import { isTextareaResizeHandlePointer } from '@/utils/promptTextareaResize'
 import { createConfigPanelWheelZoom } from '@/utils/configPanelWheelZoom'
 import { handlePromptWheel as handlePromptWheelEvent } from '@/utils/promptWheel'
-import { applyPromptEditorTextInput, capturePromptEditorSelection, getActivePromptMentionRange, getMentionPopupPosition, getPromptMediaTagCaretIndex, getPromptEditorSelectionRange, hasPromptEditorOrphanTextNodes, isBrowserRenderableUrl, isPromptEditorSelectionAtMentionBoundary, removePromptEditorOrphanTextNodes, replacePromptEditorMentionText, restorePromptEditorSelection, sanitizePromptEditorText, serializePromptEditorContent, shouldDeferPromptEditorBoundaryBeforeInputForIme, snapPromptEditorCaretOutOfMention } from '@/utils/promptMention'
+import { applyPromptEditorTextInput, capturePromptEditorSelection, copyPromptEditorSelection, getActivePromptMentionRange, getMentionPopupPosition, getPromptMediaTagCaretIndex, getPromptEditorSelectionRange, hasBrokenPromptSegments, hasPromptEditorOrphanTextNodes, isBrowserRenderableUrl, isPromptEditorSelectionAtMentionBoundary, removePromptEditorOrphanTextNodes, replacePromptEditorMentionText, restorePromptEditorSelection, sanitizePromptEditorText, serializePromptEditorContent, shouldDeferPromptEditorBoundaryBeforeInputForIme, snapPromptEditorCaretOutOfMention } from '@/utils/promptMention'
 import {
   bindMediaMention,
   escapePromptMediaMentions,
@@ -301,7 +302,14 @@ const hasManualPromptTextareaSize = ref(false)
 const promptMentionBindings = ref(props.data.promptMentionBindings || {})
 
 // @ 提及弹出相关
+const assetPopup = ref(null)
 const showMentionPopup = ref(false)
+const promptHistory = usePromptEditHistory({
+  text: promptText, editor: promptTextareaRef, renderKey: promptEditorRenderKey,
+  bindings: promptMentionBindings, setBindings: updatePromptMentionBindings,
+  closeMenu: () => { showMentionPopup.value = false }
+})
+
 const mentionActiveIndex = ref(0)
 const mentionPosition = ref({ top: 0, left: 0 })
 let mentionStartPos = -1
@@ -754,7 +762,7 @@ function updatePromptMentionPopup(text, cursorIndex, editor) {
   const textBeforeCursor = text.slice(0, cursorIndex)
   const atIndex = textBeforeCursor.lastIndexOf('@')
 
-  if (atIndex !== -1 && referenceMediaList.value.length > 0) {
+  if (atIndex !== -1) {
     const query = textBeforeCursor.slice(atIndex + 1)
     if (/^(?:视频|图片|音频)\d/.test(query)) {
       showMentionPopup.value = false
@@ -790,8 +798,7 @@ function handlePromptInput(event) {
   }
   autoResizeTextarea()
   // 检测 DOM 损坏：孤立文本节点或浏览器插入的非 span 包装元素（如 <div>）
-  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) ||
-    Array.from(editor.childNodes).some(node => node.nodeType === 1 && node.tagName !== 'SPAN')
+  const shouldRemountEditor = hasPromptEditorOrphanTextNodes(editor) || hasBrokenPromptSegments(editor)
 
   // 当 contenteditable 内容从非空被清空时，浏览器可能已经移除了 Vue 管理的 <span>
   // 子节点（或留下 <br>），导致 Vue 的 vnode 引用失效，下一次 patch 时会抛出
@@ -1095,7 +1102,7 @@ function handleMentionSelect(media) {
   if (editor && mentionStartPos >= 0) {
     const resolvedMedia = resolveMediaMentionItem(media, referenceMediaList.value)
     const mentionMedia = resolvedMedia || media
-    const tag = `@${normalizeMediaMentionLabel(mentionMedia.label)}`
+    const tag = media.upstream ? '' : `@${normalizeMediaMentionLabel(mentionMedia.label)}`
     const selection = getPromptEditorSelectionRange(editor)
     const currentText = serializePromptEditorContent(editor)
     if (currentText !== promptText.value) {
@@ -1106,12 +1113,12 @@ function handleMentionSelect(media) {
       mentionStart: mentionStartPos,
       caret: mentionEndPos >= 0 ? mentionEndPos : selection.start,
       replacement: tag,
-      appendSpace: true
+      appendSpace: !media.upstream
     })
     const scrollPosition = { scrollTop: editor.scrollTop, scrollLeft: editor.scrollLeft }
     promptText.value = result.text
     promptEditorRenderKey.value += 1
-    updatePromptMentionBindings(bindMediaMention(promptMentionBindings.value, mentionMedia))
+    if (!media.upstream) updatePromptMentionBindings(bindMediaMention(promptMentionBindings.value, mentionMedia))
     showMentionPopup.value = false
     mentionEndPos = -1
     mentionStartPos = -1
@@ -1130,13 +1137,6 @@ function handleMentionSelect(media) {
   mentionEndPos = -1
   mentionStartPos = -1
   insertMediaTag(media)
-}
-
-function handlePromptPaste(event) {
-  event.preventDefault()
-  const text = (event.clipboardData || window.clipboardData)?.getData('text/plain') || ''
-  if (!text) return
-  insertPromptEditorPlainText(text)
 }
 
 function insertPromptEditorPlainText(text) {
@@ -2521,16 +2521,15 @@ const aspectRatios = [
 ]
 
 const availableAspectRatios = computed(() => {
-  const isZh = currentLanguage.value?.startsWith('zh')
   if (seedance25ModeConstraints.value?.ratio) {
     return [{
       value: seedance25ModeConstraints.value.ratio,
-      displayLabel: isZh ? translateUi('uiMessages.m8f1f75950e38') : 'Auto'
+      displayLabel: 'Auto'
     }]
   }
   // multimodal_ref（reference）官方不限制比例：既可选具体宽高比，也可选自适应 adaptive。
   // 在比例列表前补一个「自适应」选项，让用户能显式选 adaptive。
-  const adaptiveOption = { value: 'adaptive', label: isZh ? translateUi('uiMessages.m8f1f75950e38') : 'Auto', displayLabel: isZh ? translateUi('uiMessages.m8f1f75950e38') : 'Auto' }
+  const adaptiveOption = { value: 'adaptive', label: 'Auto', displayLabel: 'Auto' }
   const isMultimodalRef = seedance25ModeConstraints.value?.omniReferenceTaskType === 'reference'
 
   const configuredRatios = currentModelConfig.value?.aspectRatios
@@ -8057,31 +8056,7 @@ function handleVideoReplaceMenuFocusout(event) {
 
 // 处理键盘事件
 function handleKeyDown(event) {
-  if (showMentionPopup.value) {
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      mentionActiveIndex.value = Math.max(0, mentionActiveIndex.value - 1)
-      return
-    }
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      mentionActiveIndex.value = Math.min(referenceMediaList.value.length - 1, mentionActiveIndex.value + 1)
-      return
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      event.stopPropagation()
-      if (referenceMediaList.value[mentionActiveIndex.value]) {
-        handleMentionSelect(referenceMediaList.value[mentionActiveIndex.value])
-      }
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      showMentionPopup.value = false
-      return
-    }
-  }
+  if (assetPopup.value?.handleKeydown(event)) return
 
   // 左右方向键穿越 @引用 标签：禁止光标停在标签内部
   if (
@@ -11613,7 +11588,8 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             @keydown="handleKeyDown"
             @beforeinput="handlePromptBeforeInput"
             @input="handlePromptInput"
-            @paste="handlePromptPaste"
+            @copy="copyPromptEditorSelection"
+            v-on="promptHistory"
             @compositionstart="handlePromptCompositionStart"
             @compositionend="handlePromptCompositionEnd"
             @focus="handlePromptTextareaFocus"
@@ -11637,13 +11613,18 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               :data-prompt-segment-end="seg.end"
               :data-prompt-mention="seg.isTag ? seg.text : undefined"
               :contenteditable="seg.isTag ? 'false' : undefined"
-            ><PromptMediaTag v-if="seg.isTag" :text="seg.text" :media="seg.media" @mouseenter="handlePromptTagHover(seg.media, $event)" @mouseleave="onHoverEnd" /><template v-else>{{ seg.text }}</template></span>
+            ><PromptMediaTag v-if="seg.isTag" inline :text="seg.text" :media="seg.media" @mouseenter="handlePromptTagHover(seg.media, $event)" @mouseleave="onHoverEnd" /><template v-else>{{ seg.text }}</template></span>
+            <span v-if="promptText.endsWith('\n')" data-prompt-line-end contenteditable="false" aria-hidden="true" style="display: inline-block"></span>
           </div>
         </div>
         <div v-if="supportsMediaTags && (referenceVideos.length > 0 || referenceImages.length > 0 || referenceAudios.length > 0)" class="prompt-tag-hint">
           {{ translateUi('uiMessages.m8e89c3ff8b77') }}
         </div>
         <PromptMentionPopup
+          v-if="showMentionPopup && !props.data.readonly"
+          ref="assetPopup"
+          :target-id="props.id"
+          @close="showMentionPopup = false"
           :visible="showMentionPopup"
           :items="referenceMediaList"
           :active-index="mentionActiveIndex"
@@ -15308,7 +15289,6 @@ html.canvas-theme-light .seedance-draft-options button.active {
 }
 
 :root.canvas-theme-light .config-panel-expanded .prompt-input,
-:root.canvas-theme-light .config-panel-expanded .prompt-media-tag,
 :root.canvas-theme-light .config-panel-expanded .model-name,
 :root.canvas-theme-light .config-panel-expanded .model-item-label {
   color: #1c1917;
@@ -15466,10 +15446,6 @@ html.canvas-theme-light .seedance-draft-options button.active {
 :root.canvas-theme-light .video-node .prompt-input {
   color: #1c1917;
   scrollbar-color: rgba(120, 120, 120, 0.5) rgba(200, 200, 200, 0.3);
-}
-
-:root.canvas-theme-light .video-node .prompt-media-tag {
-  color: #1c1917;
 }
 
 :root.canvas-theme-light .video-node .prompt-input.is-empty:empty::before {
@@ -17276,30 +17252,6 @@ html.canvas-theme-light .seedance-draft-options button.active {
   overflow: hidden;
 }
 
-.prompt-highlight-segment.is-prompt-tag-slot {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: baseline;
-  box-sizing: border-box;
-  user-select: all;
-  -webkit-user-select: all;
-}
-
-.prompt-highlight-segment.is-prompt-tag-slot :deep(.prompt-media-tag-chip) {
-  flex-shrink: 0;
-}
-
-/* @标记高亮样式 */
-.prompt-media-tag {
-  /* 深色主题下使用柔和的灰白高亮，而不是明显的紫色 */
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--canvas-text-primary, #fff);
-  border-radius: 3px;
-  padding: 1px 2px;
-  border-bottom: 2px solid rgba(255, 255, 255, 0.45);
-  pointer-events: auto;
-}
-
 /* 提示词标记提示文字 */
 .prompt-tag-hint {
   font-size: 11px;
@@ -17315,11 +17267,6 @@ html.canvas-theme-light .seedance-draft-options button.active {
 :root.canvas-theme-light .video-node .panel-frame-tag-badge {
   background: rgba(0, 0, 0, 0.6);
 }
-:root.canvas-theme-light .video-node .prompt-media-tag {
-  background: rgba(0, 0, 0, 0.06);
-  border-bottom-color: rgba(0, 0, 0, 0.3);
-}
-
 /* 只读预览模式 */
 .config-panel-readonly {
   pointer-events: none;
