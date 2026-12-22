@@ -46,3 +46,34 @@ test('连线吸附只遍历已投影节点，跳过缺失坐标的旧节点，�
   assert.match(source, /nodes: renderedFlowNodes\.value,\s+getHandlePosition: getSnapHandlePosition/)
   assert.match(source, /canvasStore\.saveHistory\(\{ force: true \}\)\s+const connected = canvasStore\.endDragConnection/)
 })
+
+test('加号按下到拖动阈值之间，即使移出悬停区域也保留源节点编辑器', () => {
+  const source = readFileSync(new URL('../components/canvas/CanvasBoard.vue', import.meta.url), 'utf8')
+  const body = source.slice(source.indexOf('function holdConnectionEditor('), source.indexOf('const renderProjectionActiveIds ='))
+  const listeners = new Map()
+  const win = { addEventListener: (k, fn) => listeners.set(k, fn), removeEventListener: k => listeners.delete(k) }
+  const pressed = { value: null }
+  const hold = new Function('window', 'pressedEditorId', body + '\nreturn holdConnectionEditor')(win, pressed)
+  const target = { closest: query => query === '.node-add-btn' ? {} : { dataset: { id: 'node' } } }
+  hold({ button: 1, target })
+  assert.equal(pressed.value, null)
+  for (const release of ['mouseup', 'blur']) {
+    hold({ button: 0, target })
+    assert.equal(pressed.value, 'node')
+    listeners.get(release)()
+    assert.equal(pressed.value, null)
+    assert.equal(listeners.size, 0)
+  }
+  assert.match(source, /@mousedown\.capture="holdConnectionEditor"/)
+  assert.match(source, /ids\.add\(pressedEditorId\.value\)/)
+})
+
+test('总览下临近的端口不抢走直接指向的卡片，空白区域和编组内仍可吸附', async () => {
+  const { resolveOverviewSnap } = await import('./canvasPan.js')
+  const snap = { nodeId: 'near' }
+  assert.equal(resolveOverviewSnap(snap, { id: 'direct' }, 'source'), null)
+  assert.equal(resolveOverviewSnap(snap, { id: 'near' }, 'source'), snap)
+  assert.equal(resolveOverviewSnap(snap, null, 'source'), snap)
+  assert.equal(resolveOverviewSnap(snap, { id: 'source' }, 'source'), snap)
+  assert.equal(resolveOverviewSnap(snap, { id: 'group', type: 'group' }, 'source'), snap)
+})

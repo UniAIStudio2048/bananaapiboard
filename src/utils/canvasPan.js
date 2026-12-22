@@ -19,3 +19,9 @@ export function sampleProjection(previous, { x, y, zoom }, { width, height }, ti
   sample.y += Math.max(-height * 0.08, Math.min(height * 0.08, dy * lead))
   return sample
 }
+
+// 总览下卡片间距可能小于吸附半径，直接命中的卡片优先于相邻端口。
+export function resolveOverviewSnap(snap, pointed, sourceId) {
+  if (pointed && pointed.id !== sourceId && pointed.type !== 'group' && pointed.id !== snap?.nodeId) return null
+  return snap
+}

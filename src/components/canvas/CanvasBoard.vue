@@ -36,7 +36,7 @@ import { t as translateUi } from '@/i18n'
 import { defineAsyncComponent, ref, computed, watch, onMounted, onUnmounted, inject, nextTick, provide } from 'vue'
 import { createBatchedEdge } from './overviewEdge.js'
 import OverviewEdgeCanvas from './OverviewEdgeCanvas.vue'
-import { overviewLevel, sampleProjection } from '@/utils/canvasPan'
+import { overviewLevel, resolveOverviewSnap, sampleProjection } from '@/utils/canvasPan'
 import { BezierEdge, SelectionMode, VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
@@ -721,8 +721,27 @@ function clearActiveDragPositions() {
   if (activeDragNodeIds.value.size > 0) activeDragNodeIds.value = new Set()
 }
 
+// 快速拖出加号时，mouseleave 可能先于越过拖动阈值的 mousemove 到达。
+// 在正式建立连线状态前也要保留加号元素，供节点读取端口中心坐标。
+const pressedEditorId = ref(null)
+function holdConnectionEditor(event) {
+  if (event.button !== 0 || !event.target.closest?.('.node-add-btn')) return
+  const id = event.target.closest('.vue-flow__node')?.dataset.id
+  if (!id) return
+  pressedEditorId.value = id
+  window.addEventListener('mouseup', releaseConnectionEditor, true)
+  window.addEventListener('blur', releaseConnectionEditor)
+}
+
+function releaseConnectionEditor() {
+  pressedEditorId.value = null
+  window.removeEventListener('mouseup', releaseConnectionEditor, true)
+  window.removeEventListener('blur', releaseConnectionEditor)
+}
+
 const renderProjectionActiveIds = computed(() => {
   const ids = new Set()
+  if (pressedEditorId.value) ids.add(pressedEditorId.value)
   const dragSourceId = canvasStore.dragConnectionSource?.nodeId
   if (dragSourceId) ids.add(dragSourceId)
   if (connectStartInfo.value?.nodeId) ids.add(connectStartInfo.value.nodeId)
@@ -3092,7 +3111,7 @@ function handleGlobalDragConnectionMove(event) {
   // flowPositionToScreenPosition 产出容器相对坐标，鼠标同样转为容器基准再比较距离；
   // 视口取 getViewport() 与 screenToFlowPosition 保持同一数据源。
   const containerRect = canvasBoardRef.value?.getBoundingClientRect()
-  const snapTarget = findConnectionSnapTarget({
+  const nearest = findConnectionSnapTarget({
     screenPosition: {
       x: event.clientX - (containerRect?.left || 0),
       y: event.clientY - (containerRect?.top || 0)
@@ -3104,6 +3123,9 @@ function handleGlobalDragConnectionMove(event) {
     snapRadius: CONNECTION_SNAP_RADIUS_PX,
     handleType: isReverseDragConnection() ? 'output' : 'input'
   })
+  const snapTarget = nearest && canvasVirtualization.overviewZoom.value
+    ? resolveOverviewSnap(nearest, findTargetNode(event.target), canvasStore.dragConnectionSource?.nodeId)
+    : nearest
   connectionSnapTarget.value = snapTarget
   canvasStore.updateDragConnectionPosition(snapTarget ? snapTarget.position : flowPos)
 }
@@ -3126,13 +3148,15 @@ function finishDragConnectionAtScreenPosition(screenPos) {
   if (!canvasStore.isDraggingConnection) return
 
   try {
-    // 吸附中的目标优先：即使鼠标未压在节点元素上，松手也直接连接
-    const snapTarget = connectionSnapTarget.value
     const targetElement = document.elementFromPoint(screenPos.x, screenPos.y)
+    const pointed = findTargetNode(targetElement)
+    const sourceNode = canvasStore.nodes.find(n => n.id === canvasStore.dragConnectionSource?.nodeId)
+    const snapTarget = canvasVirtualization.overviewZoom.value
+      ? resolveOverviewSnap(connectionSnapTarget.value, pointed, sourceNode?.id)
+      : connectionSnapTarget.value
     let targetNode = snapTarget
       ? canvasStore.nodes.find(n => n.id === snapTarget.nodeId)
-      : findTargetNode(targetElement)
-    const sourceNode = canvasStore.nodes.find(n => n.id === canvasStore.dragConnectionSource?.nodeId)
+      : pointed
 
     if (shouldTreatTargetAsGroupCanvas({ sourceNode, targetNode })) {
       targetNode = null
@@ -4373,6 +4397,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  releaseConnectionEditor()
   clearNodeHover()
   clearTimeout(_panEndTimer)
   cancelAnimationFrame(viewportRAF)
@@ -4471,6 +4496,7 @@ onUnmounted(() => {
     @pointermove="handleCanvasPointerMove"
     @pointerleave="releaseAddButtonMagnet"
     @dblclick="handleDoubleClick"
+    @mousedown.capture="holdConnectionEditor"
     @mousedown.middle.prevent
     @dragenter="handleFileDragEnter"
     @dragover="handleFileDragOver"
