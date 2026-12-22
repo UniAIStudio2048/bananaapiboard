@@ -1,4 +1,5 @@
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { createSharedComposable, useDocumentVisibility } from '@vueuse/core'
+import { computed, ref, onMounted, onUnmounted, nextTick } from 'vue'
 
 /**
  * 检测画布节点是否在浏览器视口内，用于懒加载节点内的图片/视频等重资源。
@@ -14,6 +15,7 @@ import { ref, onMounted, onUnmounted, nextTick } from 'vue'
  */
 
 // 共享 observer + element → 回调映射
+const usePageVisibility = createSharedComposable(useDocumentVisibility)
 let sharedObserver = null
 const callbacks = new WeakMap()
 
@@ -99,5 +101,6 @@ export function useNodeVisibility(externalRef) {
     }
   })
 
-  return { isVisible, nodeRef }
+  const page = usePageVisibility()
+  return { isVisible: computed(() => page.value !== 'hidden' && isVisible.value), nodeRef }
 }

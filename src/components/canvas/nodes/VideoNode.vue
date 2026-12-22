@@ -11005,9 +11005,10 @@ function toggleFullscreenPlayback() {
           @click="handleVideoWrapperClick"
           @wheel="handleVideoVolumeWheel"
         >
-          <img
+          <CanvasNodeImage
             v-if="videoPosterUrl && !videoPosterFailed"
-            :src="videoPosterUrl"
+            :src="getNodePreviewImageUrl(videoPosterUrl)"
+            :auto-fallback="false"
             class="video-poster-output"
             :alt="translateUi('uiMessages.mcd088db2247a')"
             loading="eager"

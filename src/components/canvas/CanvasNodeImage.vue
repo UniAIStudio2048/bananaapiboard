@@ -22,7 +22,9 @@
  *   - inheritAttrs: false（避免 src 重复绑定）
  *   - 所有 attrs 透传到内部 <img>（class/loading/decoding/alt 等）
  */
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { canvasDisplayUrl, enqueueCanvasImage } from '@/utils/canvasMediaBudget'
+import { selectLodWidth } from '@/utils/lodSelector'
+import { ref, inject, watch, onBeforeUnmount } from 'vue'
 import { onCanvasImageError } from '@/utils/canvasThumbnail'
 
 defineOptions({ inheritAttrs: false })
@@ -37,61 +39,64 @@ const props = defineProps({
 
 const emit = defineEmits(['error', 'load'])
 
-const displaySrc = ref(props.src || '')
+const displaySrc = ref('')
+const zoom = inject('canvasStableZoom', null)
 let preloader = null
+let release = null
 let pendingToken = 0
 
 function cleanupPreloader() {
   if (preloader) {
     preloader.onload = null
     preloader.onerror = null
-    preloader.src = ''
+    preloader.removeAttribute('src')
     preloader = null
   }
+  release?.()
+  release = null
 }
 
 watch(
-  () => props.src,
+  () => {
+    // 已由调用端指定档位的预览保留原宽度，只补齐海外裸对象链接。
+    if (!zoom || props.src?.includes('/cdn-cgi/image/')) return props.src
+    return canvasDisplayUrl(props.src, selectLodWidth({
+      zoom: zoom.value, devicePixelRatio: window.devicePixelRatio
+    }))
+  },
   (next) => {
-    // token 自增，确保过期 promise resolve 时不会错误地切换到旧目标
     const token = ++pendingToken
-
+    cleanupPreloader()
     if (!next) {
       displaySrc.value = ''
-      cleanupPreloader()
       return
     }
     if (next === displaySrc.value) return
-
-    cleanupPreloader()
-
-    // blob: / data: URI 没必要预加载，直接切换
     if (next.startsWith('blob:') || next.startsWith('data:')) {
       displaySrc.value = next
       return
     }
 
-    preloader = new Image()
-    preloader.src = next
-
-    const commit = (ok) => {
-      // token 不一致说明已有更新的 src 在加载，丢弃本次结果
-      if (token !== pendingToken) return
-      cleanupPreloader()
-      displaySrc.value = next
-      if (ok) emit('load')
-    }
-
-    // 优先使用 decode() —— resolve 时表示像素已完全解码到内存，
-    // <img> 切换 src 时浏览器从 decoded cache 直接 paint，无 decode 抖动
-    if (typeof preloader.decode === 'function') {
-      preloader.decode().then(() => commit(true)).catch(() => commit(false))
-    } else {
-      // 老浏览器回退到 onload（功能等效但 paint 时仍可能有 decode 抖动）
-      preloader.onload = () => commit(true)
-      preloader.onerror = () => commit(false)
-    }
-  }
+    release = enqueueCanvasImage(() => {
+      preloader = new Image()
+      preloader.src = next
+      const commit = (ok) => {
+        if (token !== pendingToken) return
+        // 只通过最终 DOM 的 load 转发事件，避免父组件拿到没有尺寸的合成事件。
+        displaySrc.value = next
+        release?.()
+        release = null
+        if (!ok) cleanupPreloader()
+      }
+      if (typeof preloader.decode === 'function') {
+        preloader.decode().then(() => commit(true)).catch(() => commit(false))
+      } else {
+        preloader.onload = () => commit(true)
+        preloader.onerror = () => commit(false)
+      }
+    })
+  },
+  { immediate: true }
 )
 
 onBeforeUnmount(() => {
@@ -105,6 +110,7 @@ function handleError(event) {
 }
 
 function handleLoad(event) {
+  if (event.target.getAttribute('src') === displaySrc.value && !release) cleanupPreloader()
   emit('load', event)
 }
 </script>

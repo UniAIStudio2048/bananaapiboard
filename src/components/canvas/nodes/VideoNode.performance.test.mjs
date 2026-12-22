@@ -61,7 +61,7 @@ assert.match(
 
 assert.match(
   source,
-  /@mouseenter="activateVideoPreview"/,
+  /@mouseenter="[^"]*activateVideoPreview\(\)"/,
   'VideoNode should mount video only after user intent such as hover'
 )
 
@@ -79,7 +79,7 @@ assert.match(
 
 assert.match(
   source,
-  /<img[\s\S]*v-if="videoPosterUrl && !videoPosterFailed"[\s\S]*@error="handleVideoPosterError"/,
+  /<CanvasNodeImage\s+v-if="videoPosterUrl && !videoPosterFailed"[\s\S]*@error="handleVideoPosterError"/,
   'VideoNode should render a lightweight poster image and handle load failures'
 )
 

@@ -53,8 +53,8 @@ assert.match(
 //    commit(false) 内会执行 displaySrc.value = next，但不 emit 'load'
 assert.match(
   source,
-  /const commit = \(ok\) => \{[\s\S]*?displaySrc\.value = next[\s\S]*?if \(ok\) emit\('load'\)/,
-  'commit() must always update displaySrc but only emit load on success, so failed cases still trigger <img @error> fallback'
+  /const commit = \(ok\) => \{[\s\S]*?displaySrc\.value = next[\s\S]*?release/,
+  'commit() must update displaySrc and release the queue slot'
 )
 
 // 5) 必须接上 onCanvasImageError 做原图回退（受 autoFallback prop 控制）
@@ -121,11 +121,11 @@ assert.match(
   'Rendered img must bind the load handler'
 )
 
-// 9) 初始 displaySrc 应等于 props.src（首次渲染不等待）
+// 9) 首次网络加载也要经过共享队列
 assert.match(
   source,
-  /const displaySrc = ref\(props\.src \|\| ''\)/,
-  'Initial displaySrc must equal props.src so first render is immediate, not delayed by preload'
+  /const displaySrc = ref\(''\)[\s\S]*enqueueCanvasImage\([\s\S]*immediate: true/,
+  'Initial network loads must respect the shared queue'
 )
 
 console.log('CanvasNodeImage flicker-prevention tests passed')

@@ -644,6 +644,15 @@ const canvasVirtualization = createCanvasVirtualization({
   boardSize: canvasBoardSize,
   bufferRatio: 1.25
 })
+// 初次 fitView 前先展示轻量媒体，避免按默认 100% 缩放发起整批下载。
+const initialFitPending = ref(true)
+canvasVirtualization.selectedIds = virtualizationSelectedIds
+canvasVirtualization.overviewZoom = computed(() => {
+  if (!canvasVirtualization.isEnabled.value) return 0
+  if (initialFitPending.value) return 0.1
+  const zoom = canvasStore.viewport?.zoom || 1
+  return zoom <= 0.32 ? zoom : 0
+})
 provide('canvasVirtualization', canvasVirtualization)
 
 // 🚀 性能模式注入：让节点组件按性能档位自适应渲染
@@ -4265,6 +4274,7 @@ onMounted(() => {
   const initViewport = () => {
     try {
       fitView({ padding: 0.2, minZoom: MIN_ZOOM, maxZoom: MAX_ZOOM })
+      initialFitPending.value = false
       console.log('[CanvasBoard] 视口初始化完成')
     } catch (e) {
       console.warn('[CanvasBoard] fitView 失败，重试中...', e)

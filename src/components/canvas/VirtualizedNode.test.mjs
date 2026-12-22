@@ -53,4 +53,8 @@ assert.ok(
   'NodeShell 严禁调用 useCanvasStore() 或 useVueFlow()'
 )
 
+
+// 通过快捷键、目录或画布事件选中时，Vue Flow 的 selected 可能稍后才同步。
+assert.match(src, /virtualization\.selectedIds\.value\.has\(props.id\)/)
+
 console.log('VirtualizedNode contract tests passed')

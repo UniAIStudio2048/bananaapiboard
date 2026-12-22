@@ -25,6 +25,8 @@
  */
 import { defineComponent, h, inject, computed } from 'vue'
 import NodeShell from './NodeShell.vue'
+import MediaOverview from './MediaOverview.vue'
+import { canUseOverview } from '@/utils/canvasMediaBudget'
 
 // Vue Flow 传给自定义节点的标准 props 列表
 // 来源：@vue-flow/core/src/types/node.ts NodeProps
@@ -105,6 +107,10 @@ export function createVirtualizedNodeType(RealComponent, options = {}) {
           })
         }
 
+        const zoom = virtualization?.overviewZoom?.value
+        if (!alwaysReal && zoom && !virtualization.selectedIds.value.has(props.id) && canUseOverview(props)) {
+          return h(MediaOverview, { type: props.type, data: props.data, zoom })
+        }
         return h(RealComponent, passthrough, slots)
       }
     }
