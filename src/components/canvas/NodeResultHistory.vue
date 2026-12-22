@@ -1,4 +1,5 @@
 <script setup>
+import { useNodeEditorHold } from './useNodeEditorHold.js'
 import { computed, inject, ref, useId, watch } from 'vue'
 import { FileText, Film, History, Music2 } from '@lucide/vue'
 import { useCanvasStore } from '@/stores/canvas'
@@ -10,6 +11,7 @@ const persistNodeResult = inject('persistNodeResult', null)
 const panelId = useId()
 const panel = ref(null)
 const open = ref(false)
+useNodeEditorHold(props.id, open)
 const trigger = ref(null)
 const node = computed(() => ({ id: props.id, type: props.kind, data: props.data }))
 const versions = computed(() => getResultVersions(node.value))
@@ -54,7 +56,7 @@ function restore(version) {
   <button v-if="versions.length" ref="trigger" type="button" class="history-trigger nodrag nopan"
     :class="kind" title="节点历史" aria-label="节点历史" aria-haspopup="dialog"
     :popovertarget="panelId" :aria-expanded="open"
-    @pointerdown.stop @mousedown.stop @dblclick.stop @click.stop>
+    @keydown.esc.stop="panel?.hidePopover()" @pointerdown.stop @mousedown.stop @dblclick.stop @click.stop>
     <History :size="17" />
   </button>
   <Teleport to="body">

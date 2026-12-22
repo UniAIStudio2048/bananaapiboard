@@ -39,3 +39,22 @@ test('无 decode 的浏览器等到图片加载完再释放名额', async () => 
   stop()
   assert.equal(img.onload, null)
 })
+
+test('同素材切换清晰度，原图保留到下一档解码完成；取消后不允许迟到覆盖', async () => {
+  let finish
+  const img = { src: 'old', removeAttribute() { this.src = '' } }
+  const loader = { decode: () => new Promise(resolve => { finish = resolve }) }
+  const stop = loadOverviewImage(img, 'next', () => '', () => loader)
+  assert.equal(img.src, 'old')
+  assert.equal(loader.src, 'next')
+  finish()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(img.src, 'next')
+  stop(true)
+  assert.equal(img.src, 'next')
+  const cancel = loadOverviewImage(img, 'late', () => '', () => loader)
+  cancel()
+  finish()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(img.src, '')
+})

@@ -74,6 +74,8 @@ import {
 import { getMovedGroupChildPositions, getNodeDropGroupId } from '@/utils/canvasGroupMovement'
 import { getDraggedNodeFinalPositions, getDraggedNodeDropPosition } from '@/utils/canvasDragPositions'
 import { projectCanvasRenderState } from '@/utils/canvasRenderProjection.js'
+import { getCanvasViewportBounds } from '@/utils/canvasRenderProjection.js'
+import { dropNodeImage } from './dropNodeImage.js'
 import { getMiniMapPointerPosition } from '@/utils/canvasMiniMapPointer.js'
 import { getAddButtonFollowOffset } from '@/utils/addButtonMagnet.js'
 import { CONNECT_TILT_CARD_SELECTOR, getConnectionHoverTilt } from '@/utils/connectionHoverTilt.js'
@@ -721,6 +723,10 @@ function clearActiveDragPositions() {
   if (activeDragNodeIds.value.size > 0) activeDragNodeIds.value = new Set()
 }
 
+const editorHolds = ref(new Map())
+provide('canvasEditorHolds', editorHolds.value)
+provide('canvasGroupExecutors', canvasStore.groupExecutors)
+
 // 快速拖出加号时，mouseleave 可能先于越过拖动阈值的 mousemove 到达。
 // 在正式建立连线状态前也要保留加号元素，供节点读取端口中心坐标。
 const pressedEditorId = ref(null)
@@ -742,6 +748,11 @@ function releaseConnectionEditor() {
 const renderProjectionActiveIds = computed(() => {
   const ids = new Set()
   if (pressedEditorId.value) ids.add(pressedEditorId.value)
+  for (const id of editorHolds.value.values()) ids.add(id)
+  for (const state of Object.values(canvasStore.groupExecutionState)) {
+    if (state.tabId !== canvasStore.activeTabId) continue
+    for (const id of state.currentNodes) ids.add(id)
+  }
   const dragSourceId = canvasStore.dragConnectionSource?.nodeId
   if (dragSourceId) ids.add(dragSourceId)
   if (connectStartInfo.value?.nodeId) ids.add(connectStartInfo.value.nodeId)
@@ -750,21 +761,30 @@ const renderProjectionActiveIds = computed(() => {
 })
 
 canvasVirtualization.activeIds = renderProjectionActiveIds
-canvasVirtualization.hoveredId = ref(null)
+const hoverCandidate = ref(null)
+canvasVirtualization.hoveredId = computed(() =>
+  isViewportMoving.value || isPanning.value || props.editReadonly ? null : hoverCandidate.value
+)
+watch(() => canvasStore.activeTabId, clearNodeHover)
 let hoverTimer
 function clearNodeHover() {
   clearTimeout(hoverTimer)
-  canvasVirtualization.hoveredId.value = null
+  hoverCandidate.value = null
 }
 
 function prepareNodeEditor({ node }) {
   clearNodeHover()
   if (props.editReadonly || !canvasVirtualization.overviewZoom.value) return
   hoverTimer = setTimeout(() => {
-    if (!isViewportMoving.value && !isPanning.value) canvasVirtualization.hoveredId.value = node.id
+    hoverCandidate.value = node.id
   }, 110)
 }
 
+const miniMapViewportBounds = computed(() => getCanvasViewportBounds({
+  viewport: canvasStore.viewport,
+  containerRect: canvasBoardSize.value,
+  bufferRatio: 1
+}))
 const RENDER_PROJECTION_THRESHOLD = 220
 const EMPTY_RENDER_PROJECTION_IDS = new Set()
 const renderProjection = computed(() => {
@@ -4093,6 +4113,14 @@ async function handleFileDrop(event) {
   const files = event.dataTransfer?.files
   if (!files || files.length === 0) return
   
+  const card = event.target.closest?.('.media-overview[data-image-node]')
+  if (card) {
+    const id = card.closest('.vue-flow__node')?.dataset.id
+    const node = canvasStore.nodes.find(n => n.id === id)
+    if (node && !node.data?.readonly) await dropNodeImage(canvasStore, id, files[0])
+    return
+  }
+
   // 处理每个文件
   let offsetX = 0
   let offsetY = 0
@@ -4717,7 +4745,7 @@ onUnmounted(() => {
       <CanvasMiniMapOverview
         v-else-if="showCanvasMiniMap && renderProjection.enabled"
         :items="renderProjection.minimapItems"
-        :viewport-bounds="renderProjection.viewportBounds"
+        :viewport-bounds="miniMapViewportBounds"
         :width="220"
         :height="150"
         @click="handleMiniMapClick"

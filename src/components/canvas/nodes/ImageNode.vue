@@ -1,4 +1,8 @@
 <script setup>
+import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
+import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
+import { dropNodeImage } from '../dropNodeImage.js'
+import { useNodeEditorHold } from '../useNodeEditorHold.js'
 import NodeResultHistory from '../NodeResultHistory.vue'
 import { formatResolution } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi } from '@/i18n'
@@ -177,15 +181,18 @@ async function restoreDigitalHumanAssetReference() {
   if (!assetId) return
 
   try {
+    const current = captureNodeWrite(canvasStore, props.id, data => data.assetId)
     const result = await getAsset(assetId, { nodeMount: true })
+    const latest = current()
+    if (!latest?.fromAsset || latest.assetId !== assetId || isHeygenDigitalHumanReference.value) return
     const asset = result?.asset
     if (asset?.type !== 'digital-human') return
     const metadata = typeof asset.metadata === 'string'
       ? (() => { try { return JSON.parse(asset.metadata) } catch { return {} } })()
       : (asset.metadata || {})
-    const nodeMetadata = typeof props.data?.metadata === 'string'
-      ? (() => { try { return JSON.parse(props.data.metadata) } catch { return {} } })()
-      : (props.data?.metadata || {})
+    const nodeMetadata = typeof latest.metadata === 'string'
+      ? (() => { try { return JSON.parse(latest.metadata) } catch { return {} } })()
+      : (latest.metadata || {})
 
     canvasStore.updateNodeData(props.id, {
       metadata: {
@@ -6670,6 +6677,7 @@ async function handleGenerate(options = {}) {
       if (hasOwnData) {
         console.log(`[ImageNode] 编组执行：节点 ${props.id} 为输入节点，已有数据，标记完成`)
         canvasStore.updateNodeData(props.id, { status: 'completed' })
+        return 'completed'
       } else {
         console.log(`[ImageNode] 编组执行跳过节点 ${props.id}：无提示词且无参考图`)
         canvasStore.updateNodeData(props.id, { status: 'skipped' })
@@ -7391,15 +7399,7 @@ watch(showLeftMenu, (newValue) => {
   }
 })
 
-// 监听编组整组执行触发
-watch(() => props.data.executeTriggered, (newVal, oldVal) => {
-  if (newVal && newVal !== oldVal && props.data.triggeredByGroup) {
-    // 由编组触发的执行
-    console.log(`[ImageNode] 编组触发执行: ${props.id}`)
-    // 调用已有的 handleGenerate 方法，传入编组模式标记
-    handleGenerate({ fromGroup: true })
-  }
-})
+useGroupExecutor(props.id, () => handleGenerate({ fromGroup: true }))
 
 // 关闭左侧菜单
 function closeLeftMenu() {
@@ -8073,38 +8073,13 @@ async function handleDrop(event) {
   isDragOver.value = false
   dragCounter.value = 0
   
-  const files = event.dataTransfer?.files
-  if (!files || files.length === 0) return
-  
-  const file = files[0]
-  
-  // 检查是否为图片文件
-  if (!file.type.startsWith('image/')) {
-    await showAlert(translateUi('uiMessages.m52f1d4e0eb9e'), translateUi('common.info'))
-    return
-  }
-  
-  try {
-    const imageUrl = await uploadImageFile(file)
-    
-    // 更新节点图片
-    canvasStore.updateNodeData(props.id, {
-      nodeRole: 'source',
-      sourceImages: [imageUrl]
-    })
-    
-    // 同时更新下游节点的参考图
-    const edges = canvasStore.edges.filter(e => e.source === props.id)
-    edges.forEach(edge => {
-      canvasStore.updateNodeData(edge.target, {
-        referenceImages: [imageUrl]
-      })
-    })
-  } catch (error) {
-    console.error('[ImageNode] 拖拽上传失败:', error)
-    await showAlert(translateUi('canvas.imageNode.uploadFailed'), translateUi('common.error'))
-  }
+  if (props.data?.readonly || event.currentTarget?.closest('.is-edit-readonly')) return
+  await dropNodeImage(canvasStore, props.id, event.dataTransfer?.files?.[0])
 }
+
+useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
+  showPreviewModal.value || showImageEditor.value || showLayerEditor.value ||
+  showPanoramaPreview.value || showImagePresetDialog.value)
 </script>
 
 <template>

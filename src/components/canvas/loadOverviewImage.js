@@ -1,34 +1,42 @@
 import { enqueueCanvasImage } from '../../utils/canvasMediaBudget.js'
 
-// 总览尺寸固定，直接在最终显示的元素上解码，不再为每张小图创建预加载器。
-export function loadOverviewImage(img, url, originalUrl) {
+// 首次展示直接在原元素解码；同一素材切档时，等新图就绪再替换旧图。
+export function loadOverviewImage(img, url, originalUrl, createImage = () => new Image()) {
   let cancelled = false
-  async function load(src) {
-    if (typeof img.decode === 'function') {
-      img.src = src
-      return img.decode()
+  let target
+  function load(src) {
+    if (typeof target.decode === 'function') {
+      target.src = src
+      return target.decode()
     }
     return new Promise((resolve, reject) => {
-      img.onload = resolve
-      img.onerror = reject
-      img.src = src
+      target.onload = resolve
+      target.onerror = reject
+      target.src = src
     })
   }
   const release = enqueueCanvasImage(async () => {
+    target = img.src ? createImage() : img
+    let src = url
     try {
-      await load(url)
-    } catch {
-      if (cancelled) return
-      const original = originalUrl(url)
-      if (original && original !== url) await load(original).catch(() => {})
+      try {
+        await load(src)
+      } catch {
+        if (cancelled || target !== img) return
+        src = originalUrl(url)
+        if (!src || src === url) return
+        await load(src).catch(() => {})
+      }
+      if (!cancelled && target !== img) img.src = src
     } finally {
       release()
     }
   })
-  return () => {
+  return (keepCurrent = false) => {
     cancelled = true
-    img.onload = img.onerror = null
-    img.removeAttribute('src')
+    if (target) target.onload = target.onerror = null
+    if (target && target !== img) target.removeAttribute?.('src')
+    if (!keepCurrent) img.removeAttribute('src')
     release()
   }
 }

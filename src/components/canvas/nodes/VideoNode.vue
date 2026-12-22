@@ -1,4 +1,7 @@
 <script setup>
+import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
+import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
+import { useNodeEditorHold } from '../useNodeEditorHold.js'
 import NodeResultHistory from '../NodeResultHistory.vue'
 import { formatResolution } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
@@ -3885,9 +3888,11 @@ const heygenPointsCost = computed(() => {
 
 async function loadHeygenChannels() {
   try {
+    const current = captureNodeWrite(canvasStore, props.id, data => data.heygenChannelId)
     const result = await getDigitalHumanChannels({ nodeMount: true })
     heygenChannels.value = result.channels || []
-    if (!props.data?.heygenChannelId && !isDigitalHumanMode.value && heygenChannels.value[0]) {
+    const latest = current()
+    if (latest && !latest.heygenChannelId && !isDigitalHumanMode.value && heygenChannels.value[0]) {
       canvasStore.updateNodeData(props.id, { heygenChannelId: heygenChannels.value[0].id })
     }
   } catch (error) {
@@ -5334,13 +5339,7 @@ watch(generationMode, (newMode) => {
   }
 }, { immediate: true })
 
-// 监听编组整组执行触发
-watch(() => props.data.executeTriggered, (newVal, oldVal) => {
-  if (newVal && newVal !== oldVal && props.data.triggeredByGroup) {
-    console.log(`[VideoNode] 编组触发执行: ${props.id}`)
-    handleGenerate()
-  }
-})
+useGroupExecutor(props.id, handleGenerate)
 
 // ========== URL 可访问性处理（确保 AI 模型可访问参考图片） ==========
 
@@ -10817,6 +10816,11 @@ function toggleFullscreenPlayback() {
   if (video.paused || video.ended) video.play().catch(() => {})
   else video.pause()
 }
+
+useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
+  isFullscreenPreview.value || showFrameCrop.value || showSegmentClip.value ||
+  showVideoReplacementPicker.value || showVideoToolModal.value || showClipEditor.value ||
+  showKeyframeEditor.value || showAnalysisDialog.value)
 </script>
 
 <template>

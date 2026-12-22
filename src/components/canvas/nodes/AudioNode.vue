@@ -1,4 +1,5 @@
 <script setup>
+import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import NodeResultHistory from '../NodeResultHistory.vue'
 import { t as translateUi } from '@/i18n'
 
@@ -2737,13 +2738,7 @@ async function applyPlaybackRate(downloadOnComplete = false) {
   }
 }
 
-// 监听编组整组执行触发
-watch(() => props.data.executeTriggered, (newVal, oldVal) => {
-  if (newVal && newVal !== oldVal && props.data.triggeredByGroup) {
-    console.log(`[AudioNode] 编组触发执行: ${props.id}`)
-    handleGenerateMusic()
-  }
-})
+useGroupExecutor(props.id, handleGenerateMusic)
 
 function handleSpeedEditorClickOutside(event) {
   if (!event.target.closest('.speed-editor') && !event.target.closest('.speed-toolbar-btn')) {

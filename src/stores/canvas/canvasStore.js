@@ -3,7 +3,8 @@
  * 管理节点、连线、视口状态等
  */
 import { defineStore } from 'pinia'
-import { ref, computed, watch, toRaw, nextTick } from 'vue'
+import { ref, computed, watch, toRaw, nextTick, shallowReactive } from 'vue'
+import { runGroupNode, waitForGroupExecutor } from './groupNodeExecution.js'
 import { useVueFlow } from '@vue-flow/core'
 import { t } from '@/i18n'
 import { useTeamStore } from '@/stores/team'
@@ -1903,7 +1904,7 @@ export const useCanvasStore = defineStore('canvas', () => {
   }
   
   /**
-   * 创建骨架节点（剥离媒体数据，加快首次渲染）
+   * 克隆工作流数据，避免运行时状态影响原始数据
    * 复用于 loadWorkflow 和 createTab
    */
   function safeDeepClone(obj) {
@@ -1968,24 +1969,7 @@ export const useCanvasStore = defineStore('canvas', () => {
           delete skeletonNode.data._lostReason
         }
       
-        const hasMediaData = skeletonNode.data && (
-          skeletonNode.data.sourceImages?.length > 0 ||
-          skeletonNode.data.output?.url ||
-          skeletonNode.data.output?.urls?.length > 0
-        )
-      
-        if (hasMediaData) {
-          skeletonNode.data._mediaLoading = true
-          skeletonNode.data._originalMedia = {
-            sourceImages: skeletonNode.data.sourceImages,
-            output: skeletonNode.data.output
-          }
-          skeletonNode.data.sourceImages = []
-          if (skeletonNode.data.output) {
-            skeletonNode.data.output = { ...skeletonNode.data.output, url: null, urls: [] }
-          }
-        }
-      
+        // 只保留媒体引用。图片下载由视口投影和并发队列控制。
         return skeletonNode
       })
   }
@@ -2010,48 +1994,22 @@ export const useCanvasStore = defineStore('canvas', () => {
     })
   }
 
-  /**
-   * 异步分批恢复节点的媒体数据
-   * 在骨架渲染后调用，避免大量媒体数据一次性加载导致卡顿
-   */
+  // 兼容旧会话保存的骨架节点，同步恢复以免切换标签后按相同 ID 写错节点。
   function asyncRestoreMedia() {
-    const nodesWithMedia = nodes.value.filter(n => n.data?._mediaLoading)
-    if (nodesWithMedia.length === 0) return
-    
-    const loadMediaBatch = (startIndex) => {
-      const batchSize = 5
-      const endIndex = Math.min(startIndex + batchSize, nodesWithMedia.length)
-      
-      for (let i = startIndex; i < endIndex; i++) {
-        const node = nodesWithMedia[i]
-        const targetNode = nodes.value.find(n => n.id === node.id)
-        if (targetNode && node.data._originalMedia) {
-          const isRegenerating = ['processing', 'pending'].includes(String(targetNode.data?.status || '').toLowerCase())
-          Object.assign(targetNode.data, {
-            sourceImages: node.data._originalMedia.sourceImages || [],
-            ...(!isRegenerating ? { output: node.data._originalMedia.output || targetNode.data.output } : {}),
-            _mediaLoading: false
-          })
-          delete targetNode.data._originalMedia
-        }
+    for (const node of nodes.value) {
+      const data = node.data
+      const media = data?._originalMedia
+      if (!data?._mediaLoading || !media) continue
+      const isRegenerating = ['processing', 'pending', 'running', 'queued'].includes(String(data.status || '').toLowerCase())
+      if (!data.sourceImages?.length) data.sourceImages = media.sourceImages || []
+      if (!isRegenerating && !data.output?.url && !data.output?.urls?.length && media.output) {
+        data.output = media.output
       }
-      
-      if (endIndex < nodesWithMedia.length) {
-        requestAnimationFrame(() => {
-          setTimeout(() => loadMediaBatch(endIndex), 150)
-        })
-      }
+      data._mediaLoading = false
+      delete data._originalMedia
     }
-    
-    requestAnimationFrame(() => {
-      setTimeout(() => loadMediaBatch(0), 200)
-    })
   }
 
-  /**
-   * 加载工作流（优化版：骨架先行，媒体异步加载）
-   * 策略：先显示节点结构，然后异步加载图片/视频，提升流畅度
-   */
   function loadWorkflow(workflow) {
     const workflowNodes = workflow.nodes || []
     const workflowEdges = workflow.edges || []
@@ -2337,7 +2295,7 @@ export const useCanvasStore = defineStore('canvas', () => {
     
     const tabId = generateTabId()
     
-    // 有工作流数据时使用骨架加载策略，剥离媒体数据加快首次渲染
+    // 清理节点运行时状态，保留媒体引用
     const rawNodes = workflow?.nodes || []
     let tabNodes = rawNodes
     let needsMediaRestore = false
@@ -2373,7 +2331,7 @@ export const useCanvasStore = defineStore('canvas', () => {
     workflowTabs.value.push(tab)
     switchToTab(tabId)
     
-    // 骨架渲染后异步恢复媒体数据
+    // 兼容旧版骨架数据
     if (needsMediaRestore) {
       nextTick(() => asyncRestoreMedia())
     }
@@ -3011,7 +2969,9 @@ export const useCanvasStore = defineStore('canvas', () => {
   // 停止信号: { [groupId]: true } 用于中断执行
   const groupExecutionAbort = ref({})
 
-  // 不可执行的节点类型（没有 executeTriggered watch，或纯输入节点无需执行）
+  const groupExecutors = shallowReactive(new Map())
+
+  // 纯输入节点和容器不需要执行
   const NON_EXECUTABLE_TYPES = new Set([
     'text-input', 'text',
     'image-input',
@@ -3090,89 +3050,6 @@ export const useCanvasStore = defineStore('canvas', () => {
   }
 
   /**
-   * 触发单个节点执行
-   * 通过更新节点 data 中的 executeTriggered 标记通知节点组件
-   */
-  function triggerNodeExecution(nodeId) {
-    updateNodeData(nodeId, {
-      executeTriggered: Date.now(),
-      triggeredByGroup: true
-    })
-  }
-
-  /**
-   * 等待节点执行完成
-   * 通过 watch 节点 data.status 变化来判断
-   * 返回 Promise，resolve 时携带最终状态
-   */
-  function waitForNodeCompletion(nodeId, groupId, timeoutMs = 900000) {
-    return new Promise((resolve) => {
-      const node = nodes.value.find(n => n.id === nodeId)
-      if (!node) {
-        resolve('error')
-        return
-      }
-
-      // 如果节点已经处于终态，直接返回
-      const currentStatus = node.data?.status
-      if (currentStatus === 'completed' || currentStatus === 'success') {
-        resolve('completed')
-        return
-      }
-      if (currentStatus === 'error' || currentStatus === 'failed' || currentStatus === 'skipped') {
-        resolve('error')
-        return
-      }
-
-      let timer = null
-      let resolved = false
-      let stopWatcher = null
-      let stopAbortWatcher = null
-
-      const finish = (status) => {
-        if (resolved) return
-        resolved = true
-        if (timer) clearTimeout(timer)
-        if (stopWatcher) stopWatcher()
-        if (stopAbortWatcher) stopAbortWatcher()
-        resolve(status)
-      }
-
-      // 超时处理
-      timer = setTimeout(() => {
-        console.warn(`[Canvas Store] 节点 ${nodeId} 执行超时`)
-        finish('timeout')
-      }, timeoutMs)
-
-      // 监听停止信号
-      stopAbortWatcher = watch(
-        () => groupExecutionAbort.value[groupId],
-        (aborted) => {
-          if (aborted) {
-            finish('aborted')
-          }
-        }
-      )
-
-      // 监听节点状态变化
-      stopWatcher = watch(
-        () => {
-          const n = nodes.value.find(n => n.id === nodeId)
-          return n?.data?.status
-        },
-        (newStatus) => {
-          if (newStatus === 'completed' || newStatus === 'success') {
-            finish('completed')
-          } else if (newStatus === 'error' || newStatus === 'failed' || newStatus === 'skipped') {
-            finish('error')
-          }
-        },
-        { immediate: false }
-      )
-    })
-  }
-
-  /**
    * 执行编组内所有节点（按拓扑顺序）
    * 同层节点并行执行，层间串行等待
    */
@@ -3193,8 +3070,10 @@ export const useCanvasStore = defineStore('canvas', () => {
     const layers = topologicalSort([...nodeIdList], internalEdges)
     const totalNodes = nodeIdList.length
 
-    // 初始化执行状态
+    const tabId = activeTabId.value
+    if (['running', 'stopping'].includes(groupExecutionState.value[groupId]?.status)) return
     groupExecutionState.value[groupId] = {
+      tabId,
       status: 'running',
       progress: 0,
       total: totalNodes,
@@ -3204,6 +3083,9 @@ export const useCanvasStore = defineStore('canvas', () => {
     }
     // 清除停止信号
     groupExecutionAbort.value[groupId] = false
+    const failedNodes = new Set()
+    const stopped = () => groupExecutionAbort.value[groupId] || activeTabId.value !== tabId
+    const stopTabWatch = watch(activeTabId, () => { groupExecutionAbort.value[groupId] = true }, { flush: 'sync' })
 
     console.log(`[Canvas Store] 开始执行编组 "${groupName}"，共 ${totalNodes} 个节点，${layers.length} 层`)
 
@@ -3213,7 +3095,7 @@ export const useCanvasStore = defineStore('canvas', () => {
     try {
       for (let layerIdx = 0; layerIdx < layers.length; layerIdx++) {
         // 检查是否已停止
-        if (groupExecutionAbort.value[groupId]) {
+        if (stopped()) {
           console.log(`[Canvas Store] 编组 "${groupName}" 执行已停止`)
           break
         }
@@ -3225,10 +3107,9 @@ export const useCanvasStore = defineStore('canvas', () => {
           const upstreamInGroup = internalEdges
             .filter(e => e.target === nodeId)
             .map(e => e.source)
-          const node = nodes.value.find(n => n.id === nodeId)
           const hasFailedUpstream = upstreamInGroup.some(upId => {
             const upNode = nodes.value.find(n => n.id === upId)
-            return upNode?.data?.status === 'error' ||
+            return failedNodes.has(upId) || upNode?.data?.status === 'error' ||
                    upNode?.data?.status === 'failed' ||
                    upNode?.data?.status === 'skipped'
           })
@@ -3248,10 +3129,12 @@ export const useCanvasStore = defineStore('canvas', () => {
 
         // 更新当前执行层
         const state = groupExecutionState.value[groupId]
-        state.currentNodes = [...executableNodes]
+        state.currentNodes = executableNodes.filter(id => !NON_EXECUTABLE_TYPES.has(nodes.value.find(n => n.id === id)?.type))
+        await nextTick()
+        if (stopped()) break
 
         // 并行触发本层所有可执行节点
-        const promises = executableNodes.map(nodeId => {
+        const promises = executableNodes.map(async nodeId => {
           const node = nodes.value.find(n => n.id === nodeId)
           const nodeType = node?.type
 
@@ -3261,8 +3144,12 @@ export const useCanvasStore = defineStore('canvas', () => {
             return Promise.resolve('completed')
           }
 
-          triggerNodeExecution(nodeId)
-          return waitForNodeCompletion(nodeId, groupId)
+          const cancelled = () => stopped() || !nodes.value.includes(node)
+          if (!node) return 'error'
+          const run = await waitForGroupExecutor(() => groupExecutors.get(nodeId), cancelled)
+          if (stopped()) return 'aborted'
+          if (!run || !nodes.value.includes(node)) return 'error'
+          return runGroupNode(run, () => nodes.value.includes(node) ? node.data.status || 'idle' : null, stopped)
         })
 
         // 等待本层所有节点完成
@@ -3272,6 +3159,7 @@ export const useCanvasStore = defineStore('canvas', () => {
         for (let i = 0; i < results.length; i++) {
           completedCount++
           if (results[i] === 'error' || results[i] === 'timeout') {
+            failedNodes.add(executableNodes[i])
             failedCount++
           } else if (results[i] === 'aborted') {
             // 被中断，不再继续
@@ -3288,7 +3176,10 @@ export const useCanvasStore = defineStore('canvas', () => {
         }
       }
     } catch (err) {
+      failedCount++
       console.error('[Canvas Store] 编组执行异常:', err)
+    } finally {
+      stopTabWatch()
     }
 
     // 最终状态更新
@@ -3426,6 +3317,7 @@ export const useCanvasStore = defineStore('canvas', () => {
 
     // 编组执行
     groupExecutionState,
+    groupExecutors,
     executeGroup,
     stopGroupExecution,
     getGroupExecutionState,
