@@ -1,3 +1,4 @@
+import { shareNodeRequest } from './nodeRequests.js'
 import { t as translateUi } from '../../i18n/index.js'
 /**
  * Canvas 资产管理 API
@@ -59,7 +60,8 @@ export async function getAssets(params = {}) {
  * 获取单个资产详情
  * @param {string} assetId - 资产ID
  */
-export async function getAsset(assetId) {
+export async function getAsset(assetId, { nodeMount = false } = {}) {
+  if (nodeMount) return shareNodeRequest(getApiUrl('/api/canvas/assets/' + assetId), getAuthHeaders(), () => getAsset(assetId))
   const response = await fetch(getApiUrl(`/api/canvas/assets/${assetId}`), {
     method: 'GET',
     credentials: 'include',

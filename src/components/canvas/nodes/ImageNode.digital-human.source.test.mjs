@@ -16,7 +16,7 @@ test('数字人形象图引用在图像节点右上角展示 HeyGen 标签', () 
 
 test('旧画布的数字人形象图会按资产类型补回标记并持久化', () => {
   assert.match(source, /async function restoreDigitalHumanAssetReference\(\) \{/) 
-  assert.match(source, /const result = await getAsset\(assetId\)/)
+  assert.match(source, /const result = await getAsset\(assetId, \{ nodeMount: true \}\)/)
   assert.match(source, /if \(asset\?\.type !== 'digital-human'\) return/)
   assert.match(source, /digitalHumanAssetId: asset\.id/)
   assert.match(source, /assetType: 'digital-human'/)

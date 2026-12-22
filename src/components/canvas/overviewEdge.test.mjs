@@ -27,3 +27,18 @@ test('带文字的边沿用原组件，禁用交互的边不增加热区', () =>
   assert.equal(overviewEdge({ ...edge, label: 'a' }).type, BezierEdge)
   assert.equal(overviewEdge({ ...edge, interactionWidth: 0 }).length, 1)
 })
+
+test('Canvas 批绘只接管普通边，保留几何热区及选中、带标记、带文字连线', async () => {
+  const { createBatchedEdge } = await import('./overviewEdge.js')
+  const draw = createBatchedEdge(() => true)
+  const plain = { ...edge, style: {}, markerEnd: undefined }
+  const paths = draw(plain)
+  assert.equal(paths.length, 1)
+  assert.equal(paths[0].props.d, getBezierPath(plain)[0])
+  assert.equal(paths[0].props['stroke-width'], 32)
+  assert.equal(paths[0].props['data-batch-edge'], 'a')
+  assert.equal(draw({ ...plain, selected: true }).length, 2)
+  assert.equal(draw(edge).length, 2)
+  assert.equal(draw({ ...plain, label: 'a' }).type, BezierEdge)
+  assert.equal(createBatchedEdge(() => false)(plain).length, 2)
+})

@@ -3437,8 +3437,7 @@ function getNodePreviewImageUrl(url) {
   return getHighQualityCanvasPreviewUrl(toSameOriginUrl(url), {
     zoom: z,
     nodeWidth: nodeWidth.value || 420,
-    devicePixelRatio: previewDevicePixelRatio.value,
-    preferLowQuality: isCanvasMediaMoving.value
+    devicePixelRatio: previewDevicePixelRatio.value
   })
 }
 
@@ -3886,7 +3885,7 @@ const heygenPointsCost = computed(() => {
 
 async function loadHeygenChannels() {
   try {
-    const result = await getDigitalHumanChannels()
+    const result = await getDigitalHumanChannels({ nodeMount: true })
     heygenChannels.value = result.channels || []
     if (!props.data?.heygenChannelId && !isDigitalHumanMode.value && heygenChannels.value[0]) {
       canvasStore.updateNodeData(props.id, { heygenChannelId: heygenChannels.value[0].id })

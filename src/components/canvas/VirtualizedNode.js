@@ -85,7 +85,7 @@ export function createVirtualizedNodeType(RealComponent, options = {}) {
         if (!virtualization) return false
         // 选中、拖拽中的节点永远走真组件
         if (props.selected === true) return false
-        if (props.dragging === true) return false
+        if (props.dragging === true || virtualization.activeIds?.value.has(props.id)) return false
         if (props.resizing || props.data?.isUploading || props.data?.status === 'processing') return false
         return virtualization.shellIds.value.has(props.id)
       })
@@ -108,7 +108,10 @@ export function createVirtualizedNodeType(RealComponent, options = {}) {
         }
 
         const zoom = virtualization?.overviewZoom?.value
-        if (!alwaysReal && zoom && !virtualization.selectedIds.value.has(props.id) && canUseOverview(props)) {
+        if (!alwaysReal && zoom && canUseOverview(props) &&
+            !virtualization.selectedIds.value.has(props.id) &&
+            !virtualization.activeIds?.value.has(props.id) &&
+            virtualization.hoveredId?.value !== props.id) {
           return h(MediaOverview, { type: props.type, data: props.data, zoom })
         }
         return h(RealComponent, passthrough, slots)

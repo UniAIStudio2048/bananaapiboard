@@ -1,3 +1,4 @@
+import { shareNodeRequest } from './nodeRequests.js'
 import { t as translateUi } from '../../i18n/index.js'
 /**
  * 火山引擎 Asset API - Seedance 角色资产管理
@@ -70,10 +71,11 @@ async function parseAssetResponse(response, fallbackMessage) {
 
 const providerOptionsRequests = new Map()
 
-export async function getAssetReviewProviders() {
+export async function getAssetReviewProviders({ nodeMount = false } = {}) {
   // 同批挂载的媒体节点共用进行中的请求，响应完成后重新读取，避免缓存渠道开关。
   const url = getApiUrl('/api/volcengine-asset/providers')
   const headers = getAuthHeaders()
+  if (nodeMount) return shareNodeRequest(url, headers, () => getAssetReviewProviders())
   const key = JSON.stringify([url, headers])
   if (!providerOptionsRequests.has(key)) {
     const pending = fetchAssetApi(url, {

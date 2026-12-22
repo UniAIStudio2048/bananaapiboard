@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { Image as ImageIcon, Video } from '@lucide/vue'
 import { useNodeVisibility } from '@/composables/useNodeVisibility'
@@ -9,6 +9,8 @@ import { loadOverviewImage } from './loadOverviewImage.js'
 
 const props = defineProps({ data: Object, type: String, zoom: Number })
 const root = ref(null)
+const stableZoom = inject('canvasStableZoom', null)
+const firstZoom = props.zoom
 const { isVisible } = useNodeVisibility(root)
 const video = computed(() => props.type.includes('video'))
 const width = computed(() => Number(props.data.width) || (video.value ? 420 : 380))
@@ -20,8 +22,11 @@ const preview = computed(() => {
     ? out.cover_url || out.coverUrl || out.thumbnailUrl || out.thumbnail_url || out.thumbnail || d.cover_url || d.thumbnailUrl
     : out.urls?.[0] || out.url || d.sourceImages?.[0]
   if (typeof url !== 'string' || !url) return ''
-  const pixels = width.value * props.zoom * (window.devicePixelRatio || 1)
-  const size = pixels <= 96 ? 96 : pixels <= 192 ? 192 : 384
+  // fitView 前默认缩放为 1，不能据此为整张图请求高清缩略图。
+  const stable = stableZoom?.value
+  const zoom = stable && stable <= 0.85 ? stable : firstZoom
+  const pixels = width.value * zoom * (window.devicePixelRatio || 1)
+  const size = pixels <= 96 ? 96 : pixels <= 192 ? 192 : pixels <= 384 ? 384 : pixels <= 768 ? 768 : 1280
   const small = canvasDisplayUrl(url, size)
   return small !== url ? small : getCanvasWebpThumbnailUrl(toSameOriginUrl(url), size)
 })
@@ -60,4 +65,12 @@ watch([image, preview], ([el, url], _, onCleanup) => {
   background: inherit;
   pointer-events: none;
 }
+.node-handle-hidden {
+  opacity: 0;
+  pointer-events: none;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.node-handle-hidden.target { left: -34px; }
+.node-handle-hidden.source { right: -34px; }
 </style>

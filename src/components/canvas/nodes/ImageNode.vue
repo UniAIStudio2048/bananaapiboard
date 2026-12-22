@@ -1,6 +1,6 @@
 <script setup>
 import NodeResultHistory from '../NodeResultHistory.vue'
-import { formatResolution, loadImageNaturalSize } from '@/utils/mediaNaturalSize.js'
+import { formatResolution } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi } from '@/i18n'
 
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
@@ -139,7 +139,6 @@ const openReferencePicker = inject('openReferencePicker', () => {})
 const uploadManager = useUploadManager()
 const teamStore = useTeamStore()
 const userInfo = inject('userInfo')
-const isCanvasViewportMoving = inject('isCanvasViewportMoving', ref(false))
 const canvasStableZoom = inject('canvasStableZoom', null)
 const canvasPromptInputScale = inject('canvasPromptInputScale', computed(() => ({ enabled: false, style: {} })))
 const isPromptInputFixedScale = computed(() => !!canvasPromptInputScale.value?.enabled)
@@ -178,7 +177,7 @@ async function restoreDigitalHumanAssetReference() {
   if (!assetId) return
 
   try {
-    const result = await getAsset(assetId)
+    const result = await getAsset(assetId, { nodeMount: true })
     const asset = result?.asset
     if (asset?.type !== 'digital-human') return
     const metadata = typeof asset.metadata === 'string'
@@ -417,7 +416,6 @@ const layerMerging = ref(false)
 
 // 🚀 性能优化：画布拖拽状态（用于降低渲染质量）
 const isCanvasDragging = ref(false)
-const isCanvasMediaMoving = computed(() => isCanvasDragging.value || isCanvasViewportMoving.value)
 
 
 // 🔧 Blob URL 内存管理 - 跟踪所有创建的 blob URL，用于组件卸载时清理
@@ -4632,17 +4630,13 @@ const outputImages = computed(() => {
 // 源图片（上传的）
 const sourceImages = computed(() => props.data.sourceImages || [])
 
-// 节点标题右侧显示原图分辨率（需在 sourceImages/outputImages 定义之后，immediate 会立即读取）：图层分离结果 → 节点记录的原始尺寸 → 读取原图测量
+// 缺少元数据时复用用户主动打开的大图，不为标题单独下载原图。
 const measuredImageSize = ref(null)
-watch(() => currentImageUrl.value, url => {
-  measuredImageSize.value = null
-  if (!url || layerComposition.value?.width || props.data?.originalWidth || props.data?.imageWidth) return
-  const original = getOriginalImageUrl(url) || url
-  const target = original.startsWith('/api/') ? getApiUrl(original) : original
-  loadImageNaturalSize(target).then(size => {
-    if (currentImageUrl.value === url) measuredImageSize.value = size
-  })
-}, { immediate: true })
+function rememberPreviewSize({ target }) {
+  if (target.naturalWidth && target.naturalHeight) {
+    measuredImageSize.value = { url: previewImageUrl.value, width: target.naturalWidth, height: target.naturalHeight }
+  }
+}
 const mediaResolutionText = computed(() => {
   if (!currentImageUrl.value) return ''
   const composition = layerComposition.value
@@ -4651,7 +4645,8 @@ const mediaResolutionText = computed(() => {
   const width = data.originalWidth || data.imageWidth
   const height = data.originalHeight || data.imageHeight
   if (width && height) return formatResolution(width, height)
-  return measuredImageSize.value ? formatResolution(measuredImageSize.value.width, measuredImageSize.value.height) : ''
+  const size = measuredImageSize.value
+  return size && size.url === getOriginalImageUrl(currentImageUrl.value) ? formatResolution(size.width, size.height) : ''
 })
 
 const previewDevicePixelRatio = computed(() => {
@@ -4665,8 +4660,7 @@ function getNodePreviewImageUrl(url) {
   return getHighQualityCanvasPreviewUrl(toSameOriginUrl(url), {
     zoom: z,
     nodeWidth: nodeWidth.value || 380,
-    devicePixelRatio: previewDevicePixelRatio.value,
-    preferLowQuality: isCanvasMediaMoving.value
+    devicePixelRatio: previewDevicePixelRatio.value
   })
 }
 
@@ -9320,7 +9314,8 @@ async function handleDrop(event) {
             :class="{ dragging: previewIsDragging }"
           >
             <img 
-              :src="previewImageUrl" 
+              :src="previewImageUrl"
+              @load="rememberPreviewSize"
               :alt="translateUi('uiMessages.mde078ce976ce')"
               class="preview-image" 
               :style="{

@@ -1,3 +1,4 @@
+import { shareNodeRequest } from './nodeRequests.js'
 import { t as translateUi } from '../../i18n/index.js'
 import { getApiUrl, getTenantHeaders } from '@/config/tenant'
 import { useTeamStore } from '@/stores/team'
@@ -34,9 +35,10 @@ function withSpaceParams(input) {
 // 同屏视频节点共享正在进行的请求，响应结束后不缓存渠道配置。
 const pendingChannelRequests = new Map()
 
-export function getDigitalHumanChannels() {
+export function getDigitalHumanChannels({ nodeMount = false } = {}) {
   const path = '/api/digital-humans/channels'
   const headers = getHeaders()
+  if (nodeMount) return shareNodeRequest(getApiUrl(path), headers, () => getDigitalHumanChannels())
   const key = JSON.stringify([getApiUrl(path), headers])
   if (!pendingChannelRequests.has(key)) {
     pendingChannelRequests.set(key, request(path, { headers })

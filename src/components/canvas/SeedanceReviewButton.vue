@@ -27,10 +27,10 @@ const menuOpen = ref(false)
 onClickOutside(reviewControl, () => { menuOpen.value = false })
 const status = computed(() => getSeedanceQuickAssetStatus(props.data))
 
-async function loadProviders() {
+async function loadProviders(nodeMount = false) {
   loadingProviders.value = true
   try {
-    const result = await getAssetReviewProviders()
+    const result = await getAssetReviewProviders({ nodeMount })
     providers.value = (result.enabledProviders || []).filter(provider => provider.assetTypes.includes(props.assetType))
     if (!providers.value.some(provider => provider.id === selectedProvider.value)) {
       const savedProvider = props.data?.seedanceQuickAsset?.providerType
@@ -101,7 +101,7 @@ function closeMenu() {
 }
 
 watch([() => getReviewNodeData()?.seedanceQuickAsset?.assetId, getReviewSourceUrl], () => controller.resume(), { immediate: true })
-onMounted(() => { if (enabled.value) loadProviders().catch(() => {}) })
+onMounted(() => { if (enabled.value) loadProviders(true).catch(() => {}) })
 onUnmounted(() => controller.dispose())
 </script>
 

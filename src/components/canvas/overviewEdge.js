@@ -20,3 +20,27 @@ export function overviewEdge(props) {
   return paths
 }
 overviewEdge.inheritAttrs = false
+
+// Vue Flow 未配置 marker 时仍传入空的 url 引用。
+function hasMarker(value) {
+  return value && value !== "url('#')"
+}
+
+export function createBatchedEdge(enabled) {
+  function edge(props) {
+    const width = props.interactionWidth ?? 20
+    if (!width || props.selected || props.animated || props.label || hasMarker(props.markerStart) ||
+        hasMarker(props.markerEnd) || Object.keys(props.style || {}).length || !enabled(props.id)) {
+      return overviewEdge(props)
+    }
+
+    const [d] = props.type === 'smoothstep' ? getSmoothStepPath(props) : getBezierPath(props)
+    return [h('path', {
+      id: props.id, 'data-batch-edge': props.id, d, fill: 'none',
+      class: 'vue-flow__edge-path vue-flow__edge-interaction',
+      'stroke-width': width, style: { strokeWidth: width, stroke: 'transparent' }
+    })]
+  }
+  edge.inheritAttrs = false
+  return edge
+}

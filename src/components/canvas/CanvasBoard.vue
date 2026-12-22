@@ -34,7 +34,9 @@ import { t as translateUi } from '@/i18n'
  * - Ctrl+G：编组选中的节点
  */
 import { defineAsyncComponent, ref, computed, watch, onMounted, onUnmounted, inject, nextTick, provide } from 'vue'
-import { overviewEdge } from './overviewEdge.js'
+import { createBatchedEdge } from './overviewEdge.js'
+import OverviewEdgeCanvas from './OverviewEdgeCanvas.vue'
+import { overviewLevel, sampleProjection } from '@/utils/canvasPan'
 import { BezierEdge, SelectionMode, VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
@@ -300,9 +302,7 @@ const canvasPromptPanelScaleStyle = computed(() => buildPromptInputScaleStyle({
  * 作用：节点的 LOD URL 计算用 stableZoom 而非实时 zoom，避免用户连续滚轮
  *      缩放时 src 在多个档位之间反复切换，触发不必要的 decode/paint。
  *
- * 与 isViewportMoving (180ms) 错时：移动期间 preferLowQuality=true 用 384 占位，
- *      移动停止后再等 ~40ms stableZoom 更新到最终值，才加载真正档位的高清图。
- *      用户感受：拖动时图变模糊（占位），停下后清晰版"渐入"，不闪烁。
+ * 平移时保持当前档位，缩放停稳后再切换预览。
  */
 const stableZoom = ref(canvasStore.viewport?.zoom || 1)
 let stableZoomTimer = null
@@ -641,9 +641,12 @@ const virtualizationSelectedIds = computed(() => {
 })
 
 // 🚀 创建虚拟化控制器并通过 provide 注入给每个 VirtualizedNode HOC
+const projectionViewport = computed(previous => sampleProjection(
+  previous, canvasStore.viewport, canvasBoardSize.value, performance.now(), canvasStore.activeTabId
+))
 const canvasVirtualization = createCanvasVirtualization({
   nodes: computed(() => canvasStore.nodes),
-  viewport: computed(() => canvasStore.viewport),
+  viewport: projectionViewport,
   containerRef: canvasBoardRef,
   selectedIds: virtualizationSelectedIds,
   boardSize: canvasBoardSize,
@@ -652,13 +655,17 @@ const canvasVirtualization = createCanvasVirtualization({
 // 初次 fitView 前先展示轻量媒体，避免按默认 100% 缩放发起整批下载。
 const initialFitPending = ref(true)
 canvasVirtualization.selectedIds = virtualizationSelectedIds
-canvasVirtualization.overviewZoom = computed(() => {
+canvasVirtualization.overviewZoom = computed(previous => {
   if (!canvasVirtualization.isEnabled.value) return 0
   if (initialFitPending.value) return 0.1
   const zoom = canvasStore.viewport?.zoom || 1
-  return zoom <= 0.32 ? zoom : 0
+  return overviewLevel(zoom, previous)
 })
 provide('canvasVirtualization', canvasVirtualization)
+const batchReady = ref(false)
+const hoveredEdge = ref(null)
+const overviewEdge = createBatchedEdge(id => batchReady.value && id !== hoveredEdge.value &&
+  !virtualizationSelectedIds.value.size && !renderProjectionActiveIds.value.size)
 const overviewEdges = { default: overviewEdge, bezier: overviewEdge, smoothstep: overviewEdge }
 const fullEdges = { bezier: BezierEdge }
 const edgeTypes = computed(() => canvasVirtualization.overviewZoom.value ? overviewEdges : fullEdges)
@@ -723,6 +730,22 @@ const renderProjectionActiveIds = computed(() => {
   return ids
 })
 
+canvasVirtualization.activeIds = renderProjectionActiveIds
+canvasVirtualization.hoveredId = ref(null)
+let hoverTimer
+function clearNodeHover() {
+  clearTimeout(hoverTimer)
+  canvasVirtualization.hoveredId.value = null
+}
+
+function prepareNodeEditor({ node }) {
+  clearNodeHover()
+  if (props.editReadonly || !canvasVirtualization.overviewZoom.value) return
+  hoverTimer = setTimeout(() => {
+    if (!isViewportMoving.value && !isPanning.value) canvasVirtualization.hoveredId.value = node.id
+  }, 110)
+}
+
 const RENDER_PROJECTION_THRESHOLD = 220
 const EMPTY_RENDER_PROJECTION_IDS = new Set()
 const renderProjection = computed(() => {
@@ -737,7 +760,7 @@ const renderProjection = computed(() => {
   const projection = projectCanvasRenderState({
     nodes: canvasStore.nodes,
     edges: canvasStore.edges,
-    viewport: canvasStore.viewport,
+    viewport: projectionEnabled ? projectionViewport.value : canvasStore.viewport,
     containerRect: canvasBoardSize.value,
     // 小画布不读取选择状态，避免点选节点时仅因 selectedIds 改变而重建 Vue Flow 节点。
     selectedIds: projectionEnabled ? virtualizationSelectedIds.value : EMPTY_RENDER_PROJECTION_IDS,
@@ -745,7 +768,7 @@ const renderProjection = computed(() => {
     positionOverrides: activeDragPositions,
     performanceMode: canvasPerformanceMode.value,
     threshold,
-    bufferRatio: overview ? 1.03 : 1.75
+    bufferRatio: overview ? 1.2 : 1.75
   })
 
   if (projection.enabled) return projection
@@ -764,6 +787,9 @@ const renderedFlowEdges = computed(() => {
   if (initialFitPending.value && canvasVirtualization.isEnabled.value) return []
   return renderProjection.value.edges
 })
+
+const showEdgeCanvas = computed(() => canvasVirtualization.overviewZoom.value > 0 &&
+  !isEdgeHidden.value && renderedFlowEdges.value.length >= 40)
 
 // 处理连线开始
 onConnectStart((event) => {
@@ -2780,6 +2806,7 @@ let isExternalViewportUpdate = false
 
 // 🚀 视口变化节流：拖拽/缩放时高频触发，节流减少 store 更新
 let viewportRAF = null
+let latestViewport = null
 let _isPanning = false
 let _panEndTimer = null
 function handleViewportChange(viewport) {
@@ -2796,10 +2823,12 @@ function handleViewportChange(viewport) {
     window.dispatchEvent(new CustomEvent('canvas-drag-end'))
   }, 150)
   
+  latestViewport = { ...viewport }
   if (viewportRAF) return
+  const tab = canvasStore.activeTabId
   viewportRAF = requestAnimationFrame(() => {
     viewportRAF = null
-    canvasStore.updateViewport(viewport)
+    if (tab === canvasStore.activeTabId) canvasStore.updateViewport(latestViewport)
   })
 }
 
@@ -2946,12 +2975,13 @@ function getSnapHandlePosition(nodeId, handleType) {
   const graphNode = findNode(nodeId)
   const bounds = handleType === 'input' ? graphNode?.handleBounds?.target : graphNode?.handleBounds?.source
   const handle = Array.isArray(bounds) ? bounds[0] : null
-  if (graphNode && handle) {
+  if (graphNode?.computedPosition && handle) {
     return {
       x: graphNode.computedPosition.x + handle.x + handle.width / 2,
       y: graphNode.computedPosition.y + handle.y + handle.height / 2
     }
   }
+  if (!graphNode?.position) return null
   return getHandlePosition(nodeId, handleType)
 }
 
@@ -3068,7 +3098,7 @@ function handleGlobalDragConnectionMove(event) {
       y: event.clientY - (containerRect?.top || 0)
     },
     sourceNodeId: canvasStore.dragConnectionSource?.nodeId,
-    nodes: canvasStore.nodes,
+    nodes: renderedFlowNodes.value,
     getHandlePosition: getSnapHandlePosition,
     viewport: getViewport(),
     snapRadius: CONNECTION_SNAP_RADIUS_PX,
@@ -3148,7 +3178,8 @@ function finishDragConnectionAtScreenPosition(screenPos) {
     // 计算结束位置（吸附命中时以吸附点为准）
     const flowPos = (snapTarget && targetNode) ? { ...snapTarget.position } : screenToFlowPosition(screenPos)
 
-    // 调用 store 的 endDragConnection（传入格子级 targetHandle）
+    // 正向、反向或批量拉线均单独撤销，避免大画布历史节流把上一次编辑一起回退。
+    if (targetNode && targetNode.id !== sourceNode?.id) canvasStore.saveHistory({ force: true })
     const connected = canvasStore.endDragConnection(targetNode, flowPos, screenPos, targetHandleId)
 
     if (!connected) {
@@ -3221,7 +3252,7 @@ function handleMultiSelectConnectStart(event) {
 // 注意：+号按钮位于节点卡片边缘外 52px，按钮宽度 36px，中心在边缘外 34px (52 - 18)
 function getHandlePosition(nodeId, handleType) {
   const node = canvasStore.nodes.find(n => n.id === nodeId)
-  if (!node) return { x: 0, y: 0 }
+  if (!node?.position) return { x: 0, y: 0 }
   
   // 根据节点类型获取默认尺寸
   const defaultSizes = {
@@ -4342,6 +4373,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearNodeHover()
+  clearTimeout(_panEndTimer)
+  cancelAnimationFrame(viewportRAF)
   if (miniMapHoverFrame !== null) cancelAnimationFrame(miniMapHoverFrame)
   if (addButtonMagnetFrame !== null) cancelAnimationFrame(addButtonMagnetFrame)
   // 移除键盘事件监听
@@ -4482,10 +4516,18 @@ onUnmounted(() => {
       :elements-selectable="!editReadonly"
       :edges-selectable="!editReadonly"
       :multi-selection-key-code="'Control'"
+      @node-mouse-enter="prepareNodeEditor"
+      @node-mouse-leave="clearNodeHover"
+      @edge-mouse-enter="hoveredEdge = $event.edge.id"
+      @edge-mouse-leave="hoveredEdge = null"
       @viewport-change="handleViewportChange"
       @selection-change="handleSelectionChange"
       @edges-change="handleEdgesChange"
     >
+      <template #zoom-pane>
+        <OverviewEdgeCanvas v-if="showEdgeCanvas" :viewport="projectionViewport"
+          :size="canvasBoardSize" @ready="batchReady = $event" />
+      </template>
       <!-- 网格背景 -->
       <Background 
         :variant="'dots'" 
