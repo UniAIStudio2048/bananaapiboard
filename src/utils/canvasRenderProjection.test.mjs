@@ -129,4 +129,24 @@ assert.deepEqual(
   )
 }
 
+
+// 低缩放裁剪不能卸载还在排队、提取视频帧或者选中的节点。
+{
+  const nodes = [
+    node('near', 10500, 0), node('far', 12100, 0),
+    node('queue', 13000, 0, 'video', { status: 'queued' }),
+    node('frame', 14000, 0, 'image', { needsFrameExtraction: true }),
+    node('selected', 15000, 0)
+  ]
+  const edges = [{ id: 'far-edge', source: 'far', target: 'near' }]
+  const result = projectCanvasRenderState({
+    nodes, edges, viewport: { ...viewport, zoom: 0.1 }, containerRect,
+    threshold: 0, bufferRatio: 1.06, selectedIds: new Set(['selected'])
+  })
+  assert.deepEqual(result.nodeIds, ['near', 'queue', 'frame', 'selected'])
+  assert.deepEqual(result.edgeIds, [])
+  assert.equal(result.minimapItems.length, nodes.length)
+  assert.equal(edges.length, 1)
+}
+
 console.log('canvasRenderProjection tests passed')

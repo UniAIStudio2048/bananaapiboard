@@ -130,7 +130,8 @@ export function projectCanvasRenderState({
       item.dragging === true ||
       item.resizing === true ||
       item.data?.isUploading ||
-      item.data?.status === 'processing'
+      item.data?.needsFrameExtraction ||
+      ['processing', 'pending', 'queued', 'running'].includes(item.data?.status)
     if (pinned || intersects(getCanvasNodeBounds(item), bounds)) include.add(item.id)
   }
 

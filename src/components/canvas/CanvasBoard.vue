@@ -33,8 +33,9 @@ import { t as translateUi } from '@/i18n'
  * - Ctrl+A：全选节点
  * - Ctrl+G：编组选中的节点
  */
-import { ref, computed, watch, onMounted, onUnmounted, inject, nextTick, provide } from 'vue'
-import { SelectionMode, VueFlow, useVueFlow } from '@vue-flow/core'
+import { defineAsyncComponent, ref, computed, watch, onMounted, onUnmounted, inject, nextTick, provide } from 'vue'
+import { overviewEdge } from './overviewEdge.js'
+import { BezierEdge, SelectionMode, VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
@@ -77,21 +78,25 @@ import { CONNECT_TILT_CARD_SELECTOR, getConnectionHoverTilt } from '@/utils/conn
 
 // 导入自定义节点组件
 import { canConnect } from '@/config/canvas/nodeTypes'
-import TextNode from './nodes/TextNode.vue'
-import ImageNode from './nodes/ImageNode.vue'
-import VideoNode from './nodes/VideoNode.vue'
-import AudioNode from './nodes/AudioNode.vue'
-import LLMNode from './nodes/LLMNode.vue'
-import PreviewNode from './nodes/PreviewNode.vue'
 import GroupNode from './nodes/GroupNode.vue'
-import CharacterCardNode from './nodes/CharacterCardNode.vue'
-import DigitalHumanNode from './nodes/DigitalHumanNode.vue'
-import StoryboardNode from './nodes/StoryboardNode.vue'
-import SeedanceCharacterNode from './nodes/SeedanceCharacterNode.vue'
-import DirectorStudioNode from './nodes/DirectorStudioNode.vue'
-import VideoBreakdownNode from './nodes/VideoBreakdownNode.vue'
-import ScriptNode from './nodes/ScriptNode.vue'
+import NodeShell from './NodeShell.vue'
 import CanvasMiniMapOverview from './CanvasMiniMapOverview.vue'
+
+// 分包加载时保留节点尺寸，让初次 fitView 也能包含尚未完成下载的节点。
+const lazyNode = loader => defineAsyncComponent({ loader, loadingComponent: NodeShell, delay: 0 })
+const TextNode = lazyNode(() => import('./nodes/TextNode.vue'))
+const ImageNode = lazyNode(() => import('./nodes/ImageNode.vue'))
+const VideoNode = lazyNode(() => import('./nodes/VideoNode.vue'))
+const AudioNode = lazyNode(() => import('./nodes/AudioNode.vue'))
+const LLMNode = lazyNode(() => import('./nodes/LLMNode.vue'))
+const PreviewNode = lazyNode(() => import('./nodes/PreviewNode.vue'))
+const CharacterCardNode = lazyNode(() => import('./nodes/CharacterCardNode.vue'))
+const DigitalHumanNode = lazyNode(() => import('./nodes/DigitalHumanNode.vue'))
+const StoryboardNode = lazyNode(() => import('./nodes/StoryboardNode.vue'))
+const SeedanceCharacterNode = lazyNode(() => import('./nodes/SeedanceCharacterNode.vue'))
+const DirectorStudioNode = lazyNode(() => import('./nodes/DirectorStudioNode.vue'))
+const VideoBreakdownNode = lazyNode(() => import('./nodes/VideoBreakdownNode.vue'))
+const ScriptNode = lazyNode(() => import('./nodes/ScriptNode.vue'))
 
 // 🚀 节点虚拟化：HOC + 控制器
 // 当节点总数超过阈值时，视口外的节点由 NodeShell 替换，避免挂载重量级组件
@@ -654,6 +659,9 @@ canvasVirtualization.overviewZoom = computed(() => {
   return zoom <= 0.32 ? zoom : 0
 })
 provide('canvasVirtualization', canvasVirtualization)
+const overviewEdges = { default: overviewEdge, bezier: overviewEdge, smoothstep: overviewEdge }
+const fullEdges = { bezier: BezierEdge }
+const edgeTypes = computed(() => canvasVirtualization.overviewZoom.value ? overviewEdges : fullEdges)
 
 // 🚀 性能模式注入：让节点组件按性能档位自适应渲染
 //   - full     (<50):    所有特效开启
@@ -718,8 +726,11 @@ const renderProjectionActiveIds = computed(() => {
 const RENDER_PROJECTION_THRESHOLD = 220
 const EMPTY_RENDER_PROJECTION_IDS = new Set()
 const renderProjection = computed(() => {
+  // 适配全图后再收窄缓冲区，避免先裁掉边缘节点导致 fitView 取错范围。
+  const overview = !initialFitPending.value && canvasVirtualization.overviewZoom.value > 0
+  const threshold = overview ? 80 : RENDER_PROJECTION_THRESHOLD
   const projectionEnabled =
-    canvasStore.nodes.length > RENDER_PROJECTION_THRESHOLD &&
+    canvasStore.nodes.length > threshold &&
     canvasBoardSize.value.width > 0 &&
     canvasBoardSize.value.height > 0
 
@@ -733,8 +744,8 @@ const renderProjection = computed(() => {
     activeIds: projectionEnabled ? renderProjectionActiveIds.value : EMPTY_RENDER_PROJECTION_IDS,
     positionOverrides: activeDragPositions,
     performanceMode: canvasPerformanceMode.value,
-    threshold: RENDER_PROJECTION_THRESHOLD,
-    bufferRatio: 1.75
+    threshold,
+    bufferRatio: overview ? 1.03 : 1.75
   })
 
   if (projection.enabled) return projection
@@ -748,7 +759,11 @@ const renderProjection = computed(() => {
   }
 })
 const renderedFlowNodes = computed(() => renderProjection.value.nodes)
-const renderedFlowEdges = computed(() => renderProjection.value.edges)
+// fitView 只依赖节点尺寸。等初始视口确定后再创建边，避免先挂载整张图的连线。
+const renderedFlowEdges = computed(() => {
+  if (initialFitPending.value && canvasVirtualization.isEnabled.value) return []
+  return renderProjection.value.edges
+})
 
 // 处理连线开始
 onConnectStart((event) => {
@@ -4442,6 +4457,7 @@ onUnmounted(() => {
       :nodes="renderedFlowNodes"
       :edges="renderedFlowEdges"
       :node-types="nodeTypes"
+      :edge-types="edgeTypes"
       :default-viewport="{ x: 0, y: 0, zoom: 1 }"
       :default-edge-options="defaultEdgeOptions"
       :min-zoom="0.1"

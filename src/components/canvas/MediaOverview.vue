@@ -1,11 +1,11 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { Image as ImageIcon, Video } from '@lucide/vue'
 import { useNodeVisibility } from '@/composables/useNodeVisibility'
 import { canvasDisplayUrl } from '@/utils/canvasMediaBudget'
-import { getCanvasWebpThumbnailUrl, toSameOriginUrl } from '@/utils/canvasThumbnail'
-import CanvasNodeImage from './CanvasNodeImage.vue'
+import { getCanvasWebpThumbnailUrl, getOriginalImageUrl, toSameOriginUrl } from '@/utils/canvasThumbnail'
+import { loadOverviewImage } from './loadOverviewImage.js'
 
 const props = defineProps({ data: Object, type: String, zoom: Number })
 const root = ref(null)
@@ -25,13 +25,17 @@ const preview = computed(() => {
   const small = canvasDisplayUrl(url, size)
   return small !== url ? small : getCanvasWebpThumbnailUrl(toSameOriginUrl(url), size)
 })
+const image = ref(null)
+watch([image, preview], ([el, url], _, onCleanup) => {
+  if (el && url) onCleanup(loadOverviewImage(el, url, getOriginalImageUrl))
+}, { flush: 'post' })
 </script>
 
 <template>
   <div ref="root" class="media-overview" :style="{ width: width + 'px', height: height + 'px' }">
     <Handle id="input" type="target" :position="Position.Left" class="node-handle node-handle-hidden" />
-    <component :is="video ? Video : ImageIcon" :size="56" aria-hidden="true" />
-    <CanvasNodeImage v-if="isVisible && preview" :src="preview" :alt="data.title || ''" decoding="async" />
+    <img v-if="isVisible && preview" ref="image" :alt="data.title || ''" decoding="async" />
+    <component v-else-if="!preview" :is="video ? Video : ImageIcon" :size="56" aria-hidden="true" />
     <Handle id="output" type="source" :position="Position.Right" class="node-handle node-handle-hidden" />
   </div>
 </template>
@@ -46,7 +50,7 @@ const preview = computed(() => {
   color: var(--canvas-text-secondary, #999);
   border-radius: 14px;
 }
-.media-overview :deep(img) {
+.media-overview img {
   position: absolute;
   inset: 0;
   width: 100%;
