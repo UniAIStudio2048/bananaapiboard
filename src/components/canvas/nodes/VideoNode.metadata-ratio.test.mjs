@@ -93,3 +93,21 @@ test('invalid metadata leaves saved dimensions and duration intact', () => {
   assert.equal(node.props.data.videoDuration, 5)
   assert.equal(video.currentTime, 0.1)
 })
+
+test('缩放重载不同尺寸的封面不能修改原视频分辨率或节点大小', () => {
+  const node = createNode('16:9')
+  node.load({ target: { videoWidth: 1280, videoHeight: 720, duration: 5 } })
+  const poster = runInNewContext([
+    extractFunction('parseAspectRatioValue'),
+    extractFunction('applyDetectedVideoDimensions'),
+    extractFunction('handleVideoPosterLoad'),
+    'handleVideoPosterLoad'
+  ].join('\n'), { ...node, recoveredVideoPosterSource: ref('') })
+  for (const width of [768, 384, 192]) {
+    node.nodeWidth.value = width
+    poster({ target: { naturalWidth: width, naturalHeight: width * 9 / 16 } })
+    assert.equal(node.props.data.videoWidth, 1280)
+    assert.equal(node.props.data.videoHeight, 720)
+    assert.equal(node.nodeWidth.value, width)
+  }
+})

@@ -1,5 +1,7 @@
 <script setup>
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
+import { canShowMediaPrompt } from '@/utils/mediaPromptPanel.js'
+import NodeLabelRow from '../NodeLabelRow.vue'
 import NodeResultHistory from '../NodeResultHistory.vue'
 import { t as translateUi } from '@/i18n'
 
@@ -1799,7 +1801,8 @@ const nodeClass = computed(() => ({
 
 // 是否显示底部配置面板 - 单独选中时显示
 const showConfigPanel = computed(() => {
-  return props.selected === true && getSelectedNodes.value.length <= 1
+  return props.selected === true && getSelectedNodes.value.length <= 1 &&
+    canShowMediaPrompt(props, 'audio', canvasStore.edges)
 })
 
 // 横向避开画布工具栏和视口边缘。
@@ -2799,25 +2802,27 @@ function handleSpeedEditorClickOutside(event) {
     </div>
     
     <!-- 节点标签 -->
-    <div 
-      v-if="!isEditingLabel" 
-      class="node-label"
-      @dblclick="handleLabelDoubleClick"
-      :title="'双击重命名'"
-    >
-      {{ localLabel }}
-    </div>
-    <input
-      v-else
-      ref="labelInputRef"
-      v-model="localLabel"
-      type="text"
-      class="node-label-input"
-      @blur="saveLabelEdit"
-      @keydown="handleLabelKeyDown"
-      @click.stop
-      @mousedown.stop
-    />
+    <NodeLabelRow kind="audio" :width="contentStyle.width">
+      <div
+        v-if="!isEditingLabel"
+        class="node-label"
+        @dblclick="handleLabelDoubleClick"
+        :title="'双击重命名'"
+      >
+        {{ localLabel }}
+      </div>
+      <input
+        v-else
+        ref="labelInputRef"
+        v-model="localLabel"
+        type="text"
+        class="node-label-input"
+        @blur="saveLabelEdit"
+        @keydown="handleLabelKeyDown"
+        @click.stop
+        @mousedown.stop
+      />
+    </NodeLabelRow>
     
     <!-- 节点主体 -->
     <div class="node-wrapper">

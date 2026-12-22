@@ -1,4 +1,5 @@
 <script setup>
+import NodeLabelRow from '../NodeLabelRow.vue'
 import NodeResultHistory from '../NodeResultHistory.vue'
 import { t as translateUi } from '@/i18n'
 
@@ -3360,25 +3361,27 @@ onUnmounted(() => {
     </div>
     
     <!-- 节点头部标题 -->
-    <div 
-      v-if="!isEditingLabel" 
-      class="text-node-label"
-      @dblclick="handleLabelDoubleClick"
-      :title="'双击重命名'"
-    >
-      {{ localLabel }}
-    </div>
-    <input
-      v-else
-      ref="labelInputRef"
-      v-model="localLabel"
-      type="text"
-      class="text-node-label-input"
-      @blur="saveLabelEdit"
-      @keydown="handleLabelKeyDown"
-      @click.stop
-      @mousedown.stop
-    />
+    <NodeLabelRow kind="text" :width="cardStyle.width">
+      <div
+        v-if="!isEditingLabel"
+        class="text-node-label"
+        @dblclick="handleLabelDoubleClick"
+        :title="'双击重命名'"
+      >
+        {{ localLabel }}
+      </div>
+      <input
+        v-else
+        ref="labelInputRef"
+        v-model="localLabel"
+        type="text"
+        class="text-node-label-input"
+        @blur="saveLabelEdit"
+        @keydown="handleLabelKeyDown"
+        @click.stop
+        @mousedown.stop
+      />
+    </NodeLabelRow>
     
     <!-- 节点主体卡片容器 -->
     <div class="text-node-card-wrapper">

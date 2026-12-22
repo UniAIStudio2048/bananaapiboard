@@ -3,8 +3,11 @@ import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
 import { dropNodeImage } from '../dropNodeImage.js'
 import { useNodeEditorHold } from '../useNodeEditorHold.js'
+import { canShowMediaPrompt } from '@/utils/mediaPromptPanel.js'
+import NodeLabelRow from '../NodeLabelRow.vue'
 import NodeResultHistory from '../NodeResultHistory.vue'
-import { formatResolution } from '@/utils/mediaNaturalSize.js'
+import '../media-corner-actions.css'
+import { formatResolution, loadImageNaturalSize } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi } from '@/i18n'
 
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
@@ -1981,13 +1984,12 @@ const showToolbar = computed(() => {
 })
 
 // 是否显示底部配置面板 - 与 TextNode 保持一致，单独选中即显示
-// 修改：源节点也显示配置面板，以便添加参考图片
 // 只读取 store 选择状态，确保单选与多选判定来自同一个状态源
 const showConfigPanel = computed(() => {
   const isSelected = canvasStore.selectedNodeId === props.id
   const isMultiSelect = canvasStore.selectedNodeIds.length > 1
   if (!isSelected || isMultiSelect) return false
-  return true
+  return canShowMediaPrompt(props, 'image', canvasStore.edges)
 })
 
 watch(showConfigPanel, (val) => {
@@ -4637,7 +4639,7 @@ const outputImages = computed(() => {
 // 源图片（上传的）
 const sourceImages = computed(() => props.data.sourceImages || [])
 
-// 缺少元数据时复用用户主动打开的大图，不为标题单独下载原图。
+// 仅使用原图，不从随画布缩放切换的缩略图取尺寸。
 const measuredImageSize = ref(null)
 function rememberPreviewSize({ target }) {
   if (target.naturalWidth && target.naturalHeight) {
@@ -4648,13 +4650,18 @@ const mediaResolutionText = computed(() => {
   if (!currentImageUrl.value) return ''
   const composition = layerComposition.value
   if (composition?.width && composition?.height) return formatResolution(composition.width, composition.height)
-  const data = props.data || {}
-  const width = data.originalWidth || data.imageWidth
-  const height = data.originalHeight || data.imageHeight
-  if (width && height) return formatResolution(width, height)
   const size = measuredImageSize.value
-  return size && size.url === getOriginalImageUrl(currentImageUrl.value) ? formatResolution(size.width, size.height) : ''
+  if (size && size.url === getOriginalImageUrl(currentImageUrl.value)) return formatResolution(size.width, size.height)
+  const data = props.data
+  return formatResolution(data.originalWidth, data.originalHeight) || formatResolution(data.imageWidth, data.imageHeight)
 })
+
+watch(() => canvasStore.selectedNodeId === props.id ? currentImageUrl.value : '', async src => {
+  if (!src || layerComposition.value || mediaResolutionText.value) return
+  const url = getOriginalImageUrl(src)
+  const size = await loadImageNaturalSize(url)
+  if (size && src === currentImageUrl.value) measuredImageSize.value = { url, ...size }
+}, { immediate: true })
 
 const previewDevicePixelRatio = computed(() => {
   if (typeof window === 'undefined') return 1
@@ -8434,28 +8441,27 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
     />
     
     <!-- 节点标签（右侧显示原始分辨率） -->
-    <div class="node-label-row">
-    <div 
-      v-if="!isEditingLabel" 
-      class="node-label"
-      @dblclick="handleLabelDoubleClick"
-      :title="'双击重命名'"
-    >
-      {{ localLabel }}
-    </div>
-    <input
-      v-else
-      ref="labelInputRef"
-      v-model="localLabel"
-      type="text"
-      class="node-label-input"
-      @blur="saveLabelEdit"
-      @keydown="handleLabelKeyDown"
-      @click.stop
-      @mousedown.stop
-    />
-    <span v-if="mediaResolutionText" class="node-resolution" :title="mediaResolutionText">{{ mediaResolutionText }}</span>
-    </div>
+    <NodeLabelRow kind="image" :width="contentStyle.width" :resolution="mediaResolutionText">
+      <div
+        v-if="!isEditingLabel"
+        class="node-label"
+        @dblclick="handleLabelDoubleClick"
+        :title="'双击重命名'"
+      >
+        {{ localLabel }}
+      </div>
+      <input
+        v-else
+        ref="labelInputRef"
+        v-model="localLabel"
+        type="text"
+        class="node-label-input"
+        @blur="saveLabelEdit"
+        @keydown="handleLabelKeyDown"
+        @click.stop
+        @mousedown.stop
+      />
+    </NodeLabelRow>
     
     <!-- 节点主体 -->
     <div class="node-wrapper" ref="nodeWrapperRef">
@@ -8548,10 +8554,12 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
         <!-- ========== 源节点：显示上传的图片 ========== -->
         <template v-if="isSourceNode && hasSourceImage">
           <!-- 上传按钮（右上角）- 本地上传或图片加载失败时显示，确保失效图也能重新上传 -->
-          <div class="image-corner-actions source-actions">
-            <button v-if="!isFromHistoryOrAsset || sourceImageLoadFailed" class="upload-overlay-btn" @click="handleReupload">
-              <span class="upload-icon"><Upload :size="14" aria-hidden="true" /></span>
-              <span>{{ sourceImageLoadFailed ? translateUi('uiMessages.m11b7c7173da2') : translateUi('common.upload') }}</span>
+          <div class="image-corner-actions source-actions media-corner-actions">
+            <button v-if="!isFromHistoryOrAsset || sourceImageLoadFailed" class="upload-overlay-btn" type="button"
+              :title="sourceImageLoadFailed ? translateUi('uiMessages.m11b7c7173da2') : translateUi('common.upload')"
+              :aria-label="sourceImageLoadFailed ? translateUi('uiMessages.m11b7c7173da2') : translateUi('common.upload')"
+              @click="handleReupload">
+              <Upload :size="17" aria-hidden="true" />
             </button>
             <NodeResultHistory v-if="!props.data.readonly && !showLayerEditor" :id="props.id" :data="props.data" kind="image" />
           </div>
@@ -8642,7 +8650,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
                 'low-quality': isCanvasDragging
               }"
             >
-              <div class="image-corner-actions">
+              <div class="image-corner-actions media-corner-actions">
                 <button
                   v-if="!showLayerEditor"
                   type="button"
@@ -9937,29 +9945,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   margin: 0 6px;
 }
 
-/* 节点标题行右侧的原始分辨率 */
-.node-label-row {
-  position: relative;
-  align-self: stretch;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.node-resolution {
-  position: absolute;
-  right: 2px;
-  top: 4px;
-  line-height: 20px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--canvas-text-tertiary, #8a8a8a);
-  opacity: 0.85;
-  pointer-events: none;
-}
-
 /* 节点标签 */
 .node-label {
   color: var(--canvas-text-secondary, #a0a0a0);
@@ -10189,55 +10174,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
     0 0 20px rgba(59, 130, 246, 0.3);
 }
 
-.image-corner-actions {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.image-corner-actions.source-actions {
-  top: 12px;
-  right: 12px;
-}
-
-.image-corner-actions :deep(.history-trigger) {
-  position: static;
-  padding: 0;
-}
-
-.source-actions :deep(.history-trigger) {
-  width: 38px;
-  height: 38px;
-}
-
-.upload-overlay-btn {
-  height: 38px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  background: rgba(30, 30, 30, 0.9);
-  border: 1px solid var(--canvas-border-default, #3a3a3a);
-  border-radius: 8px;
-  color: var(--canvas-text-primary, #fff);
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.upload-overlay-btn:hover {
-  background: rgba(50, 50, 50, 0.95);
-  border-color: var(--canvas-accent-primary, #3b82f6);
-}
-
-.upload-icon {
-  font-size: 14px;
-}
-
 /* 源图加载失败覆盖层 */
 .source-image-failed {
   position: absolute;
@@ -10392,50 +10328,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   border-radius: 12px;
   overflow: hidden;
   position: relative;
-}
-
-.preview-images .image-corner-actions {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-2px);
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
-
-.preview-images:hover .image-corner-actions,
-.preview-images .image-corner-actions:has(:focus-visible) {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-/* 历史入口由子组件渲染，和预览、替换一起由操作行控制显隐。 */
-.preview-images .image-corner-actions :deep(button) {
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 8px;
-  background: rgba(20, 20, 20, 0.78);
-  color: #fff;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
-  cursor: pointer;
-  opacity: 1;
-  pointer-events: inherit;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
-}
-
-.preview-images .image-corner-actions :deep(button svg) {
-  width: 17px;
-  height: 17px;
-}
-
-.preview-images .image-corner-actions :deep(button:is(:hover, :focus-visible)) {
-  background: rgba(40, 40, 40, 0.92);
-  border-color: var(--canvas-accent-primary, #3b82f6);
-  outline: none;
 }
 
 .edit-saving-badge {
@@ -13232,32 +13124,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
 :root.canvas-theme-light .image-node .image-toolbar .image-edit-dropdown-item:hover:not(:disabled) {
   background: rgba(0, 0, 0, 0.05);
   color: #1c1917;
-}
-
-/* 上传按钮 - 白昼模式 */
-:root.canvas-theme-light .image-node .upload-overlay-btn {
-  background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(0, 0, 0, 0.1);
-  color: #57534e;
-}
-
-:root.canvas-theme-light .image-node .upload-overlay-btn:hover {
-  background: rgba(255, 255, 255, 1);
-  border-color: rgba(59, 130, 246, 0.4);
-  color: #3b82f6;
-}
-
-:root.canvas-theme-light .image-node .preview-images .image-corner-actions button {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: rgba(0, 0, 0, 0.12);
-  color: #57534e;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
-}
-
-:root.canvas-theme-light .image-node .preview-images .image-corner-actions button:is(:hover, :focus-visible) {
-  background: #fff;
-  border-color: rgba(59, 130, 246, 0.4);
-  color: #3b82f6;
 }
 
 /* 节点标签 - 白昼模式 */

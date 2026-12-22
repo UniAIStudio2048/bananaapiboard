@@ -2,6 +2,7 @@
 import { useNodeEditorHold } from './useNodeEditorHold.js'
 import { computed, inject, ref, useId, watch } from 'vue'
 import { FileText, Film, History, Music2 } from '@lucide/vue'
+import { getVideoPosterUrl, toSameOriginUrl } from '@/utils/canvasThumbnail'
 import { useCanvasStore } from '@/stores/canvas'
 import { currentResult, getResultVersions, sameResult, switchNodeResult } from '@/stores/canvas/nodeResultHistory.js'
 
@@ -18,6 +19,22 @@ const versions = computed(() => getResultVersions(node.value))
 const current = computed(() => currentResult(node.value))
 const busy = computed(() => props.data.isUploading || ['processing', 'streaming', 'queued', 'pending'].includes(props.data.status))
 const formatTime = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+const failedPosters = ref(new Set())
+const failedVideos = ref(new Set())
+
+function videoPoster({ output, fields }) {
+  // 当前视频可能在历史快照保存后才补齐封面。
+  const live = props.data.output?.url === output.url ? [props.data.output, props.data] : []
+  const urls = [...live, output, fields].flatMap(item => [
+    item?.cover_url, item?.coverUrl, item?.thumbnail, item?.thumbnail_url, item?.thumbnailUrl
+  ])
+  urls.push(getVideoPosterUrl(toSameOriginUrl(output.url), 160))
+  return urls.filter(url => typeof url === 'string' && url && url !== output.url)
+    .map(toSameOriginUrl).find(url => !failedPosters.value.has(url))
+}
+
+const posters = computed(() => props.kind === 'video' ? versions.value.map(videoPoster) : [])
 
 function positionHistory(rect, element) {
   const gap = 8
@@ -56,7 +73,7 @@ function restore(version) {
   <button v-if="versions.length" ref="trigger" type="button" class="history-trigger nodrag nopan"
     :class="kind" title="节点历史" aria-label="节点历史" aria-haspopup="dialog"
     :popovertarget="panelId" :aria-expanded="open"
-    @keydown.esc.stop="panel?.hidePopover()" @pointerdown.stop @mousedown.stop @dblclick.stop @click.stop>
+    @keydown.esc.stop="panel?.hidePopover()" @pointerdown.stop @mousedown.stop @dblclick.stop @click.stop.prevent="panel?.togglePopover()">
     <History :size="17" />
   </button>
   <Teleport to="body">
@@ -71,8 +88,11 @@ function restore(version) {
             :aria-pressed="sameResult(current, version.output)" :disabled="busy"
             @click="restore(version)">
             <img v-if="kind === 'image'" :src="version.output.url" alt="" />
-            <img v-else-if="kind === 'video' && (version.output.thumbnail || version.fields?.thumbnailUrl)"
-              :src="version.output.thumbnail || version.fields.thumbnailUrl" alt="" />
+            <img v-else-if="posters[index]" :key="posters[index]" :src="posters[index]" alt=""
+              @error="failedPosters.add($event.target.getAttribute('src'))" />
+            <video v-else-if="kind === 'video' && !failedVideos.has(version.output.url)"
+              :src="toSameOriginUrl(version.output.url)" muted playsinline preload="metadata" aria-hidden="true"
+              @loadeddata="$event.target.currentTime = 0.1" @error="failedVideos.add(version.output.url)"></video>
             <component v-else :is="kind === 'text' ? FileText : kind === 'video' ? Film : Music2" :size="17" />
             <span>
               <strong v-if="kind === 'text'">{{ version.output.content }}</strong>
@@ -156,7 +176,7 @@ header, footer {
 }
 .versions button:disabled { opacity: .6; cursor: default; }
 .versions button:focus-visible, .history-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-.versions img { width: 30px; height: 30px; object-fit: cover; border-radius: 5px; }
+.versions img, .versions video { width: 30px; height: 30px; object-fit: cover; border-radius: 5px; }
 .versions svg { justify-self: center; }
 .versions strong {
   display: block;

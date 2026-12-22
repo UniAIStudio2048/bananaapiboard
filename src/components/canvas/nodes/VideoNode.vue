@@ -2,7 +2,12 @@
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
 import { useNodeEditorHold } from '../useNodeEditorHold.js'
+import { VideoModeIcon } from './VideoModeIcon.js'
+import { canShowMediaPrompt } from '@/utils/mediaPromptPanel.js'
+import NodeLabelRow from '../NodeLabelRow.vue'
 import NodeResultHistory from '../NodeResultHistory.vue'
+import '../media-corner-actions.css'
+import { loadMediaMetadata } from '@/utils/historyMediaDetails.js'
 import { formatResolution } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 
@@ -192,7 +197,7 @@ const { updateNodeInternals, setViewport, getViewport, getSelectedNodes } = useV
 const isSoloSelected = computed(() => {
   const isSelected = canvasStore.selectedNodeId === props.id
   const isMultiSelect = canvasStore.selectedNodeIds.length > 1
-  return isSelected && !isMultiSelect
+  return isSelected && !isMultiSelect && canShowMediaPrompt(props, 'video', canvasStore.edges)
 })
 
 watch(isSoloSelected, (val) => {
@@ -3376,6 +3381,7 @@ watch(videoPosterUrl, () => {
 })
 
 watch(normalizedVideoUrl, () => {
+  detectedVideoDimensions.value = null
   videoPreviewTime.value = null
   posterAbortController?.abort()
   posterAbortController = null
@@ -3915,19 +3921,6 @@ watch([selectedWanMode, referenceVideos, isWanModel], () => {
     showToast(translateUi('uiMessages.m16a9d5d7770e'), 'warning')
   }
 })
-
-function getVideoModeIconClass(value) {
-  const normalized = String(value || '').toLowerCase()
-  if (['text2video', 't2v', 'text', 'standard', 'fast', 'auto', 'std', 'wan-std'].includes(normalized)) return 'mode-icon-text'
-  if (['image2video', 'image2video_first', 'i2v', 'image', 'subject_control'].includes(normalized)) return 'mode-icon-image'
-  if (['first_last_frame', 'image2video_first_last', 'start-end', 'last_frame'].includes(normalized)) return 'mode-icon-frames'
-  if (['video_reference', 'r2v', 'videoedit', 'video_edit', 'video_extend'].includes(normalized)) return 'mode-icon-video'
-  if (['multimodal_ref', 'reference', 'multi_shot', 'animate_mix', 'multi_image'].includes(normalized)) return 'mode-icon-reference'
-  if (['image_audio'].includes(normalized)) return 'mode-icon-audio'
-  if (['pro', 'wan-pro'].includes(normalized)) return 'mode-icon-pro'
-  if (normalized.includes('motion')) return 'mode-icon-motion'
-  return 'mode-icon-default'
-}
 
 const atlasCloudModeOptions = computed(() => {
   const imageCount = referenceImages.value.length
@@ -9081,11 +9074,21 @@ const isVideoMuted = ref(false)
 const frameCaptureBusy = ref(false)
 const detectedVideoDimensions = ref(null)
 
-// 节点标题右侧显示原始视频分辨率
+// 旧工作流的 videoWidth/videoHeight 可能来自封面，仅信任已核对过的原视频。
 const mediaResolutionText = computed(() => {
-  const detected = detectedVideoDimensions.value
-  return formatResolution(detected?.width || props.data?.videoWidth, detected?.height || props.data?.videoHeight)
+  const data = props.data
+  if (!data.output?.url || data.videoDimensionsUrl !== data.output.url) return ''
+  return formatResolution(data.videoWidth, data.videoHeight)
 })
+
+async function readOriginalVideoSize(url) {
+  if (!url || mediaResolutionText.value) return
+  const { width, height } = await loadMediaMetadata(url, 'video')
+  if (url === normalizedVideoUrl.value && width && height) applyDetectedVideoDimensions(width, height)
+}
+
+watch(() => canvasStore.selectedNodeId === props.id ? normalizedVideoUrl.value : '',
+  readOriginalVideoSize, { immediate: true })
 
 // 全屏预览状态
 const isFullscreenPreview = ref(false)
@@ -9105,6 +9108,9 @@ function applyDetectedVideoDimensions(width, height) {
     ? parseAspectRatioValue(props.data.aspectRatio || selectedAspectRatio.value)
     : null
   const updates = {}
+  if (props.data.output?.url && props.data.videoDimensionsUrl !== props.data.output.url) {
+    updates.videoDimensionsUrl = props.data.output.url
+  }
   if (Number(props.data.videoWidth) !== videoWidth) updates.videoWidth = videoWidth
   if (Number(props.data.videoHeight) !== videoHeight) updates.videoHeight = videoHeight
 
@@ -9152,9 +9158,7 @@ function applyDetectedVideoDimensions(width, height) {
   }
 }
 
-function handleVideoPosterLoad(event) {
-  const image = event?.target
-  applyDetectedVideoDimensions(image?.naturalWidth, image?.naturalHeight)
+function handleVideoPosterLoad() {
   const thumbnailUrl = recoveredVideoPosterSource.value
   if (!thumbnailUrl || props.data?.readonly || props.data.output?.cover_url === thumbnailUrl) return
   const output = { ...props.data.output, cover_url: thumbnailUrl, thumbnailUrl }
@@ -9168,14 +9172,19 @@ function handleVideoPosterLoad(event) {
 }
 
 watch(availableAspectRatios, (ratios) => {
-  if (ratios.length === 0) {
+  if (ratios.length === 0 && mediaResolutionText.value) {
     applyDetectedVideoDimensions(props.data.videoWidth, props.data.videoHeight)
   }
 }, { immediate: true })
 
 function handleVideoLoaded(event) {
   const video = event.target
-  applyDetectedVideoDimensions(video.videoWidth, video.videoHeight)
+  // 自适应播放流可能降档，只有原文件的元数据可以更新分辨率。
+  if (!video.currentSrc || video.currentSrc === new URL(normalizedVideoUrl.value, document.baseURI).href) {
+    applyDetectedVideoDimensions(video.videoWidth, video.videoHeight)
+  } else if (!detectedVideoDimensions.value) {
+    readOriginalVideoSize(normalizedVideoUrl.value)
+  }
   const videoDuration = Number(video.duration)
   console.log('[VideoNode] 视频元数据加载完成:', {
     originalUrl: props.data.output?.url?.substring(0, 60),
@@ -10904,32 +10913,31 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
     </div>
     
     <!-- 节点标签（右侧显示原始分辨率） -->
-    <div class="node-label-row">
-    <div 
-      v-if="!isEditingLabel" 
-      class="node-label"
-      @dblclick="handleLabelDoubleClick"
-      :title="'双击重命名'"
-    >
-      {{ localLabel }}
-    </div>
-    <input
-      v-else
-      ref="labelInputRef"
-      v-model="localLabel"
-      type="text"
-      class="node-label-input"
-      @blur="saveLabelEdit"
-      @keydown="handleLabelKeyDown"
-      @click.stop
-      @mousedown.stop
-    />
-    <span v-if="mediaResolutionText" class="node-resolution" :title="mediaResolutionText">{{ mediaResolutionText }}</span>
-    </div>
+    <NodeLabelRow kind="video" :width="contentStyle.width" :resolution="mediaResolutionText">
+      <div
+        v-if="!isEditingLabel"
+        class="node-label"
+        @dblclick="handleLabelDoubleClick"
+        :title="'双击重命名'"
+      >
+        {{ localLabel }}
+      </div>
+      <input
+        v-else
+        ref="labelInputRef"
+        v-model="localLabel"
+        type="text"
+        class="node-label-input"
+        @blur="saveLabelEdit"
+        @keydown="handleLabelKeyDown"
+        @click.stop
+        @mousedown.stop
+      />
+    </NodeLabelRow>
     
     <!-- 节点主体 -->
     <div class="node-wrapper">
-      <NodeResultHistory v-if="!props.data.readonly && !showFrameCrop" :id="props.id" :data="props.data" kind="video" />
+      <NodeResultHistory v-if="!props.data.readonly && !showFrameCrop && !(shouldRenderVideoOutput && isNodeVisible)" :id="props.id" :data="props.data" kind="video" />
       <!-- 左侧输入端口 -->
       <Handle
         type="target"
@@ -11067,7 +11075,8 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             <span v-else>{{ seedanceDraftQuoteError ? translateUi('uiMessages.mf36cac96220b') : translateUi('uiMessages.m13ef46e2b1ea') }}</span>
           </button>
           <!-- 播放指示器已移除：首帧不显示播放按钮 -->
-          <div v-if="!showFrameCrop" class="video-overlay-actions">
+          <div v-if="!showFrameCrop" class="video-overlay-actions media-corner-actions">
+            <NodeResultHistory v-if="!props.data.readonly" :id="props.id" :data="props.data" kind="video" />
             <button class="overlay-action-btn" @click.stop="openFullscreenPreview" :title="translateUi('canvas.contextMenu.fullscreenPreview')">
               <Maximize :size="16" aria-hidden="true" />
             </button>
@@ -11828,11 +11837,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               class="video-mode-trigger"
               @click="toggleVideoModeDropdown('main', $event)"
             >
-              <span
-                class="video-mode-option-icon"
-                :class="getVideoModeIconClass(activeVideoModeSelector.value)"
-                aria-hidden="true"
-              ></span>
+              <VideoModeIcon :mode="activeVideoModeSelector.value" :selector="activeVideoModeSelector.key" />
               <span class="video-mode-trigger-value">
                 {{ activeVideoModeSelector.options.find(option => option.value === activeVideoModeSelector.value)?.label || activeVideoModeSelector.label }}
               </span>
@@ -11853,11 +11858,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
                   :disabled="option.disabled"
                   @click="setActiveVideoMode(option.value); videoModeDropdownOpen = null"
                 >
-                  <span
-                    class="video-mode-option-icon"
-                    :class="getVideoModeIconClass(option.value)"
-                    aria-hidden="true"
-                  ></span>
+                  <VideoModeIcon :mode="option.value" :selector="activeVideoModeSelector.key" />
                   <span>{{ option.label }}</span>
                 </button>
               </div>
@@ -11875,11 +11876,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               class="video-mode-trigger"
               @click="toggleVideoModeDropdown('sub', $event)"
             >
-              <span
-                class="video-mode-option-icon"
-                :class="getVideoModeIconClass(activeVideoSubmodeSelector.value)"
-                aria-hidden="true"
-              ></span>
+              <VideoModeIcon :mode="activeVideoSubmodeSelector.value" />
               <span class="video-mode-trigger-value">
                 {{ activeVideoSubmodeSelector.options.find(option => option.value === activeVideoSubmodeSelector.value)?.label || activeVideoSubmodeSelector.label }}
               </span>
@@ -11899,11 +11896,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
                   :class="{ active: option.value === activeVideoSubmodeSelector.value }"
                   @click="setActiveVideoSubmode(option.value); videoModeDropdownOpen = null"
                 >
-                  <span
-                    class="video-mode-option-icon"
-                    :class="getVideoModeIconClass(option.value)"
-                    aria-hidden="true"
-                  ></span>
+                  <VideoModeIcon :mode="option.value" />
                   <span>{{ option.label }}</span>
                 </button>
               </div>
@@ -12568,29 +12561,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   box-shadow: none !important;
 }
 
-/* 节点标题行右侧的原始分辨率 */
-.node-label-row {
-  position: relative;
-  align-self: stretch;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.node-resolution {
-  position: absolute;
-  right: 2px;
-  top: 4px;
-  line-height: 20px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--canvas-text-tertiary, #8a8a8a);
-  opacity: 0.85;
-  pointer-events: none;
-}
-
 /* 节点标签 */
 .node-label {
   color: var(--canvas-text-secondary, #a0a0a0);
@@ -12603,7 +12573,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   border-radius: 4px;
   transition: background-color 0.15s ease, color 0.15s ease;
   user-select: none;
-  white-space: pre-line; /* 支持多行标签 */
 }
 
 .node-label:hover {
@@ -13167,22 +13136,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
 /* 播放指示器已移除 */
 
 /* 悬浮操作按钮 */
-.video-overlay-actions {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: flex;
-  gap: 8px;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  z-index: 20;
-}
-
-.video-output-wrapper:hover .video-overlay-actions,
-.video-overlay-actions:focus-within {
-  opacity: 1;
-}
-
 .video-replace-anchor { position: relative; }
 .video-replace-menu {
   position: absolute;
@@ -13211,33 +13164,8 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   cursor: pointer;
 }
 .video-replace-menu button:hover, .video-replace-menu button:focus-visible { background: var(--canvas-border-subtle, #2a2a2a); }
-.video-replace-menu button:focus-visible, .video-replace-anchor > button:focus-visible { outline: 2px solid var(--canvas-text-primary, #fff); outline-offset: 2px; }
+.video-replace-menu button:focus-visible { outline: 2px solid var(--canvas-text-primary, #fff); outline-offset: 2px; }
 .video-replace-anchor > button:disabled { opacity: .45; cursor: not-allowed; }
-
-.overlay-action-btn {
-  width: 36px;
-  height: 36px;
-  background: rgba(0, 0, 0, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  color: white;
-  font-size: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
-}
-
-.overlay-action-btn:hover {
-  background: rgba(0, 0, 0, 0.9);
-  border-color: rgba(255, 255, 255, 0.3);
-  transform: scale(1.05);
-}
-
-.overlay-action-btn:active {
-  transform: scale(0.95);
-}
 
 /* ========== 旧版视频预览样式（保留用于其他状态） ========== */
 .video-preview {
@@ -14390,81 +14318,8 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
 }
 
 .video-mode-option-icon {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
   flex-shrink: 0;
-  color: rgba(255, 255, 255, 0.78);
-  line-height: 1;
-}
-
-.video-mode-option-icon::before {
-  display: block;
-  line-height: 1;
-}
-
-.mode-icon-text::before {
-  content: 'T';
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid currentColor;
-  border-radius: 2px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 12px;
-  text-align: center;
-}
-
-.mode-icon-image::before {
-  content: '▱';
-  font-size: 18px;
-  transform: rotate(90deg);
-}
-
-.mode-icon-frames::before {
-  content: '▶';
-  font-size: 14px;
-}
-
-.mode-icon-video::before {
-  content: '▷';
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
-  font-size: 9px;
-  line-height: 11px;
-  text-align: center;
-}
-
-.mode-icon-reference::before {
-  content: '✦';
-  font-size: 15px;
-}
-
-.mode-icon-audio::before {
-  content: '♪';
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.mode-icon-pro::before {
-  content: '✦';
-  font-size: 13px;
-}
-
-.mode-icon-motion::before {
-  content: '↑';
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.mode-icon-default::before {
-  content: '□';
-  font-size: 16px;
+  color: inherit;
 }
 
 .video-mode-trigger-value {
@@ -14542,10 +14397,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
 .video-mode-dropdown-item.active {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.18);
-}
-
-.video-mode-dropdown-item.active .video-mode-option-icon {
-  color: #ffffff;
 }
 
 .video-mode-dropdown-item:disabled {
@@ -16025,7 +15876,6 @@ html.canvas-theme-light .seedance-draft-options button.active {
   border-color: rgba(0, 0, 0, 0.06);
 }
 
-:root.canvas-theme-light .video-node .video-mode-option-icon,
 :root.canvas-theme-light .video-node .video-mode-trigger-arrow {
   color: #78716c;
 }

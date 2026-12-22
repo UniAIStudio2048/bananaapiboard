@@ -11,15 +11,18 @@ test('源图和生成图的历史按钮在右上角操作行末尾垂直居中',
   assert.equal(rows.length, 2)
   assert.match(rows[0][1], /upload-overlay-btn[\s\S]*<NodeResultHistory[^>]*\/>\s*$/)
   assert.match(rows[1][1], /replace-output-image-btn[\s\S]*<NodeResultHistory[^>]*\/>\s*$/)
-  assert.match(source, /\.image-corner-actions\s*\{[^}]*display: flex;[^}]*align-items: center;/)
+  for (const row of rows) assert.match(row[0], /class="image-corner-actions[^"]* media-corner-actions"/)
 })
 
-test('生成图的预览、替换和历史共用按钮样式，整组随悬停或键盘焦点显隐', () => {
-  const css = source.split('<style scoped>')[1]
-  assert.match(css, /\.preview-images \.image-corner-actions\s*\{[^}]*opacity: 0;[^}]*pointer-events: none;/)
-  assert.match(css, /\.preview-images:hover \.image-corner-actions,\s*\.preview-images \.image-corner-actions:has\(:focus-visible\)\s*\{[^}]*opacity: 1;/)
-  assert.match(css, /\.preview-images \.image-corner-actions :deep\(button\)\s*\{[^}]*background: rgba\(20, 20, 20, 0\.78\);/)
-  assert.match(css, /canvas-theme-light [^{]*\.image-corner-actions button\s*\{[^}]*background: rgba\(255, 255, 255, 0\.9\);/)
+test('图片与视频的操作行统一控制历史、预览和替换按钮的尺寸与显隐', () => {
+  const video = readFileSync(new URL('./VideoNode.vue', import.meta.url), 'utf8')
+  assert.match(video, /class="video-overlay-actions media-corner-actions">\s*<NodeResultHistory[^>]*\/>\s*<button class="overlay-action-btn"[\s\S]*?video-replace-anchor/)
+  for (const node of [source, video]) assert.ok(node.includes('../media-corner-actions.css'))
+  const css = readFileSync(new URL('../media-corner-actions.css', import.meta.url), 'utf8')
+  assert.match(css, /\.media-corner-actions\s*\{[^}]*align-items: center;[^}]*opacity: 0;[^}]*pointer-events: none;/)
+  assert.match(css, /:hover > \.media-corner-actions,[\s\S]*:has\(:focus-visible\)\s*\{[^}]*opacity: 1;/)
+  assert.match(css, /width: 34px;\s*height: 34px;/)
+  assert.ok(css.includes('canvas-theme-light'))
 })
 
 test('generated output preview exposes an icon-only replace upload button', () => {

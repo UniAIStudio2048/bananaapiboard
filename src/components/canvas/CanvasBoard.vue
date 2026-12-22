@@ -128,6 +128,7 @@ const emit = defineEmits([
   'canvas-contextmenu',
   'pane-click',
   'pick-node',
+  'apply-history',
   'organization-mutation-start',
   'organization-mutation-end'
 ])
@@ -3938,6 +3939,15 @@ async function handleFileDrop(event) {
               fromAIChat: true
             }
           })
+        }
+        return
+      }
+
+      // 拖入历史素材时只插入当前结果，不恢复工作流快照。
+      if (data.type === 'history-insert') {
+        const item = data.history
+        if (['image', 'video', 'audio'].includes(item?.type) && typeof item.url === 'string' && item.url.trim()) {
+          emit('apply-history', { ...item, workflow_snapshot: null }, { x: canvasX, y: canvasY })
         }
         return
       }

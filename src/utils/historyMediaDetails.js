@@ -131,7 +131,7 @@ function loadImageMetadata(url) {
   })
 }
 
-function loadMediaMetadata(url, type) {
+export function loadMediaMetadata(url, type) {
   if (!url || typeof document === 'undefined') return Promise.resolve({})
   return new Promise(resolve => {
     const media = document.createElement(type === 'audio' ? 'audio' : 'video')

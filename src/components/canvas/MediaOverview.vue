@@ -45,7 +45,7 @@ onBeforeUnmount(() => stopLoading?.())
 </script>
 
 <template>
-  <div ref="root" class="media-overview" :data-image-node="video ? null : ''" :style="{ width: width + 'px', height: height + 'px' }">
+  <div ref="root" class="media-overview" :class="{ 'is-placeholder': !preview }" :data-image-node="video ? null : ''" :style="{ width: width + 'px', height: height + 'px' }">
     <Handle id="input" type="target" :position="Position.Left" class="node-handle node-handle-hidden" />
     <img v-if="isVisible && preview" ref="image" :alt="data.title || ''" decoding="async" />
     <component v-else-if="!preview" :is="video ? Video : ImageIcon" :size="56" aria-hidden="true" />
@@ -58,10 +58,12 @@ onBeforeUnmount(() => stopLoading?.())
   position: relative;
   display: grid;
   place-items: center;
-  border: 1px solid var(--canvas-border, #777);
-  background: var(--canvas-bg-secondary, #1a1a1a);
   color: var(--canvas-text-secondary, #999);
   border-radius: 14px;
+}
+.media-overview.is-placeholder {
+  border: 1px solid var(--canvas-border, #777);
+  background: var(--canvas-bg-secondary, #1a1a1a);
 }
 .media-overview img {
   position: absolute;
@@ -70,7 +72,6 @@ onBeforeUnmount(() => stopLoading?.())
   height: 100%;
   object-fit: contain;
   border-radius: inherit;
-  background: inherit;
   pointer-events: none;
 }
 .node-handle-hidden {

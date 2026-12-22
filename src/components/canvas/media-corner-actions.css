@@ -1,0 +1,73 @@
+.media-corner-actions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+:is(.node-card, .preview-images, .video-output-wrapper):hover > .media-corner-actions,
+.media-corner-actions:has([aria-expanded="true"]),
+.media-corner-actions:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 历史按钮在其他节点中独立定位，在媒体操作行内跟随整组显隐。 */
+.node-wrapper .node-card .media-corner-actions > button.history-trigger {
+  position: static;
+  opacity: 1;
+  pointer-events: inherit;
+}
+
+.media-corner-actions .video-replace-anchor {
+  display: flex;
+}
+
+.node-card .media-corner-actions button:not([role="menuitem"]) {
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(20, 20, 20, 0.78);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.media-corner-actions > button svg,
+.media-corner-actions .overlay-action-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.media-corner-actions button:not([role="menuitem"]):enabled:is(:hover, :focus-visible) {
+  background: rgba(40, 40, 40, 0.92);
+  border-color: currentColor;
+}
+
+.media-corner-actions button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+:root.canvas-theme-light .media-corner-actions button:not([role="menuitem"]) {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(0, 0, 0, 0.12);
+  color: #444;
+}
+
+:root.canvas-theme-light .media-corner-actions button:not([role="menuitem"]):enabled:is(:hover, :focus-visible) {
+  background: #fff;
+  border-color: currentColor;
+}

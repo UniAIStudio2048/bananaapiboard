@@ -4283,6 +4283,7 @@ onUnmounted(() => {
         @dblclick="handleCanvasDoubleClick"
         @pane-click="handlePaneClick"
         @pick-node="handlePickNode"
+        @apply-history="handleHistoryApply"
         @organization-mutation-start="handleOrganizationMutationStart"
         @organization-mutation-end="handleOrganizationMutationEnd"
       />

@@ -23,8 +23,34 @@ test('video mode selector is placed between model and unified video parameter co
   assert.match(configLeft, /class="video-mode-dropdown-panel"/)
   assert.match(configLeft, /v-for="option in activeVideoModeSelector\.options"/)
   assert.doesNotMatch(configLeft, /class="video-mode-select"/)
-  assert.match(configLeft, /getVideoModeIconClass\(activeVideoModeSelector\.value\)/)
-  assert.match(configLeft, /getVideoModeIconClass\(option\.value\)/)
+  assert.equal(configLeft.match(/<VideoModeIcon /g)?.length, 4)
+  assert.doesNotMatch(source, /mode-icon-\w+::before/)
+})
+
+test('同一功能跨模型复用 SVG，区分首尾帧、编辑、延长和专业档', async () => {
+  const { VideoModeIcon } = await import('./VideoModeIcon.js')
+  const { h } = await import('vue')
+  const { renderToString } = await import('vue/server-renderer')
+  const icon = (mode, selector) => renderToString(h(VideoModeIcon, { mode, selector }))
+  const groups = [
+    ['text2video', 't2v'], ['image2video_first', 'image2video', 'i2v'],
+    ['image2video_first_last', 'first_last_frame', 'start-end'],
+    ['multimodal_ref', 'r2v'], ['video_edit', 'videoedit'], ['video_extend'],
+    ['reference', 'multi_ref', 'components', 'fast-components', 'multi_image'], ['last_frame'],
+    ['std', 'wan-std'], ['pro', 'wan-pro'], ['video_reference'], ['file'], ['link'],
+    ['auto'], ['animate_mix'], ['image_audio'], ['multi_shot'], ['subject_control']
+  ]
+  const seen = new Set([await icon('unknown')])
+  for (const [mode, ...aliases] of groups) {
+    const svg = await icon(mode)
+    assert.match(svg, /^<svg .*stroke="currentColor"/)
+    assert.ok(!seen.has(svg), mode)
+    seen.add(svg)
+    for (const alias of aliases) assert.equal(await icon(alias), svg, alias)
+  }
+  for (const mode of ['standard', 'fast', 'pro']) {
+    assert.equal(await icon(mode, 'veo'), await icon('first_last_frame'))
+  }
 })
 
 test('video mode selector reuses existing mode state and available option lists', () => {

@@ -25,7 +25,7 @@ test('image prompt panel uses the store selection without transient Vue Flow sta
   assert.doesNotMatch(body, /getSelectedNodes\.value/)
   assert.match(body, /if \(!isSelected \|\| isMultiSelect\) return false/)
   assert.doesNotMatch(body, /props\.selected \|\|/)
-  assert.match(source, /v-if="showConfigPanel"/)
+  assert.match(source, /v-if="showConfigPanel && !showLayerEditor && !showLayerSeparationPanel"/)
 })
 
 test('video prompt panel uses the store selection without transient Vue Flow state', () => {

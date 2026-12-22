@@ -77,3 +77,23 @@ test('切换立即保存会话并提交对应工作流，首次建草稿时连�
   await persist()
   assert.deepEqual(writes, ['session', 42])
 })
+
+test('视频历史逐个尝试本版本封面，失败后显示视频首帧，不串用当前封面', () => {
+  const start = source.indexOf('function videoPoster(')
+  assert.ok(start >= 0)
+  const failed = new Set()
+  const version = { output: { url: '/old.mp4', thumbnail: '/bad.jpg' }, fields: { thumbnail_url: '/old.jpg' } }
+  const props = { data: { output: { url: '/new.mp4', cover_url: '/new.jpg' } } }
+  const poster = runInNewContext(source.slice(start, source.indexOf('\n}', start) + 2) + '\nvideoPoster', {
+    props, failedPosters: { value: failed }, toSameOriginUrl: url => url, getVideoPosterUrl: url => url + '.jpg'
+  })
+  assert.equal(poster(version), '/bad.jpg')
+  failed.add('/bad.jpg')
+  assert.equal(poster(version), '/old.jpg')
+  failed.add('/old.jpg')
+  assert.equal(poster(version), '/old.mp4.jpg')
+  failed.add('/old.mp4.jpg')
+  assert.equal(poster(version), undefined)
+  assert.equal(poster({ output: { url: '/new.mp4' } }), '/new.jpg')
+  assert.match(source, /<video[^>]+toSameOriginUrl\(version.output.url\)[^>]+muted[^>]+playsinline/)
+})

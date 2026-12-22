@@ -58,3 +58,11 @@ test('同素材切换清晰度，原图保留到下一档解码完成；取消�
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(img.src, '')
 })
+
+test('图片和视频总览仅在没有预览时显示占位边框和底色', () => {
+  const source = readFileSync(new URL('./MediaOverview.vue', import.meta.url), 'utf8')
+  assert.match(source, /:class="\{ 'is-placeholder': !preview \}"/)
+  assert.doesNotMatch(source.match(/\.media-overview \{([^}]+)\}/)[1], /border:|background:/)
+  assert.match(source, /\.media-overview\.is-placeholder \{[^}]*border:[^}]*background:/)
+  assert.match(source, /\.media-overview img \{[^}]*object-fit: contain/)
+})

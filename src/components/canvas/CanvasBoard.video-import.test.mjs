@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { ref } from 'vue'
+import { canShowMediaPrompt } from '../../utils/mediaPromptPanel.js'
 import { buildNodeDataWithRememberedParameters } from '../../stores/canvas/nodeParameterMemory.js'
 
 const board = readFileSync(new URL('./CanvasBoard.vue', import.meta.url), 'utf8')
@@ -18,6 +19,12 @@ function createCanvas() {
   const nodes = [{ type: 'video', data: { aspectRatio: '16:9', model: 'remembered-model' } }]
   const created = []
   const state = {
+    props: { editReadonly: false },
+    translateUi: key => key,
+    emit(event, ...args) {
+      assert.equal(event, 'apply-history')
+      methods.history(...args)
+    },
     console: { log() {}, error(error) { throw error } },
     URL: { createObjectURL: () => 'blob:imported-video' },
     isFileDragOver: ref(false), fileDragCounter: ref(0),
@@ -51,7 +58,7 @@ for (const [name, json] of [
   test(`dropping a ${name} video detects its ratio even when a previous node remembers 16:9`, async () => {
     const canvas = createCanvas()
     await canvas.drop({
-      preventDefault() {}, stopPropagation() {}, clientX: 100, clientY: 100,
+      preventDefault() {}, stopPropagation() {}, target: {}, clientX: 100, clientY: 100,
       dataTransfer: { getData: () => json ? JSON.stringify(json) : '', files: [{ type: 'video/mp4', name: 'portrait.mp4' }] }
     })
     assert.equal(canvas.created.length, 1)
@@ -68,4 +75,28 @@ for (const mode of ['paste', 'asset', 'history']) {
     assert.equal(canvas.created.length, 1)
     assert.equal(canvas.created[0].data.detectAspectRatio, true)
   })
+}
+
+for (const origin of ['asset', 'history']) {
+  for (const kind of ['image', 'video', 'audio']) {
+    test(`${origin} 拖入 ${kind} 按落点创建纯参考节点，有上游时恢复提示词`, async () => {
+      const canvas = createCanvas()
+      const item = { id: 12, type: kind, url: '/media/example', prompt: '历史提示词' }
+      await canvas.drop({
+        preventDefault() {}, stopPropagation() {}, target: {}, clientX: 136, clientY: 248,
+        dataTransfer: { getData: () => JSON.stringify({ type: origin + '-insert', [origin]: item }) }
+      })
+      assert.equal(canvas.created.length, 1)
+      const { data, position } = canvas.created[0]
+      assert.equal(position.x, 136)
+      assert.equal(position.y, 248)
+      const flag = origin === 'asset' ? 'fromAsset' : 'fromHistory'
+      assert.equal(data[flag], true)
+      const node = { id: 'reference', data }
+      assert.equal(canShowMediaPrompt(node, kind, []), false)
+      assert.equal(canShowMediaPrompt(node, kind, [{ source: node.id, target: 'other' }]), false)
+      assert.equal(canShowMediaPrompt(node, kind, [{ source: 'other', target: node.id }]), true)
+      assert.equal(canShowMediaPrompt({ ...node, data: { [flag]: true } }, kind, []), true)
+    })
+  }
 }
