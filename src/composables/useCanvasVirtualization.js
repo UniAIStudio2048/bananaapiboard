@@ -1,4 +1,5 @@
 import { ref, computed, watch, onScopeDispose, shallowRef } from 'vue'
+import { getCanvasNodeBounds, getCanvasViewportBounds } from '../utils/canvasRenderProjection.js'
 
 /**
  * 画布节点真虚拟化控制器
@@ -25,8 +26,9 @@ import { ref, computed, watch, onScopeDispose, shallowRef } from 'vue'
  * @param {import('vue').Ref<Array>} options.nodes 完整节点数组
  * @param {import('vue').Ref<{x:number,y:number,zoom:number}>} options.viewport 当前画布视口
  * @param {import('vue').Ref<HTMLElement|null>} options.containerRef 画布容器（用于读取宽高）
+ * @param {import('vue').Ref<{width:number,height:number}>} [options.boardSize] 首帧估算及后续实测尺寸
  * @param {import('vue').Ref<Set<string>>} [options.selectedIds] 当前选中节点 ID 集合
- * @param {number} [options.threshold=200] 节点总数阈值，超过才启用虚拟化
+ * @param {number} [options.threshold=80] 节点总数阈值，超过才启用虚拟化
  * @param {number} [options.bufferRatio=1.5] 视口缓冲倍数（1.5 表示视口外延 0.5 屏）
  * @param {import('vue').Ref<boolean>} [options.forceDisable] 外部强制禁用开关
  */
@@ -34,8 +36,9 @@ export function createCanvasVirtualization({
   nodes,
   viewport,
   containerRef,
+  boardSize,
   selectedIds,
-  threshold = 200,
+  threshold = 80,
   bufferRatio = 1.5,
   forceDisable
 } = {}) {
@@ -53,38 +56,16 @@ export function createCanvasVirtualization({
   })
 
   let raf = null
-  let pendingDirty = false
 
   function calculateShells() {
-    raf = null
     if (!isEnabled.value) {
       if (shellIds.value.size > 0) shellIds.value = new Set()
       return
     }
 
-    const container = containerRef?.value
-    const vp = viewport.value
-    if (!container || !vp) return
-
-    const zoom = vp.zoom || 1
-    const rect = container.getBoundingClientRect ? container.getBoundingClientRect() : { width: 0, height: 0 }
-    if (!rect.width || !rect.height) {
-      // 容器尚未布局，下一帧再试
-      shellIds.value = new Set()
-      return
-    }
-
-    // 视口在画布坐标系中的范围
-    const flowLeft = -vp.x / zoom
-    const flowTop = -vp.y / zoom
-    const viewW = rect.width / zoom
-    const viewH = rect.height / zoom
-    const bufW = viewW * (Math.max(bufferRatio, 1) - 1)
-    const bufH = viewH * (Math.max(bufferRatio, 1) - 1)
-    const minX = flowLeft - bufW
-    const minY = flowTop - bufH
-    const maxX = flowLeft + viewW + bufW
-    const maxY = flowTop + viewH + bufH
+    const containerRect = boardSize?.value || containerRef?.value?.getBoundingClientRect?.()
+    if (!containerRect?.width || !containerRect.height || !viewport.value) return
+    const bounds = getCanvasViewportBounds({ viewport: viewport.value, containerRect, bufferRatio })
 
     const sel = selectedIds?.value
     const next = new Set()
@@ -102,11 +83,8 @@ export function createCanvasVirtualization({
       // 编组节点（背景）也不进入 shell，避免成员节点失去视觉容器
       if (node.type === 'group') continue
 
-      const w = (typeof node.width === 'number' && node.width > 0) ? node.width : 380
-      const h = (typeof node.height === 'number' && node.height > 0) ? node.height : 240
-      const right = node.position.x + w
-      const bottom = node.position.y + h
-      if (right < minX || node.position.x > maxX || bottom < minY || node.position.y > maxY) {
+      const { left, right, top, bottom } = getCanvasNodeBounds(node)
+      if (right < bounds.left || left > bounds.right || bottom < bounds.top || top > bounds.bottom) {
         next.add(node.id)
       }
     }
@@ -129,28 +107,20 @@ export function createCanvasVirtualization({
       calculateShells()
       return
     }
-    if (raf !== null) {
-      pendingDirty = true
-      return
-    }
+    if (raf !== null) return
     raf = requestAnimationFrame(() => {
-      const wasDirty = pendingDirty
-      pendingDirty = false
+      raf = null
       calculateShells()
-      if (wasDirty && raf === null) scheduleRecalc()
     })
   }
 
-  // 触发条件：节点数量变化、视口变化、选中集合变化、启用状态变化
+  // 首次渲染和整张画布切换要先确定占位节点，避免先挂载全部重组件再卸载。
   const stops = [
-    watch(() => nodes.value?.length || 0, scheduleRecalc),
+    watch([nodes, () => nodes.value?.length, isEnabled], calculateShells, { immediate: true }),
+    watch(() => containerRef?.value, scheduleRecalc),
     watch(() => viewport.value, scheduleRecalc, { deep: true }),
-    watch(() => selectedIds?.value ? selectedIds.value.size : 0, scheduleRecalc),
-    watch(isEnabled, scheduleRecalc)
+    watch(() => selectedIds?.value, scheduleRecalc, { deep: true })
   ]
-
-  // 初始计算延迟一帧，等待容器挂载完成
-  scheduleRecalc()
 
   function dispose() {
     if (raf !== null && typeof cancelAnimationFrame !== 'undefined') {

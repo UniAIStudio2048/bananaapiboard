@@ -84,6 +84,7 @@ export function createVirtualizedNodeType(RealComponent, options = {}) {
         // 选中、拖拽中的节点永远走真组件
         if (props.selected === true) return false
         if (props.dragging === true) return false
+        if (props.resizing || props.data?.isUploading || props.data?.status === 'processing') return false
         return virtualization.shellIds.value.has(props.id)
       })
 

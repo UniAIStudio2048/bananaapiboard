@@ -3,7 +3,7 @@
  * 运行：node bananaapiboard/src/composables/useCanvasVirtualization.test.mjs
  */
 import { strict as assert } from 'node:assert'
-import { ref, effectScope } from 'vue'
+import { ref, effectScope, nextTick } from 'vue'
 import { createCanvasVirtualization } from './useCanvasVirtualization.js'
 
 function makeNode(id, x, y, type = 'image') {
@@ -128,4 +128,27 @@ function withScope(fn) {
   scope.stop()
 }
 
+
+// 浏览器在首个动画帧前就会挂载组件，切到同节点数的画布也必须重新计算。
+{
+  globalThis.window = {}
+  globalThis.requestAnimationFrame = () => 1
+  const nodes = ref(Array.from({ length: 109 }, (_, i) => makeNode(i, i * 2000, 0)))
+  nodes.value[2].dimensions = { width: 5000, height: 300 }
+  delete nodes.value[2].width
+  nodes.value[2].position.x = -4900
+  const { result: v, scope } = withScope(() => createCanvasVirtualization({
+    nodes, viewport: ref({ x: 0, y: 0, zoom: 1 }),
+    containerRef: ref(null), boardSize: ref({ width: 800, height: 600 })
+  }))
+  assert.equal(v.shellIds.value.size, 107, '首帧前只挂载近处及跨入视口的节点')
+  nodes.value = nodes.value.map((_, i) => makeNode(i, (i - 1) * 2000, 0))
+  await nextTick()
+  assert.equal(v.shellIds.value.size, 108)
+  assert.ok(v.shellIds.value.has(0))
+  assert.ok(!v.shellIds.value.has(1))
+  scope.stop()
+  delete globalThis.requestAnimationFrame
+  delete globalThis.window
+}
 console.log('useCanvasVirtualization tests passed')

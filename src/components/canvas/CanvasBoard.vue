@@ -586,7 +586,7 @@ function getMiniMapNodeClass(node) {
 // 统一设计：Image 和 Video 节点同时支持上传和生成
 //
 // 虚拟化策略：
-//   - 普通节点用 createVirtualizedNodeType 包装：节点总数超过 200 时，
+//   - 普通节点用 createVirtualizedNodeType 包装：节点总数超过 80 时，
 //     视口外的节点自动替换为 NodeShell（保留位置和大小，避免挂载重组件）
 //   - group / preview-output 永远走真组件（alwaysReal:true）：
 //     group 是其他节点的视觉容器，preview-output 通常很小且数量少
@@ -636,14 +636,13 @@ const virtualizationSelectedIds = computed(() => {
 })
 
 // 🚀 创建虚拟化控制器并通过 provide 注入给每个 VirtualizedNode HOC
-// 阈值 200：低于此数节点全量渲染，避免开销；超过则启用真虚拟化
 const canvasVirtualization = createCanvasVirtualization({
   nodes: computed(() => canvasStore.nodes),
   viewport: computed(() => canvasStore.viewport),
   containerRef: canvasBoardRef,
   selectedIds: virtualizationSelectedIds,
-  threshold: 200,
-  bufferRatio: 1.5
+  boardSize: canvasBoardSize,
+  bufferRatio: 1.25
 })
 provide('canvasVirtualization', canvasVirtualization)
 

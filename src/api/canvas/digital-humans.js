@@ -31,8 +31,18 @@ function withSpaceParams(input) {
   }
 }
 
+// 同屏视频节点共享正在进行的请求，响应结束后不缓存渠道配置。
+const pendingChannelRequests = new Map()
+
 export function getDigitalHumanChannels() {
-  return request('/api/digital-humans/channels')
+  const path = '/api/digital-humans/channels'
+  const headers = getHeaders()
+  const key = JSON.stringify([getApiUrl(path), headers])
+  if (!pendingChannelRequests.has(key)) {
+    pendingChannelRequests.set(key, request(path, { headers })
+      .finally(() => pendingChannelRequests.delete(key)))
+  }
+  return pendingChannelRequests.get(key)
 }
 
 export function createDigitalHuman(input) {

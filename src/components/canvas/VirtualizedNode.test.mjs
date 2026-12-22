@@ -19,6 +19,8 @@ assert.match(src, /inheritAttrs:\s*false/, 'HOC 必须设置 inheritAttrs:false 
 // 关键契约：选中、拖拽中、group 节点不能进入 shell
 assert.match(src, /props\.selected\s*===\s*true/, '选中节点必须强制走真组件')
 assert.match(src, /props\.dragging\s*===\s*true/, '拖拽中节点必须强制走真组件')
+assert.match(src, /props\.data\?\.isUploading/, '上传中保留组件')
+assert.match(src, /props\.data\?\.status === 'processing'/, '生成中保留组件')
 assert.match(src, /alwaysReal/, '必须支持 alwaysReal 选项（用于 group 节点等）')
 
 // 必须显式声明 Vue Flow 的标准节点 props，否则透传会丢失
