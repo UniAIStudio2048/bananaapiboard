@@ -4,7 +4,8 @@ import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { canShowMediaPrompt } from '@/utils/mediaPromptPanel.js'
 import NodeLabelRow from '../NodeLabelRow.vue'
 import NodeResultHistory from '../NodeResultHistory.vue'
-import { t as translateUi } from '@/i18n'
+import { t as translateUi, currentLanguage } from '@/i18n'
+import { mentionLabel, mentionType } from '@/utils/promptMediaBindings'
 
 import SpeechControls from '../SpeechControls.vue'
 import { speechInput, speechIssue, cloneSample } from '@/utils/speechInput'
@@ -492,8 +493,7 @@ async function addSeedAudioReference(file, kind) {
   if (selectedId) canvasStore.selectNode(selectedId)
 }
 
-const SPEECH_REFERENCE_LABELS = { audio: '音频', image: '图片', video: '视频', text: '文本' }
-const SPEECH_REFERENCE_TAG = /@(音频|图片|视频|文本)(\d+)/g
+const SPEECH_REFERENCE_TAG = /@(音频|图片|视频|文本|音頻|圖片|視頻|Audio|Image|Picture|Video|Text)[ \t]*(\d+)/gi
 const speechReferenceSources = computed(() => {
   const sources = { text: [] }
   if (!speechProvider.value) return sources
@@ -523,7 +523,7 @@ const speechReferenceSources = computed(() => {
   return sources
 })
 const speechPrompt = computed(() => musicPrompt.value.replace(SPEECH_REFERENCE_TAG, (_, label, index) =>
-  label === SPEECH_REFERENCE_LABELS.text ? speechReferenceSources.value.text[Number(index) - 1]?.text || '' : ''
+  /^(文本|Text)$/i.test(label) ? speechReferenceSources.value.text[Number(index) - 1]?.text || '' : ''
 ))
 const speech = computed(() => {
   if (!speechProvider.value) return {}
@@ -537,11 +537,11 @@ const speechReferenceCards = computed(() => {
   const cards = []
   for (const type of ['video', 'audio', 'image']) {
     const url = speech.value[type]
-    if (url) cards.push({ type, url, edgeId: sources[type]?.edgeId, tag: `@${SPEECH_REFERENCE_LABELS[type]}1` })
+    if (url) cards.push({ type, url, edgeId: sources[type]?.edgeId, tag: '@' + mentionLabel(type, 1, currentLanguage.value) })
   }
   if (speech.value.mode && speech.value.mode !== 'video_dubbing') {
     sources.text.forEach((source, index) => {
-      cards.push({ ...source, type: 'text', tag: `@${SPEECH_REFERENCE_LABELS.text}${index + 1}` })
+      cards.push({ ...source, type: 'text', tag: '@' + mentionLabel('text', index + 1, currentLanguage.value) })
     })
   }
   return cards
@@ -730,7 +730,7 @@ const inheritedText = computed(() => props.data.inheritedData?.content || '')
 const highlightedMusicPromptSegments = computed(() => {
   if (!musicPrompt.value) return []
   const segments = []
-  const regex = speechProvider.value ? SPEECH_REFERENCE_TAG : /@音频\d+/g
+  const regex = speechProvider.value ? SPEECH_REFERENCE_TAG : /@(音频|音頻|Audio)[ \t]*(\d+)/gi
   let lastIndex = 0
   for (const match of musicPrompt.value.matchAll(regex)) {
     if (match.index > lastIndex) {
@@ -742,8 +742,9 @@ const highlightedMusicPromptSegments = computed(() => {
       })
     }
     const media = speechProvider.value
-      ? speechReferenceCards.value.find(reference => reference.tag === match[0])
-      : match[0] === '@音频1' && inheritedAudioUrl.value ? { type: 'audio', url: inheritedAudioUrl.value } : null
+      ? speechReferenceCards.value.find(reference =>
+          reference.tag === '@' + mentionLabel(mentionType(match[1]), Number(match[2]), currentLanguage.value))
+      : match[2] === '1' && inheritedAudioUrl.value ? { type: 'audio', url: inheritedAudioUrl.value } : null
     segments.push({
       text: match[0],
       start: match.index,
@@ -1436,7 +1437,7 @@ const musicMention = ref(null)
 const musicMentionIndex = ref(0)
 const musicMentionItems = computed(() => {
   if (!speechProvider.value) return inheritedAudioUrl.value
-    ? [{ type: 'audio', label: '音频1', url: inheritedAudioUrl.value }] : []
+    ? [{ type: 'audio', label: mentionLabel('audio', 1, currentLanguage.value), url: inheritedAudioUrl.value }] : []
   return speechReferenceCards.value.map(card => ({
     ...card,
     label: card.tag,
@@ -1518,7 +1519,7 @@ function handleMusicInput(event) {
   const text = serializePromptEditorContent(editor)
   const selection = editor.ownerDocument?.getSelection()
   if (selection?.rangeCount) {
-    const active = getActivePromptMentionRange(text, selectionRange.start, { completedPattern: /^(?:视频|图片|音频|文本)\d/ })
+    const active = getActivePromptMentionRange(text, selectionRange.start, { completedPattern: /^(?:视频|图片|音频|文本|視頻|圖片|音頻|Video|Picture|Image|Audio|Text)[ \t]*\d/i })
     musicMentionIndex.value = 0
     musicMention.value = active && {
       ...active,
@@ -1627,7 +1628,7 @@ function insertParalinguisticCue(cue) {
 }
 
 function insertAudioReferenceTag() {
-  insertSpeechReferenceTag('@音频1')
+  insertSpeechReferenceTag('@' + mentionLabel('audio', 1, currentLanguage.value))
 }
 
 function insertSpeechReferenceTag(tag) {
@@ -3303,7 +3304,7 @@ function handleSpeedEditorClickOutside(event) {
               @mouseleave="onHoverEnd"
             >
               <span class="audio-reference-icon">♪</span>
-              <span class="audio-reference-tag">{{ translateUi('uiMessages.m81b965e4412c') }}</span>
+              <span class="audio-reference-tag">@{{ mentionLabel('audio', 1, currentLanguage) }}</span>
               <button class="audio-reference-remove" type="button" :title="translateUi('uiMessages.mf4a9db54fe54')" :aria-label="translateUi('uiMessages.mf4a9db54fe54')" @click.stop="removeReferenceAudio">×</button>
             </div>
             <button class="audio-reference-add nodrag" type="button" @click="handleAddLeftClick">

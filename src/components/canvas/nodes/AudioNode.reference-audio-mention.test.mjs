@@ -10,14 +10,14 @@ test('connected reference audio matches the video node mention card behavior', (
   assert.match(source, /@mouseenter="onAudioHoverStart\(inheritedAudioUrl, \$event\)"/)
   assert.match(source, /@mouseleave="onHoverEnd"/)
   assert.match(source, /class="audio-reference-icon"[\s\S]*♪/)
-  assert.match(source, localizedPattern(/class="audio-reference-tag"[\s\S]*@音频1/))
+  assert.match(source, /class="audio-reference-tag">@\{\{ mentionLabel\('audio', 1, currentLanguage\)/)
 })
 
 test('reference audio mention can be inserted and rendered as an audio tag chip', () => {
   assert.match(source, /function insertAudioReferenceTag\(\)/)
-  assert.match(source, localizedPattern(/insertSpeechReferenceTag\('@音频1'\)/))
+  assert.match(source, /insertSpeechReferenceTag\('@' \+ mentionLabel\('audio', 1, currentLanguage.value\)\)/)
   assert.match(source, /restorePromptEditorSelection\(nextEditor, resultCursor, resultCursor\)/)
-  assert.match(source, localizedPattern(/highlightedMusicPromptSegments[\s\S]*@音频/))
+  assert.match(source, /highlightedMusicPromptSegments[\s\S]*音频\|音頻\|Audio/)
   assert.match(source, /<PromptMediaTag[\s\S]*handleSpeechReferenceHover\(seg.media, \$event\)/)
 })
 

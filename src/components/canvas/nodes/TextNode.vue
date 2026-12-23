@@ -53,6 +53,11 @@ import {
   normalizeMediaMentionLabel,
   resolveMediaMentionItem,
   syncPromptMediaMentions,
+  mentionLabel,
+  mediaMentionPattern,
+  promptTagMedia,
+  orderReferenceImages,
+  imageMentionsReady,
   isPromptMediaReady
 } from '@/utils/promptMediaBindings'
 import CustomPresetDialog from '../dialogs/CustomPresetDialog.vue'
@@ -70,7 +75,7 @@ import { buildPromptSafetyDialog, isPromptSafetyBlockedError } from '@/utils/pro
 import { calculateLLMCost } from '@/utils/llmCost'
 import { getUserNodeRate } from '@/utils/userGroupRate'
 
-const { t } = useI18n()
+const { t, currentLanguage } = useI18n()
 
 const props = defineProps({
   id: String,
@@ -400,7 +405,7 @@ function handleLLMInput(event) {
   if (atIndex !== -1) {
     const query = textBeforeCursor.slice(atIndex + 1)
 
-    if (/^(?:视频|图片|音频)\d/.test(query)) {
+    if (/^(?:视频|图片|音频|視頻|圖片|音頻|Video|Image|Picture|Audio)[ \t]*\d/i.test(query)) {
       showMediaMentionPopup.value = false
       showMentionList.value = false
       return
@@ -1105,12 +1110,6 @@ const VIDEO_NODE_TYPES = [
 ]
 const AUDIO_NODE_TYPES = ['audio', 'audio-input', 'text-to-audio', 'tts']
 
-const MEDIA_LABEL_PREFIX = {
-  video: '视频',
-  image: '图片',
-  audio: '音频'
-}
-
 const MEDIA_ORDER_KEYS = {
   video: 'videoOrder',
   image: 'imageOrder',
@@ -1155,12 +1154,11 @@ function getReferenceMediaKey(type, url, index, sourceNodeId) {
 }
 
 function buildMediaItems(type, urls) {
-  const labelPrefix = MEDIA_LABEL_PREFIX[type] || ''
   return (urls || []).map((url, i) => ({
     type,
     index: i + 1,
     url,
-    label: `${labelPrefix}${i + 1}`,
+    label: mentionLabel(type, i + 1, currentLanguage.value),
     key: getReferenceMediaKey(
       type,
       url,
@@ -1270,7 +1268,7 @@ const upstreamImageUrls = computed(() => {
       images.push(node.data.url)
     }
   }
-  return applyCustomOrder(images, props.data.imageOrder)
+  return orderReferenceImages(images, props.data)
 })
 
 // 单独收集上游音频 URL
@@ -1413,9 +1411,10 @@ function removeReferenceMedia(media) {
   syncPromptMentionsWithMedia({ previousMediaItems })
 }
 
-function updatePromptMentionBindings(bindings) {
+function updatePromptMentionBindings(bindings, imageOrder) {
   promptMentionBindings.value = bindings || {}
   canvasStore.updateNodeData(props.id, {
+    ...(imageOrder ? { imageOrder } : {}),
     promptMentionBindings: promptMentionBindings.value
   })
 }
@@ -1423,19 +1422,24 @@ function updatePromptMentionBindings(bindings) {
 function syncPromptMentionsWithMedia(options = {}) {
   const result = syncPromptMediaMentions(llmInputText.value, promptMentionBindings.value, referenceMediaList.value, {
     ...options,
+    nodeData: props.data,
     mediaReady: isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges)
   })
-  if (result.text === llmInputText.value && JSON.stringify(result.bindings) === JSON.stringify(promptMentionBindings.value)) return
+  if (props.data?.readonly) return
+  if (result.text === llmInputText.value && JSON.stringify(result.bindings) === JSON.stringify(promptMentionBindings.value)) {
+    if (result.imageOrder) canvasStore.updateNodeData(props.id, { imageOrder: result.imageOrder })
+    return
+  }
   if (result.text !== llmInputText.value) {
     llmInputText.value = result.text
   }
-  updatePromptMentionBindings(result.bindings)
+  updatePromptMentionBindings(result.bindings, result.imageOrder)
 }
 
 const highlightedLlmInputSegments = computed(() => {
   if (!llmInputText.value) return []
   const segments = []
-  const regex = /【?@(?:视频|图片|音频)\d+】?/g
+  const regex = mediaMentionPattern()
   let lastIndex = 0
   let match
   while ((match = regex.exec(llmInputText.value)) !== null) {
@@ -1467,12 +1471,7 @@ const highlightedLlmInputSegments = computed(() => {
   return segments
 })
 function getMediaForPromptTag(text) {
-  const match = String(text || '').match(/^【?@(视频|图片|音频)(\d+)】?$/)
-  if (!match) return null
-  const typeMap = { 视频: 'video', 图片: 'image', 音频: 'audio' }
-  const type = typeMap[match[1]]
-  const index = Number(match[2])
-  return referenceMediaList.value.find(item => item.type === type && item.index === index) || null
+  return promptTagMedia(text, referenceMediaList.value)
 }
 
 function handlePromptTagHover(media, event) {
@@ -1512,8 +1511,13 @@ function handlePromptTagMousedown(seg, event) {
   })
 }
 
+// Vue Flow 可能暂时保留旧键，从当前画布的完整绑定恢复。
+watch(() => canvasStore.nodesById.get(props.id)?.data?.promptMentionBindings, bindings => {
+  promptMentionBindings.value = bindings || {}
+}, { immediate: true })
+
 watch(
-  () => `${isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges)}|${referenceMediaList.value.map(item => `${item.key}:${item.label}:${item.url}`).join('|')}`,
+  () => `${isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges)}|${(llmInputText.value.match(mediaMentionPattern()) || []).join(',')}|${referenceMediaList.value.map(item => `${item.key}:${item.label}:${item.url}`).join('|')}`,
   () => {
     syncPromptMentionsWithMedia()
   },
@@ -1747,6 +1751,12 @@ const hasUpstreamInput = computed(() => inheritedText.value || totalMediaCount.v
 async function handleLLMGenerate() {
   if (findBlockingCanvasUploads(canvasStore.nodes, canvasStore.edges, props.id).length > 0) {
     alert(translateUi('uiMessages.m97f1343b0c9b'))
+    return
+  }
+  syncPromptMentionsWithMedia()
+  if (!isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges) ||
+      !imageMentionsReady(llmInputText.value, promptMentionBindings.value, referenceMediaList.value)) {
+    alert(translateUi('canvas.missingImageReference'))
     return
   }
   // 获取当前节点上方显示的文本内容（作为上轮对话）
@@ -1993,7 +2003,7 @@ function handleLLMKeyDown(event) {
     if (editor && selection && selection.start === selection.end) {
       const cursorPos = selection.start
       const text = llmInputText.value
-      const tagRegex = /【?@(?:视频|图片|音频)\d+】?/g
+      const tagRegex = mediaMentionPattern()
       let match
       while ((match = tagRegex.exec(text)) !== null) {
         const tagStart = match.index

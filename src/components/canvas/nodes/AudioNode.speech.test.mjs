@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { mentionLabel } from '../../../utils/promptMediaBindings.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
@@ -6,7 +7,7 @@ import { speechInput } from '../../../utils/speechInput.js'
 import { stripHtmlToText } from '../../../utils/textNodeLlmMessages.js'
 const source = readFileSync(new URL('./AudioNode.vue', import.meta.url), 'utf8')
 const ref = value => ({ value })
-const speechSetup = source.slice(source.indexOf('const SPEECH_REFERENCE_LABELS'), source.indexOf('const speechError = computed'))
+const speechSetup = source.slice(source.indexOf('const SPEECH_REFERENCE_TAG'), source.indexOf('const speechError = computed'))
 const computed = read => ({ get value() { return read() } })
 
 for (const mode of ['generate','video_voiceover','video_dubbing','separate','design','clone','tts']) {
@@ -94,7 +95,7 @@ test('Seed 视频输入只从连入音频节点的上游视频读取', async () 
     ],
     edges: [{ source: 'image', target: 'audio' }, { source: 'clip', target: 'another-node' }]
   }
-  const speech = vm.runInNewContext(speechSetup + '\nspeech', {
+  const speech = vm.runInNewContext(speechSetup + '\nspeech', { mentionLabel, currentLanguage: ref('zh-CN'),
     computed,
     props: { id: 'audio' }, canvasStore, getVideoQuickActionSourceUrl, AUDIO_REFERENCE_NODE_TYPES: ['audio', 'audio-input'],
     inheritedAudioUrl: ref(''), speechProvider: ref('seed'), musicPrompt: ref('台词'),
@@ -117,7 +118,7 @@ test('Qwen 克隆使用最近添加的录音和对应标题，断开后恢复原
     nodes: ['原录音', '新录音'].map(id => ({ id, type: 'audio-input', data: { title: id, audioUrl: id + '.wav' } })),
     edges: ['原录音', '新录音'].map(source => ({ source, target: 'target' }))
   }
-  const speech = vm.runInNewContext(speechSetup + '\nspeech', {
+  const speech = vm.runInNewContext(speechSetup + '\nspeech', { mentionLabel, currentLanguage: ref('zh-CN'),
     computed, canvasStore, props: { id: 'target' },
     speechProvider: ref('qwen'), speechOptions: ref({ mode: 'clone' }), musicPrompt: ref('台词'),
     AUDIO_REFERENCE_NODE_TYPES: ['audio-input', 'audio'], speechInput
@@ -131,7 +132,7 @@ test('Qwen 克隆使用最近添加的录音和对应标题，断开后恢复原
 
 test('添加参考文件生成独立的上游素材节点，并连到音频节点左侧', async () => {
   const start = source.indexOf('async function addSeedAudioReference')
-  const end = source.indexOf('const SPEECH_REFERENCE_LABELS', start)
+  const end = source.indexOf('const SPEECH_REFERENCE_TAG', start)
   assert.ok(start >= 0 && end > start)
   const target = { id: 'seed', position: { x: 500, y: 100 } }
   const added = []
@@ -168,7 +169,7 @@ test('参考卡片使用实际提交的素材，文本引用在提交时展开',
     { id: 'text', type: 'text-input', data: { text: '<p>今天出发</p>' } }
   ]
   const edges = nodes.map(node => ({ id: 'edge-' + node.id, source: node.id, target: 'target' }))
-  const { speech, speechReferenceCards } = vm.runInNewContext(speechSetup + ';\n({ speech, speechReferenceCards })', {
+  const { speech, speechReferenceCards } = vm.runInNewContext(speechSetup + ';\n({ speech, speechReferenceCards })', { mentionLabel, currentLanguage: ref('zh-CN'),
     computed, canvasStore: { nodes, edges }, props: { id: 'target' }, stripHtmlToText,
     speechProvider: ref('seed'), speechOptions: ref({ mode: 'generate' }),
     musicPrompt: ref('@音频1@图片1旁白：@文本1'),
@@ -182,4 +183,15 @@ test('参考卡片使用实际提交的素材，文本引用在提交时展开',
   assert.equal(speech.value.prompt, '旁白：今天出发')
   edges.splice(1, 1)
   assert.equal(speechReferenceCards.value[0].url, 'old.wav')
+})
+
+test('non-Chinese audio cards use English tags and accept bilingual speech references', () => {
+  const { speech, speechReferenceCards } = vm.runInNewContext(speechSetup + ';\n({ speech, speechReferenceCards })', {
+    computed, mentionLabel, currentLanguage: ref('de'), props: { id: 'target' }, stripHtmlToText,
+    canvasStore: { nodes: [{ id: 'script', type: 'text', data: { text: 'hello' } }], edges: [{ target: 'target', source: 'script' }] },
+    speechProvider: ref('seed'), speechOptions: ref({ mode: 'generate' }),
+    musicPrompt: ref('@Audio1@图片1@Video1@Text1'), AUDIO_REFERENCE_NODE_TYPES: [], speechInput
+  })
+  assert.equal(speech.value.prompt, 'hello')
+  assert.equal(speechReferenceCards.value[0].tag, '@Text1')
 })

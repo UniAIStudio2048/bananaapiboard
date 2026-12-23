@@ -1,3 +1,4 @@
+import { orderReferenceImages } from '../../../utils/promptMediaBindings.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -16,8 +17,8 @@ const code = statements.map(statement => source.slice(statement.start, statement
 function harness(nodes, data = {}) {
   const canvasStore = { nodes, edges: nodes.map(node => ({ source: node.id, target: 'target' })) }
   const computed = callback => ({ get value() { return callback() } })
-  return new Function('canvasStore', 'props', 'computed', 'getSeedanceMediaType', 'getSeedanceQuickAsset', 'getSeedanceQuickAssetStatus', 'isSeedanceAssetReusable', 'isBrowserRenderableUrl', 'console', `const isHeygenModelSelected = { value: false }; ${code}; return { referenceImages, referenceVideos, referenceAudios, collectSeedanceMediaReplacements, getUpstreamData }`)(
-    canvasStore, { id: 'target', data }, computed, getSeedanceMediaType, getSeedanceQuickAsset, getSeedanceQuickAssetStatus, isSeedanceAssetReusable, url => /^https?:\/\//.test(url || ''), { log() {} }
+  return new Function('orderReferenceImages', 'canvasStore', 'props', 'computed', 'getSeedanceMediaType', 'getSeedanceQuickAsset', 'getSeedanceQuickAssetStatus', 'isSeedanceAssetReusable', 'isBrowserRenderableUrl', 'console', `const isHeygenModelSelected = { value: false }; ${code}; return { referenceImages, referenceVideos, referenceAudios, collectSeedanceMediaReplacements, getUpstreamData }`)(
+    orderReferenceImages, canvasStore, { id: 'target', data }, computed, getSeedanceMediaType, getSeedanceQuickAsset, getSeedanceQuickAssetStatus, isSeedanceAssetReusable, url => /^https?:\/\//.test(url || ''), { log() {} }
   )
 }
 
@@ -86,4 +87,11 @@ test('expired official role assets reach backend re-review with or without recyc
   assert.equal(harness([node]).collectSeedanceMediaReplacements('target')[0].replacementUrl, 'asset://expired')
   node.data.recyclingManaged = true
   assert.equal(harness([node]).collectSeedanceMediaReplacements('target')[0].replacementUrl, 'asset://expired')
+})
+
+test('submission keeps the original tab sources when the current canvas changes', () => {
+  const sources = ['megan', 'olivia'].map(id => character(id, 'Image', 'https://cdn.example/' + id + '.png'))
+  const state = harness([character('other', 'Image', 'https://cdn.example/other.png')])
+  const replacements = state.collectSeedanceMediaReplacements('target', { sources })
+  assert.deepEqual(applyOrderedMediaReplacements(sources.map(node => node.data.assetUrl), replacements), ['asset://megan', 'asset://olivia'])
 })

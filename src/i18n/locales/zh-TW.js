@@ -624,6 +624,7 @@ export default {
   // 畫布
   canvas: {
     syncPending: '畫布變更正在等待同步，請在網路恢復後重試。',
+    missingImageReference: '參考圖片尚未載入或已中斷連線，請檢查圖片連線和提示詞中的引用後再生成。',
     missingVideoReference: '提示詞引用了影片 {index}，請連接對應的參考影片，或刪除該引用後再生成。',
     title: '創作畫布',
     newWorkflow: '新建工作流',

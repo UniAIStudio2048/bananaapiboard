@@ -501,7 +501,7 @@ function getPromptMentionReplaceEnd(text, mentionStart, caret) {
 
 export function getActivePromptMentionRange(text = '', caret = 0, {
   maxQueryLength = 3,
-  completedPattern = /^(?:视频|图片|音频|文件)\d/
+  completedPattern = /^(?:视频|图片|音频|文件|視頻|圖片|音頻|Video|Image|Picture|Audio|File)[ \t]*\d/i
 } = {}) {
   const value = String(text || '')
   const cursor = Math.max(0, Math.min(value.length, Number.isFinite(caret) ? caret : 0))

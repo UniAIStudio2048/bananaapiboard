@@ -1,3 +1,4 @@
+import { orderReferenceImages } from '../../../utils/promptMediaBindings.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -37,7 +38,7 @@ function createHarness(t, images = []) {
   const requests = []
   const selectedAspectRatio = { value: 'auto' }
   const dependencies = {
-    ...ratios, props, canvasStore, computed, selectedAspectRatio,
+    ...ratios, orderReferenceImages, props, canvasStore, computed, selectedAspectRatio,
     VIDEO_NODE_TYPES: ['video'],
     console: { log() {}, warn() {}, error() {} },
     modelLookupList: { value: [{ value: 'test', apiType: 'test' }] },

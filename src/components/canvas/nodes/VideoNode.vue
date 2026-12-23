@@ -85,6 +85,11 @@ import {
   normalizeMediaMentionLabel,
   resolveMediaMentionItem,
   syncPromptMediaMentions,
+  mentionLabel,
+  mediaMentionPattern,
+  promptTagMedia,
+  orderReferenceImages,
+  imageMentionsReady,
   isPromptMediaReady
 } from '@/utils/promptMediaBindings'
 import { getElementCenterFlowPosition } from '@/utils/canvasConnectionPosition'
@@ -760,7 +765,7 @@ function updatePromptMentionPopup(text, cursorIndex, editor) {
 
   if (atIndex !== -1) {
     const query = textBeforeCursor.slice(atIndex + 1)
-    if (/^(?:视频|图片|音频)\d/.test(query)) {
+    if (/^(?:视频|图片|音频|視頻|圖片|音頻|Video|Image|Picture|Audio)[ \t]*\d/i.test(query)) {
       showMentionPopup.value = false
       return
     }
@@ -904,7 +909,7 @@ const referenceMediaList = computed(() => {
       type: 'video',
       index: i + 1,
       url,
-      get label() { return translateUi('uiMessages.m1ffa0c134949', { value1: (i + 1) }) },
+      label: mentionLabel('video', i + 1, currentLanguage.value),
       key: getReferenceMediaKey('video', url, i + 1, sourceNode?.id),
       thumbnailUrl: getReferenceVideoThumbnail(url)
     })
@@ -915,7 +920,7 @@ const referenceMediaList = computed(() => {
       type: 'image',
       index: i + 1,
       url,
-      get label() { return translateUi('uiMessages.m1af51a3a6c2e', { value1: (i + 1) }) },
+      label: mentionLabel('image', i + 1, currentLanguage.value),
       key: getReferenceMediaKey('image', url, i + 1, sourceNode?.id),
       thumbnailUrl: getReferenceImageThumbnail(url)
     })
@@ -926,18 +931,19 @@ const referenceMediaList = computed(() => {
       type: 'audio',
       index: i + 1,
       url,
-      get label() { return translateUi('uiMessages.m01182cf2cda3', { value1: (i + 1) }) },
+      label: mentionLabel('audio', i + 1, currentLanguage.value),
       key: getReferenceMediaKey('audio', url, i + 1, sourceNode?.id)
     })
   })
   return list
 })
 
-function updatePromptMentionBindings(bindings) {
+function updatePromptMentionBindings(bindings, imageOrder) {
   promptMentionBindings.value = bindings || {}
   // 与提示词一起提交，避免 Vue Flow 先回传绑定更新中的旧 prompt，覆盖本次插入。
   canvasStore.updateNodeData(props.id, {
     prompt: promptText.value,
+    ...(imageOrder ? { imageOrder } : {}),
     promptMentionBindings: promptMentionBindings.value
   })
 }
@@ -945,13 +951,18 @@ function updatePromptMentionBindings(bindings) {
 function syncPromptMentionsWithMedia(options = {}) {
   const result = syncPromptMediaMentions(promptText.value, promptMentionBindings.value, referenceMediaList.value, {
     ...options,
+    nodeData: props.data,
     mediaReady: isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges)
   })
-  if (result.text === promptText.value && JSON.stringify(result.bindings) === JSON.stringify(promptMentionBindings.value)) return
+  if (props.data?.readonly) return
+  if (result.text === promptText.value && JSON.stringify(result.bindings) === JSON.stringify(promptMentionBindings.value)) {
+    if (result.imageOrder) canvasStore.updateNodeData(props.id, { imageOrder: result.imageOrder })
+    return
+  }
   if (result.text !== promptText.value) {
     promptText.value = result.text
   }
-  updatePromptMentionBindings(result.bindings)
+  updatePromptMentionBindings(result.bindings, result.imageOrder)
 }
 
 function handlePromptTranslated(translatedText) {
@@ -1177,7 +1188,7 @@ function escapePromptTags(text) {
 const highlightedPromptSegments = computed(() => {
   if (!promptText.value) return []
   const segments = []
-  const regex = /【?@(?:视频|图片|音频)\d+】?/g
+  const regex = mediaMentionPattern()
   let lastIndex = 0
   let match
   while ((match = regex.exec(promptText.value)) !== null) {
@@ -1209,12 +1220,7 @@ const highlightedPromptSegments = computed(() => {
   return segments
 })
 function getMediaForPromptTag(text) {
-  const match = String(text || '').match(/^【?@(视频|图片|音频)(\d+)】?$/)
-  if (!match) return null
-  const typeMap = { 视频: 'video', 图片: 'image', 音频: 'audio' }
-  const type = typeMap[match[1]]
-  const index = Number(match[2])
-  return referenceMediaList.value.find(item => item.type === type && item.index === index) || null
+  return promptTagMedia(text, referenceMediaList.value)
 }
 
 function handlePromptTagHover(media, event) {
@@ -3594,25 +3600,7 @@ const referenceImages = computed(() => {
     }
   }
 
-  // 如果有用户自定义的顺序，按顺序返回
-  const customOrder = props.data.imageOrder || []
-  if (customOrder.length > 0 && upstreamImages.length > 0) {
-    const orderedImages = []
-    const remainingImages = [...upstreamImages]
-
-    for (const url of customOrder) {
-      const index = remainingImages.indexOf(url)
-      if (index !== -1) {
-        orderedImages.push(url)
-        remainingImages.splice(index, 1)
-      }
-    }
-
-    orderedImages.push(...remainingImages)
-    return orderedImages
-  }
-
-  return upstreamImages
+  return orderReferenceImages(upstreamImages, props.data)
 })
 const firstFrame = computed(() => referenceImages.value[0] || null)
 const lastFrame = computed(() => referenceImages.value[1] || referenceImages.value[0] || null)
@@ -3653,12 +3641,12 @@ function collectNodeMediaUrls(data) {
   return [...new Set(urls)]
 }
 
-function collectSeedanceMediaReplacements(nodeId, { includeCharacters = true, includeQuickAssets = true, mediaType = 'image' } = {}) {
+function collectSeedanceMediaReplacements(nodeId, { includeCharacters = true, includeQuickAssets = true, mediaType = 'image', sources } = {}) {
   const replacements = []
-  const upstreamEdges = canvasStore.edges.filter(e => e.target === nodeId)
+  const upstream = sources ?? canvasStore.edges.filter(e => e.target === nodeId)
+    .map(edge => canvasStore.nodes.find(n => n.id === edge.source))
 
-  for (const edge of upstreamEdges) {
-    const sourceNode = canvasStore.nodes.find(n => n.id === edge.source)
+  for (const sourceNode of upstream) {
     if (!sourceNode?.data) continue
 
     if (includeCharacters && sourceNode.type === 'seedance-character') {
@@ -5236,8 +5224,13 @@ watch(
   }
 )
 
+// Vue Flow 可能暂时保留旧键，从当前画布的完整绑定恢复。
+watch(() => canvasStore.nodesById.get(props.id)?.data?.promptMentionBindings, bindings => {
+  promptMentionBindings.value = bindings || {}
+}, { immediate: true })
+
 watch(
-  () => `${isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges)}|${referenceMediaList.value.map(item => `${item.key}:${item.label}:${item.url}`).join('|')}`,
+  () => `${isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges)}|${(promptText.value.match(mediaMentionPattern()) || []).join(',')}|${referenceMediaList.value.map(item => `${item.key}:${item.label}:${item.url}`).join('|')}`,
   () => {
     syncPromptMentionsWithMedia()
   },
@@ -6910,6 +6903,7 @@ async function processGenerationInBackground(targetNodeId, allNodeIds, finalProm
     // 以预览 URL 直传 API（seedance-2.0/2.5 表现一致）。
     if (capturedState.isSeedance2) {
       const characterReplacements = collectSeedanceMediaReplacements(capturedState.nodeId, {
+        sources: capturedState.imageSources,
         includeCharacters: true,
         includeQuickAssets: false
       })
@@ -6946,6 +6940,7 @@ async function processGenerationInBackground(targetNodeId, allNodeIds, finalProm
 
     if (capturedState.isSeedance2) {
       const quickReplacements = collectSeedanceMediaReplacements(capturedState.nodeId, {
+        sources: capturedState.imageSources,
         includeCharacters: false,
         includeQuickAssets: true
       })
@@ -6959,8 +6954,9 @@ async function processGenerationInBackground(targetNodeId, allNodeIds, finalProm
     if (finalImages.length > 0) {
       console.log('[VideoNode] 后台处理参考图片 URL，确保可访问性...')
       await updateNode(targetNodeId, { progress: translateUi('uiMessages.m0c010352e01b') })
+      const expectedCount = finalImages.length
       finalImages = await ensureAccessibleUrls(finalImages)
-      if (finalImages.length === 0) {
+      if (finalImages.length !== expectedCount) {
         throw new Error(translateUi('uiMessages.m141625726a02'))
       }
       console.log('[VideoNode] 处理后的可访问 URLs:', finalImages)
@@ -7195,8 +7191,19 @@ async function handleGenerate(options = {}) {
     showToast(translateUi('uiMessages.m97f1343b0c9b'), 'warning')
     return
   }
+  syncPromptMentionsWithMedia()
+  if (!isPromptMediaReady(props.id, canvasStore.nodes, canvasStore.edges) ||
+      !imageMentionsReady(promptText.value, promptMentionBindings.value, referenceMediaList.value)) {
+    showToast(translateUi('canvas.missingImageReference'), 'warning')
+    return
+  }
   collapseConfigPanel()
   
+  // 在异步校验前固定图片和来源，切换画布后仍从发起节点读取审核结果。
+  const imageSnapshot = [...referenceImages.value]
+  const imageSources = isSeedance2Model.value
+    ? canvasStore.edges.filter(edge => edge.target === props.id).map(edge => canvasStore.nodesById.get(edge.source))
+    : []
   // 动态获取上游节点的最新数据
   const upstreamData = getUpstreamData()
   const userPrompt = promptText.value.trim()
@@ -7286,9 +7293,8 @@ async function handleGenerate(options = {}) {
     }
   }
 
-  // 合并参考图片
-  let finalImages = referenceImages.value.length > 0 ? normalizeModelImageUrls(referenceImages.value) : []
-  
+  // 合并参考图片，使用和提示词同一时刻的顺序
+  const finalImages = normalizeModelImageUrls(imageSnapshot)
   console.log('[VideoNode] 生成参数（处理前）:', { 
     userPrompt,
     upstreamPrompts: upstreamData.prompts,
@@ -7740,6 +7746,7 @@ async function handleGenerate(options = {}) {
   
   // 快照当前状态，供后台任务使用
   const capturedState = {
+    imageSources,
     validatedVideoDuration,
     seedanceDraft: seedanceDraftEnabled.value,
     autoReviewMaterials: autoReviewMaterials.value,
@@ -8070,7 +8077,7 @@ function handleKeyDown(event) {
     const selection = editor ? getPromptEditorSelectionRange(editor) : null
     if (editor && selection && selection.start === selection.end) {
       const cursor = selection.start
-      const tagRegex = /【?@(?:视频|图片|音频)\d*】?/g
+      const tagRegex = mediaMentionPattern()
       let match
       while ((match = tagRegex.exec(promptText.value)) !== null) {
         const tagStart = match.index
@@ -8097,7 +8104,7 @@ function handleKeyDown(event) {
     if (editor && selection && selection.start === selection.end) {
       const cursorPos = selection.start
       const text = promptText.value
-      const tagRegex = /【?@(?:视频|图片|音频)\d*】?/g
+      const tagRegex = mediaMentionPattern()
       let match
       while ((match = tagRegex.exec(text)) !== null) {
         const tagStart = match.index
@@ -8415,13 +8422,6 @@ function createUpstreamImageNode(imageUrl) {
   })
   
   return newNodeId
-  
-  // 更新图片顺序
-  const currentOrder = props.data.imageOrder || [...referenceImages.value]
-  canvasStore.updateNodeData(props.id, {
-    imageOrder: [...currentOrder, imageUrl],
-    hasUpstream: true
-  })
 }
 
 // 创建上游视频节点 - 返回创建的节点ID（用于视频参考/视频转视频）
@@ -11408,7 +11408,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             ></video>
             <span class="panel-frame-label">{{ index + 1 }}</span>
             <span class="panel-frame-play-icon"><Play :size="16" aria-hidden="true" /></span>
-            <span v-if="supportsMediaTags" class="panel-frame-tag-badge">{{ translateUi('uiMessages.m174e46585c47', { value1: (index + 1) }) }}</span>
+            <span v-if="supportsMediaTags" class="panel-frame-tag-badge">@{{ mentionLabel('video', index + 1, currentLanguage) }}</span>
             <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceVideo(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 现有图片（支持拖拽排序）- 点击插入 @图片N 标记 -->
@@ -11435,7 +11435,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
           >
             <CanvasNodeImage v-if="isNodeVisible" :src="getNodePreviewImageUrl(img)" :alt="translateUi('uiMessages.m6af55e777c95', { value1: (index + 1) })" loading="lazy" decoding="async" fetchpriority="low" />
             <span class="panel-frame-label">{{ index + 1 }}</span>
-            <span v-if="supportsMediaTags" class="panel-frame-tag-badge">{{ translateUi('uiMessages.m4ce477e5a322', { value1: (index + 1) }) }}</span>
+            <span v-if="supportsMediaTags" class="panel-frame-tag-badge">@{{ mentionLabel('image', index + 1, currentLanguage) }}</span>
             <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceImage(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 参考音频（来自上游音频节点）- 支持拖拽排序，点击插入 @音频N 标记 -->
@@ -11464,7 +11464,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               <span class="audio-thumb-icon"><AudioLines :size="20" aria-hidden="true" /></span>
             </div>
             <span class="panel-frame-label">{{ index + 1 }}</span>
-            <span v-if="supportsMediaTags" class="panel-frame-tag-badge">{{ translateUi('uiMessages.m713981fddc17', { value1: (index + 1) }) }}</span>
+            <span v-if="supportsMediaTags" class="panel-frame-tag-badge">@{{ mentionLabel('audio', index + 1, currentLanguage) }}</span>
             <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceAudio(index)"><X :size="12" aria-hidden="true" /></button>
           </div>
           <!-- 添加按钮 -->

@@ -624,6 +624,7 @@ export default {
   // Canvas
   canvas: {
     syncPending: 'Canvas changes are waiting to sync. Try again once your connection is restored.',
+    missingImageReference: 'A reference image is still loading or disconnected. Check the image connections and prompt mentions before generating.',
     missingVideoReference: 'Your prompt refers to Video {index}. Connect that reference video or remove the mention before generating.',
     title: 'Creative Canvas',
     newWorkflow: 'New Workflow',
