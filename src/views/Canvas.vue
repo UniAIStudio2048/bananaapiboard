@@ -2258,6 +2258,8 @@ function updateNodeFromTask(task) {
       error: withNoChargeNotice(task.error || errorMsg, errorMsg)
     })
   } else if (task.status === 'processing') {
+    if (task.type === 'video' && node.data.status === 'success' &&
+        node.data.taskId === task.taskId && node.data.output?.url) return
     // 任务进行中
     const progressText = task.type === 'image-cutout'
       ? translateUi('uiMessages.m265c6562cdfa')

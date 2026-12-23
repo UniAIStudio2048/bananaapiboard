@@ -53,7 +53,7 @@ import { uploadImages, getVideoHdTaskStatus, getVideoTaskStatus } from '@/api/ca
 import { saveWorkflow, uploadCanvasMedia, extractVideoFrame, getWorkflowNodesBatch, patchWorkflowNode, postWorkflowOps } from '@/api/canvas/workflow'
 import { uploadCanvasDocument } from '@/api/canvas/direct-upload'
 import { createDigitalHumanLipsync, createDigitalHumanVideo, getDigitalHumanChannels } from '@/api/canvas/digital-humans'
-import { registerTask, subscribeTask, getTasksByNodeId, removeCompletedTask } from '@/stores/canvas/backgroundTaskManager'
+import { registerTask, ensureTaskPolling, subscribeTask, getTasksByNodeId, removeCompletedTask } from '@/stores/canvas/backgroundTaskManager'
 import {
   createPendingGenerationSubmission,
   markSubmissionTaskCreated,
@@ -2988,9 +2988,15 @@ function handleBackgroundTaskProgress(event) {
 
 // 检查并恢复已完成的后台任务
 function checkAndRestoreBackgroundTasks() {
+  // 增量加载的节点可能错过画布初始化扫描，按任务 ID 续查，不能用旧视频地址判断完成。
+  const { taskId, taskType, status, output } = props.data
+  if (status === 'processing' && taskType === 'video' && taskId) {
+    ensureTaskPolling({ taskId, type: taskType, nodeId: props.id, tabId: canvasStore.activeTabId })
+  }
   const nodeTasks = getTasksByNodeId(props.id)
   
   for (const task of nodeTasks) {
+    if (task.type === 'video' && taskId && (task.taskId !== taskId || (status === 'success' && output?.url))) continue
     console.log(`[VideoNode] 检查后台任务: ${task.taskId}`, task.status, task.type)
     
     if (task.status === 'completed') {
