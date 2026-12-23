@@ -1870,10 +1870,7 @@ const nodeClass = computed(() => ({
 }))
 
 // 是否显示底部配置面板 - 单独选中时显示
-const showConfigPanel = computed(() => {
-  return props.selected === true && getSelectedNodes.value.length <= 1 &&
-    canShowMediaPrompt(props, 'audio', canvasStore.edges)
-})
+const showConfigPanel = computed(() => canShowMediaPrompt(props, canvasStore))
 
 // 横向避开画布工具栏和视口边缘。
 const speechOffset = ref(0)

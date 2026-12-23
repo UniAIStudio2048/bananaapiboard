@@ -195,11 +195,7 @@ const { updateNodeInternals, setViewport, getViewport, getSelectedNodes } = useV
 
 // 是否单独选中（多选时不显示底部配置面板）
 // 以 store 主选节点和多选列表为准，避免 Vue Flow 瞬时状态切换卸载面板
-const isSoloSelected = computed(() => {
-  const isSelected = canvasStore.selectedNodeId === props.id
-  const isMultiSelect = canvasStore.selectedNodeIds.length > 1
-  return isSelected && !isMultiSelect && canShowMediaPrompt(props, 'video', canvasStore.edges)
-})
+const isSoloSelected = computed(() => canShowMediaPrompt(props, canvasStore))
 
 watch(isSoloSelected, (val) => {
   if (!val) {

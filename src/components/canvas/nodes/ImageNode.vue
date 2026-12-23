@@ -1995,12 +1995,7 @@ const showToolbar = computed(() => {
 
 // 是否显示底部配置面板 - 与 TextNode 保持一致，单独选中即显示
 // 只读取 store 选择状态，确保单选与多选判定来自同一个状态源
-const showConfigPanel = computed(() => {
-  const isSelected = canvasStore.selectedNodeId === props.id
-  const isMultiSelect = canvasStore.selectedNodeIds.length > 1
-  if (!isSelected || isMultiSelect) return false
-  return canShowMediaPrompt(props, 'image', canvasStore.edges)
-})
+const showConfigPanel = computed(() => canShowMediaPrompt(props, canvasStore))
 
 watch(showConfigPanel, (val) => {
   if (!val) {

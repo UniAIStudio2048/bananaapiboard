@@ -10,33 +10,15 @@ function readNodeSource(fileName) {
   return readFileSync(join(__dirname, fileName), 'utf8')
 }
 
-function readComputedBody(source, name) {
-  const match = source.match(new RegExp(`const ${name} = computed\\(\\(\\) => \\{([\\s\\S]*?)\\n\\}\\)`))
-  assert.ok(match, `Expected ${name} computed visibility contract`)
-  return match[1]
+for (const [kind, panel] of Object.entries({
+  Image: 'showConfigPanel && !showLayerEditor && !showLayerSeparationPanel',
+  Video: 'isSoloSelected',
+  Audio: 'showConfigPanel && !showSpeedEditor'
+})) {
+  test(`${kind} prompt panel uses the shared store selection and respects temporary editors`, () => {
+    const source = readNodeSource(`${kind}Node.vue`)
+    const name = panel.split(' ')[0]
+    assert.ok(source.includes(`const ${name} = computed(() => canShowMediaPrompt(props, canvasStore))`))
+    assert.ok(source.includes(`v-${kind === 'Audio' ? 'show' : 'if'}="${panel}"`))
+  })
 }
-
-test('image prompt panel uses the store selection without transient Vue Flow state', () => {
-  const source = readNodeSource('ImageNode.vue')
-  const body = readComputedBody(source, 'showConfigPanel')
-
-  assert.match(body, /const isSelected = canvasStore\.selectedNodeId === props\.id/)
-  assert.match(body, /canvasStore\.selectedNodeIds\.length > 1/)
-  assert.doesNotMatch(body, /getSelectedNodes\.value/)
-  assert.match(body, /if \(!isSelected \|\| isMultiSelect\) return false/)
-  assert.doesNotMatch(body, /props\.selected \|\|/)
-  assert.match(source, /v-if="showConfigPanel && !showLayerEditor && !showLayerSeparationPanel"/)
-})
-
-test('video prompt panel uses the store selection without transient Vue Flow state', () => {
-  const source = readNodeSource('VideoNode.vue')
-  const body = readComputedBody(source, 'isSoloSelected')
-
-  assert.match(body, /const isSelected = canvasStore\.selectedNodeId === props\.id/)
-  assert.match(body, /canvasStore\.selectedNodeIds\.length > 1/)
-  assert.doesNotMatch(body, /getSelectedNodes\.value/)
-  assert.match(body, /return isSelected && !isMultiSelect/)
-  assert.doesNotMatch(body, /props\.selected \|\|/)
-  assert.doesNotMatch(body, /length <= 1 \|\|/)
-  assert.match(source, /v-if="isSoloSelected"/)
-})

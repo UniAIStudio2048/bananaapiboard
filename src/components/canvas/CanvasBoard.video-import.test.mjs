@@ -79,7 +79,7 @@ for (const mode of ['paste', 'asset', 'history']) {
 
 for (const origin of ['asset', 'history']) {
   for (const kind of ['image', 'video', 'audio']) {
-    test(`${origin} 拖入 ${kind} 按落点创建纯参考节点，有上游时恢复提示词`, async () => {
+    test(`${origin} 拖入 ${kind} 按落点创建引用节点，单选即可编辑提示词`, async () => {
       const canvas = createCanvas()
       const item = { id: 12, type: kind, url: '/media/example', prompt: '历史提示词' }
       await canvas.drop({
@@ -93,10 +93,7 @@ for (const origin of ['asset', 'history']) {
       const flag = origin === 'asset' ? 'fromAsset' : 'fromHistory'
       assert.equal(data[flag], true)
       const node = { id: 'reference', data }
-      assert.equal(canShowMediaPrompt(node, kind, []), false)
-      assert.equal(canShowMediaPrompt(node, kind, [{ source: node.id, target: 'other' }]), false)
-      assert.equal(canShowMediaPrompt(node, kind, [{ source: 'other', target: node.id }]), true)
-      assert.equal(canShowMediaPrompt({ ...node, data: { [flag]: true } }, kind, []), true)
+      assert.equal(canShowMediaPrompt(node, { selectedNodeId: node.id, selectedNodeIds: [node.id] }), true)
     })
   }
 }
