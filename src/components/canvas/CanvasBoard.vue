@@ -562,7 +562,44 @@ function updateAddButtonMagnet(event) {
   })
 }
 
+// 选中节点的底部提示框可能覆盖相邻端口。只让出按钮本体，不抢占 96px 磁吸区。
+let portPanel = null
+function restorePortPanel() {
+  if (!portPanel) return
+  portPanel.classList.remove('port-overlap')
+  portPanel.style.removeProperty('--port-hole')
+  portPanel = null
+}
+
+function coveredPort(x, y) {
+  return document.elementsFromPoint(x, y).find(el => {
+    if (!el.matches('.vue-flow__node .node-add-btn')) return false
+    const rect = el.getBoundingClientRect()
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+  })
+}
+
+function updatePortPanel(event) {
+  const panel = portPanel || event.target.closest?.('.config-panel:not(.config-panel-expanded)')
+  if (!panel || event.buttons || event.pointerType !== 'mouse') return
+  const port = coveredPort(event.clientX, event.clientY)
+  if (!port) return restorePortPanel()
+  if (portPanel) return
+  const box = panel.getBoundingClientRect()
+  const rect = port.getBoundingClientRect()
+  const scale = panel.offsetWidth / box.width
+  const x = (rect.left + rect.width / 2 - box.left) * scale
+  const y = (rect.top + rect.height / 2 - box.top) * scale
+  const r = rect.width * scale / 2 + 2
+  // 偶奇裁剪同时让出圆内的绘制与命中，提示框其他位置仍可立即编辑。
+  const hole = `M${x - r} ${y} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0 Z`
+  panel.style.setProperty('--port-hole', `"M0 0 H${panel.offsetWidth} V${panel.offsetHeight} H0 Z ${hole}"`)
+  panel.classList.add('port-overlap')
+  portPanel = panel
+}
+
 function handleCanvasPointerMove(event) {
+  updatePortPanel(event)
   handleMiniMapPointerMove(event)
   updateAddButtonMagnet(event)
 }
@@ -768,17 +805,43 @@ canvasVirtualization.hoveredId = computed(() =>
 )
 watch(() => canvasStore.activeTabId, clearNodeHover)
 let hoverTimer
+let hoverLeaveFrame
+let hoverElement = null
 function clearNodeHover() {
   clearTimeout(hoverTimer)
+  cancelAnimationFrame(hoverLeaveFrame)
+  hoverElement?.style.removeProperty('--overview-hit-width')
+  hoverElement?.style.removeProperty('--overview-hit-height')
+  hoverElement = null
   hoverCandidate.value = null
 }
 
-function prepareNodeEditor({ node }) {
+function prepareNodeEditor({ node, event }) {
+  cancelAnimationFrame(hoverLeaveFrame)
+  const el = event.currentTarget
+  if (el === hoverElement) return
   clearNodeHover()
   if (props.editReadonly || !canvasVirtualization.overviewZoom.value) return
+  hoverElement = el
   hoverTimer = setTimeout(() => {
+    // 真实图片解码前可能没有 img，保留总览在画布坐标中的命中高度。
+    const overview = el.querySelector('.media-overview')
+    if (overview) {
+      const { offsetWidth, offsetHeight } = overview
+      el.style.setProperty('--overview-hit-width', offsetWidth + 'px')
+      el.style.setProperty('--overview-hit-height', offsetHeight + 'px')
+    }
     hoverCandidate.value = node.id
   }, 110)
+}
+
+function leaveNodeEditor({ event }) {
+  const el = hoverElement
+  if (!el || event?.currentTarget !== el) return
+  cancelAnimationFrame(hoverLeaveFrame)
+  hoverLeaveFrame = requestAnimationFrame(() => {
+    if (el === hoverElement && !el.matches(':hover')) clearNodeHover()
+  })
 }
 
 const miniMapViewportBounds = computed(() => getCanvasViewportBounds({
@@ -4436,6 +4499,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   releaseConnectionEditor()
+  restorePortPanel()
   clearNodeHover()
   clearTimeout(_panEndTimer)
   cancelAnimationFrame(viewportRAF)
@@ -4527,12 +4591,13 @@ onUnmounted(() => {
       'pan-ready': isSpacePressed,
       'is-panning': isPanning,
       'is-node-dragging': isDraggingNode,
+      'is-connecting': canvasStore.isDraggingConnection,
       'is-edit-readonly': editReadonly
     }"
     :data-zoom-level="canvasZoomLevel"
     :style="canvasPromptPanelScaleStyle"
     @pointermove="handleCanvasPointerMove"
-    @pointerleave="releaseAddButtonMagnet"
+    @pointerleave="releaseAddButtonMagnet(); restorePortPanel()"
     @dblclick="handleDoubleClick"
     @mousedown.capture="holdConnectionEditor"
     @mousedown.middle.prevent
@@ -4581,7 +4646,7 @@ onUnmounted(() => {
       :edges-selectable="!editReadonly"
       :multi-selection-key-code="'Control'"
       @node-mouse-enter="prepareNodeEditor"
-      @node-mouse-leave="clearNodeHover"
+      @node-mouse-leave="leaveNodeEditor"
       @edge-mouse-enter="hoveredEdge = $event.edge.id"
       @edge-mouse-leave="hoveredEdge = null"
       @viewport-change="handleViewportChange"
@@ -4842,6 +4907,24 @@ onUnmounted(() => {
 
 :deep(.vue-flow__node) {
   cursor: pointer;
+}
+
+.canvas-board :deep(.vue-flow__node > .canvas-node-shell) {
+  min-width: var(--overview-hit-width, auto);
+  min-height: var(--overview-hit-height, 200px);
+}
+
+.canvas-board :deep(.vue-flow__node .image-node .node-wrapper) {
+  min-height: var(--overview-hit-height, auto);
+}
+
+.canvas-board :deep(.config-panel.port-overlap) {
+  clip-path: path(evenodd, var(--port-hole));
+}
+
+.canvas-board.is-connecting :deep(.config-panel),
+.canvas-board.is-connecting :deep(.config-panel *) {
+  pointer-events: none !important;
 }
 
 :deep(.vue-flow__node.selected) {
