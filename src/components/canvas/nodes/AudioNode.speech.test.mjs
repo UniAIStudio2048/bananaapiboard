@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { speechInput } from '../../../utils/speechInput.js'
+import { applySeedToolResult } from '../../../utils/seedMediaTools.js'
 import { stripHtmlToText } from '../../../utils/textNodeLlmMessages.js'
 const source = readFileSync(new URL('./AudioNode.vue', import.meta.url), 'utf8')
 const ref = value => ({ value })
@@ -14,7 +15,7 @@ for (const mode of ['generate','video_voiceover','video_dubbing','separate','des
   test('audio node submits and restores ' + mode, async () => {
     const provider = ['tts','design','clone'].includes(mode) ? 'qwen' : 'seed'
     const model = 'tenant-model'
-    const input = speechInput(provider, { mode, name: '音色', description: '温和女声' }, { audio: 'sample', video: 'clip' }, '测试文案')
+    const input = speechInput(provider, { mode, name: '音色', description: '温和女声' }, { audio: 'sample', video: mode.startsWith('video_') ? 'clip' : undefined }, '测试文案')
     const data = {}
     let body
     const context = {
@@ -22,7 +23,12 @@ for (const mode of ['generate','video_voiceover','video_dubbing','separate','des
       props: { id: 'a', data }, canGenerateCurrentAudio: ref(true), userPoints: ref(100), musicPointsCost: ref(1),
       currentMusicModelConfig: ref({ provider }), selectedMusicModel: ref(model), isGeneratingMusic: ref(false),
       isRunningHubAudio: ref(false), isMiniMaxAudio: ref(false), isFishAudio: ref(false),
-      canvasStore: { nodes: [{ id: 'a', data }], updateNodeData: (_, patch) => Object.assign(data, patch) },
+      applySeedToolResult,
+      canvasStore: {
+        nodes: [{ id: 'a', data, position: { x: 0, y: 0 } }], edges: [],
+        addNode(node) { this.nodes.push(node); return node },
+        updateNodeData: (_, patch) => Object.assign(data, patch)
+      },
       teamStore: { getSpaceParams: () => ({ spaceType: 'personal' }) },
       apiClient: {
         post: async (_, request) => { body = request; return { task_id: 'new', capability: mode } },
@@ -44,9 +50,14 @@ for (const mode of ['generate','video_voiceover','video_dubbing','separate','des
     assert.equal(data.audioProvider, provider)
     assert.equal(data.status, 'success')
     assert.equal(data.output.url, 'first')
-    assert.equal(data.speechResult.results[1].audio_url, 'second')
-    assert.equal(data.speechResult.video_url, 'video')
-    assert.equal(data.speechResult.subtitle_url, 'srt')
+    if (mode === 'separate') {
+      assert.equal(data.speechResult.results.length, 1)
+      assert.equal(context.canvasStore.nodes[1].data.output.url, 'second')
+    } else {
+      assert.equal(data.speechResult.results[1].audio_url, 'second')
+      assert.equal(data.speechResult.video_url, 'video')
+      assert.equal(data.speechResult.subtitle_url, 'srt')
+    }
     assert.ok(!JSON.stringify(data).includes('wav'))
   })
 }
@@ -176,11 +187,11 @@ test('参考卡片使用实际提交的素材，文本引用在提交时展开',
     AUDIO_REFERENCE_NODE_TYPES: ['audio-input', 'audio'], speechInput
   })
   assert.deepEqual(Array.from(speechReferenceCards.value, card => [card.tag, card.edgeId]), [
-    ['@音频1', 'edge-new'], ['@图片1', 'edge-image'], ['@文本1', 'edge-text']
+    ['@音频1', 'edge-old'], ['@音频2', 'edge-new'], ['@图片1', 'edge-image'], ['@文本1', 'edge-text']
   ])
-  assert.equal(speech.value.audio, 'new.wav')
+  assert.deepEqual(Array.from(speech.value.audio), ['old.wav', 'new.wav'])
   assert.equal(speech.value.image, 'reference.png')
-  assert.equal(speech.value.prompt, '旁白：今天出发')
+  assert.equal(speech.value.prompt, '@音频1旁白：今天出发')
   edges.splice(1, 1)
   assert.equal(speechReferenceCards.value[0].url, 'old.wav')
 })
@@ -194,4 +205,27 @@ test('non-Chinese audio cards use English tags and accept bilingual speech refer
   })
   assert.equal(speech.value.prompt, 'hello')
   assert.equal(speechReferenceCards.value[0].tag, '@Text1')
+})
+
+test('多段参考随视频自动切换，双语音频编号与提交顺序一致，移除时重排', async () => {
+  const { mentionType } = await import('../../../utils/promptMediaBindings.js')
+  const nodes = ['a', 'b', 'c'].map(id => ({ id, type: 'audio-input', data: { audioUrl: id + '.wav' } }))
+  nodes.push({ id: 'v', type: 'video-input', data: { videoUrl: 'movie.mp4' } })
+  const edges = nodes.map(node => ({ id: node.id, source: node.id, target: 'target' }))
+  const musicPrompt = ref('@Audio1 问，@音頻2 答，@音频3 旁白，参考 @视频1')
+  const remove = source.slice(source.indexOf('function removeSpeechReference('), source.indexOf('function handleSpeechReferenceHover('))
+  const { speech, speechReferenceCards, removeSpeechReference } = vm.runInNewContext(
+    speechSetup + remove + ';\n({speech, speechReferenceCards, removeSpeechReference})', {
+      computed, mentionLabel, mentionType, currentLanguage: ref('zh-CN'), props: {id: 'target', data:{}},
+      canvasStore: {nodes, edges, removeEdge(id) { edges.splice(edges.findIndex(e => e.id === id), 1) }},
+      speechProvider: ref('seed'), speechOptions: ref({ mode: 'generate' }), musicPrompt,
+      AUDIO_REFERENCE_NODE_TYPES: ['audio-input'], speechInput, getVideoQuickActionSourceUrl: n => n.data.videoUrl
+    })
+  assert.equal(speech.value.mode, 'video_voiceover')
+  assert.equal(speech.value.prompt, '@音频1 问，@音频2 答，@音频3 旁白，参考 ')
+  removeSpeechReference(speechReferenceCards.value.find(item => item.edgeId === 'b'))
+  assert.deepEqual(Array.from(speech.value.audio), ['a.wav', 'c.wav'])
+  assert.equal(musicPrompt.value, '@Audio1 问， 答，@音频2 旁白，参考 @视频1')
+  edges.pop()
+  assert.equal(speech.value.mode, 'generate')
 })

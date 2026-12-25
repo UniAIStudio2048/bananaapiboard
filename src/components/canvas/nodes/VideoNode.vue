@@ -14,6 +14,8 @@ import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
 import { streamVideo as vStreamVideo } from '@/directives/streamVideo'
+import SeedMediaTool from '../SeedMediaTool.vue'
+import { useSeedToolTask } from '../useSeedToolTask'
 import SeedanceReviewButton from '../SeedanceReviewButton.vue'
 import VideoUpscaleButton from '../VideoUpscaleButton.vue'
 defineOptions({
@@ -32,7 +34,7 @@ import { ref, computed, inject, watch, onMounted, onUnmounted, nextTick } from '
 import {
   ArrowLeftRight, ArrowUp, ArrowUpRight, AudioLines, CaptionsOff, ChevronDown, ChevronRight,
   ChevronUp, Clapperboard, Crop, Download, FileText, Film, Frame,
-  Hd, Layers, Library, Lightbulb, Loader2, Maximize, Maximize2,
+  Hd, Languages, Layers, Library, Lightbulb, Loader2, Maximize, Maximize2,
   Minimize2, Moon, PanelsTopLeft, PersonStanding, Play, Plus, ScanSearch,
   Scissors, ShieldAlert, ShieldCheck, Timer, TriangleAlert, Upload, UserPlus,
   VideoIcon, X, Zap
@@ -185,6 +187,7 @@ const videoNodeRootRef = ref(null)
 const { isVisible: isNodeVisible } = useNodeVisibility(videoNodeRootRef)
 
 const canvasStore = useCanvasStore()
+useSeedToolTask(props, canvasStore)
 const openReferencePicker = inject('openReferencePicker', () => {})
 const uploadManager = useUploadManager()
 const userInfo = inject('userInfo')
@@ -10855,6 +10858,16 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
         <UserPlus :size="16" aria-hidden="true" />
         <span>{{ translateUi('uiMessages.me8f3c544759a') }}</span>
       </button>
+      <SeedMediaTool v-if="showToolbar" kind="video" :node-id="id" :url="data.output?.url || normalizedVideoUrl" v-slot="{ open, disabled, title: toolTitle }">
+        <button type="button" class="toolbar-btn nodrag nopan" :title="toolTitle" :disabled="disabled" aria-haspopup="dialog"
+          @pointerdown.stop @mousedown.stop.prevent @click.stop="open">
+          <Languages :size="16" aria-hidden="true" /><span>视频翻配</span>
+        </button>
+      </SeedMediaTool>
+      <a v-if="data.taskId && data.seedToolTaskId === data.taskId && data.speechResult?.subtitle_url"
+        class="toolbar-btn" :href="data.speechResult.subtitle_url" target="_blank" rel="noopener" @click.stop>
+        <FileText :size="16" />字幕 SRT
+      </a>
       <button class="toolbar-btn" :title="translateUi('uiMessages.m9269c5ff2cc0')" :disabled="isAudioSeparating" :aria-busy="isAudioSeparating" @mousedown.stop.prevent @click.stop.prevent="handleToolbarAudioSeparate">
         <AudioLines v-if="!isAudioSeparating" :size="16" aria-hidden="true" />
         <Loader2 v-else class="animate-spin" :size="16" aria-hidden="true" />
@@ -11078,7 +11091,11 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
         <!-- 主内容区域（非输出状态） -->
         <div v-else class="node-content">
           <!-- 加载中状态 -->
-          <div v-if="data.status === 'processing'" class="preview-loading">
+          <div v-if="data.status === 'processing' && data.taskType === 'audio-generation'" class="preview-loading">
+            <div class="loading-spinner"></div>
+            <span class="loading-title">正在翻配视频</span>
+          </div>
+          <div v-else-if="data.status === 'processing'" class="preview-loading">
             <div class="loading-spinner"></div>
             <span class="loading-title">{{ data.depthExtracted ? translateUi('uiMessages.m3f943b78e243') : data.taskType === 'video-hd' ? translateUi('uiMessages.m27f66d065ff4') : translateUi('uiMessages.m4d608da5021e') }}</span>
             <!-- 生成中即显示请求比例（AI 助手/手动生图提交的参数），全部生成完成后结果按实际比例展示 -->
@@ -11105,7 +11122,8 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             <div class="error-text">{{ getDisplayErrorMessage(data.error || errorMessage) }}</div>
             <div v-if="getErrorHint(data.error || errorMessage)" class="error-hint">{{ getErrorHint(data.error || errorMessage) }}</div>
             <div class="error-actions">
-              <button v-if="data._failedTaskId || data.taskId || data.soraTaskId" class="retry-btn" @click.stop="handleManualRetryFetch">{{ translateUi('uiMessages.m1d2a90550a9d') }}</button>
+              <span v-if="data.taskType === 'audio-generation'">请从原视频上方重新发起翻配</span>
+              <button v-else-if="data._failedTaskId || data.taskId || data.soraTaskId" class="retry-btn" @click.stop="handleManualRetryFetch">{{ translateUi('uiMessages.m1d2a90550a9d') }}</button>
             </div>
           </div>
           

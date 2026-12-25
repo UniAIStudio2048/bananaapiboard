@@ -83,3 +83,32 @@ test('Seed 分轨断开左侧连线后不会复用旧上传，Qwen 克隆兼容�
   assert.equal(speechIssue(split), '请从节点左侧连接音频')
   assert.equal(speechInput('qwen', { ...options, mode: 'clone' }, {}, '试听').audio, options.audio)
 })
+
+test('Seed follows connected video, suspends saved speakers for pictures and validates combinations', () => {
+  const options = { mode: 'generate', speaker: 'voice' }
+  const build = refs => speechInput('seed', options, refs, '旁白')
+  assert.equal(build({ video: 'v', audio: 'a' }).mode, 'video_voiceover')
+  assert.equal(build({ image: 'i' }).speaker, undefined)
+  assert.equal(build({}).speaker, 'voice')
+  assert.match(speechIssue(build({ video: 'v', image: 'i' })), /图片/)
+  assert.match(speechIssue(build({ audio: Array(6).fill('a') })), /6/)
+  assert.equal(speechIssue(build({ audio: Array(5).fill('a') })), '')
+  assert.match(speechIssue(speechInput('seed', {mode:'separate'}, {audio:['a','b']}, '分轨')), /1/)
+})
+
+test('instrumental prompts choose local style analysis with explicit overrides and no voice misrouting', () => {
+  const prompt = '参考 @音频1 生产一个类似的配乐'
+  const build = (text, referenceUse) => speechInput('seed', {referenceUse}, { audio:'a' }, text)
+  assert.equal(build(prompt).musicReference, true)
+  assert.ok(!build(prompt, 'voice').musicReference)
+  assert.ok(!build('使用 @音频1 的音色说话，背景配乐舒缓').musicReference)
+  assert.equal(build('用于片尾', 'music').musicReference, true)
+  assert.ok(!speechInput('seed', {mode:'separate'}, {audio:'a'}, '分离配乐').musicReference)
+})
+
+test('Seed rejects voice references whose number no longer exists', () => {
+  const input = speechInput('seed', {}, { audio: 'sample' }, '@音频2 开始说话')
+  assert.match(speechIssue(input), /@音频2/)
+  assert.equal(speechIssue({ ...input, speaker: 'other' }), '')
+  assert.match(speechIssue({ ...input, prompt:'@音频1' }), /文案/)
+})

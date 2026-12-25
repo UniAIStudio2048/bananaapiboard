@@ -6,21 +6,24 @@ import { seedVoices, resolveSeedVoiceId } from '@/config/seedVoices'
 import { seedVoiceDetails } from '@/config/seedVoiceDetails'
 import { getQwenVoices, loadQwenCatalog } from '@/config/qwenVoices'
 import { listSeedSystemVoicePreviews, requestSeedSystemVoicePreview } from '@/utils/seedVoicePreview'
+import { seedLanguages } from '@/utils/seedMediaTools'
 import { seedModes, qwenModes } from '@/utils/speechInput'
 import { getMentionPreviewImageSrc } from '@/utils/promptMention'
 import SpeechVoiceLibrary from './SpeechVoiceLibrary.vue'
 
-const props = defineProps(['provider', 'model', 'input', 'options', 'issue', 'result', 'selectedUrl', 'toolbarTarget', 'previewCost', 'generatePreview', 'addReference', 'readonly', 'references', 'prompt'])
-const emit = defineEmits(['patch', 'busy', 'select', 'importText', 'insertReference', 'removeReference', 'hoverReference', 'leaveReference'])
+const props = defineProps(['provider', 'model', 'input', 'options', 'issue', 'result', 'selectedUrl', 'toolbarTarget', 'previewCost', 'generatePreview', 'addReference', 'readonly', 'references', 'availableMedia', 'prompt', 'separation'])
+const emit = defineEmits(['patch', 'busy', 'select', 'splitTracks', 'importText', 'insertReference', 'removeReference', 'hoverReference', 'leaveReference'])
 const seed = computed(() => props.provider === 'seed')
 const mode = computed(() => props.input.mode)
 const video = computed(() => mode.value?.startsWith('video_'))
 const speak = computed(() => ['generate', 'video_voiceover'].includes(mode.value))
-const refs = { generate: ['audio', 'image'], video_voiceover: ['video', 'audio'], video_dubbing: ['video'], separate: ['audio'], clone: ['audio'] }
+const refs = { generate: ['audio', 'image', 'video'], video_voiceover: ['video', 'audio'], video_dubbing: ['video'], separate: ['audio'], clone: ['audio'] }
 const acceptsText = computed(() => ['tts', 'design'].includes(mode.value))
 const referenceFileInput = ref(null)
-const referenceFileAccept = computed(() => acceptsText.value ? '.txt,text/plain' : (refs[mode.value] || []).map(kind => kind + '/*').join(','))
-const languages = { en:'英语', zh:'中文', ja:'日语', ko:'韩语', de:'德语', fr:'法语', 'pt-BR':'葡萄牙语（巴西）', th:'泰语', id:'印尼语', vi:'越南语', ms:'马来语', fil:'菲律宾语', it:'意大利语', ru:'俄语', nl:'荷兰语', pl:'波兰语', tr:'土耳其语', sv:'瑞典语', 'es-ES':'西班牙语', 'es-MX':'西班牙语（墨西哥）', ar:'阿拉伯语', 'pt-PT':'葡萄牙语', fi:'芬兰语', da:'丹麦语', no:'挪威语', cs:'捷克语', hu:'匈牙利语', el:'希腊语', ro:'罗马尼亚语', hi:'印地语' }
+const availableTypes = computed(() => (refs[mode.value] || []).filter(kind =>
+  props.provider !== 'seed' || props.availableMedia.includes(kind)))
+const referenceFileAccept = computed(() => acceptsText.value ? '.txt,text/plain' : availableTypes.value.map(kind => kind + '/*').join(','))
+const languages = seedLanguages
 const sliders = computed(() => seed.value
   ? [['speech_rate','语速',-50,100,1,0],['loudness_rate','音量',-50,100,1,0],['pitch_rate','音调',-12,12,1,0]]
   : [['rate','语速',0.5,2,0.1,1],['pitch','音调',0.5,2,0.1,1],['volume','音量',0,100,1,50]])
@@ -116,7 +119,9 @@ function selectOutputFormat(format) {
 function updateReferenceVoice(event) {
   if (!event.target.reportValidity()) return
   const value = event.target.value.trim()
-  const id = seed.value ? resolveSeedVoiceId(value) : voices.value.find(voice => voice.displayId === value)?.id || value
+  const id = seed.value
+    ? value.split(/[,，;]/).map(item => resolveSeedVoiceId(item.trim())).join(',')
+    : voices.value.find(voice => voice.displayId === value)?.id || value
   event.target.value = voices.value.find(voice => voice.id === id)?.displayId || id
   update(seed.value ? 'speaker' : 'voice', id)
 }
@@ -148,7 +153,7 @@ async function upload(event) {
   event.target.value = ''
   if (!file || busy.value || props.readonly) return
   const mediaType = acceptsText.value ? 'text' : file.type.split('/')[0]
-  if (acceptsText.value ? !/\.txt$/i.test(file.name) : !props.addReference || !refs[mode.value]?.includes(mediaType)) {
+  if (acceptsText.value ? !/\.txt$/i.test(file.name) : !props.addReference || !availableTypes.value.includes(mediaType)) {
     error.value = '请选择当前模式支持的参考素材'
     return
   }
@@ -180,7 +185,11 @@ async function upload(event) {
 <template>
   <div class="speech nodrag nowheel" @keydown.stop @click.stop>
     <template v-if="provider">
-      <div class="tabs" role="group" aria-label="声音模式">
+      <div v-if="seed && !speak" class="row">
+        <strong>{{ mode === 'video_dubbing' ? '视频翻配' : '音频分轨' }}</strong>
+        <button type="button" :disabled="readonly || !!busy" @click="update('mode', 'generate')">切换到音频生成</button>
+      </div>
+      <div v-else class="tabs" role="group" aria-label="声音模式">
         <button v-for="(label, id) in seed ? seedModes : qwenModes" :key="id" type="button"
           :aria-pressed="mode === id" :disabled="!!busy" @click="update('mode', id)">{{ label }}</button>
       </div>
@@ -205,17 +214,30 @@ async function upload(event) {
         </div>
         <input ref="referenceFileInput" type="file" class="speech-reference-file"
           :accept="referenceFileAccept" @change="upload($event)" />
-        <button type="button" class="speech-reference-add" :disabled="readonly || !!busy"
+        <button type="button" class="speech-reference-add" :disabled="readonly || !!busy || (seed && !availableTypes.length)"
           :title="acceptsText ? '添加 TXT 文案到下方输入框' : mode === 'clone' ? '添加参考录音' : '添加参考素材'"
           @click="referenceFileInput?.click()">
           <Plus :size="18" aria-hidden="true" />
           <span>{{ busy ? '添加中…' : '添加' }}</span>
         </button>
       </div>
+      <div v-if="speak && input.audio" class="row">
+        <select aria-label="音频用途" :value="options.referenceUse || 'auto'" :disabled="readonly || !!busy"
+          @change="update('referenceUse', $event.target.value)">
+          <option value="auto">{{ options.referenceUse && options.referenceUse !== 'auto' ? '自动' : input.musicReference ? '自动 · 配乐参考' : '自动 · 人声参考' }}</option>
+          <option value="voice">人声参考</option>
+          <option value="music">配乐参考</option>
+        </select>
+        <small v-if="input.musicReference">本地分析前 30 秒的节奏、明暗和强弱，生成原创配乐。</small>
+        <small v-else>每段需有 2–30 秒清晰人声，参考录音和音色合计最多 6 个。</small>
+      </div>
+      <small v-else-if="speak && input.image">按图片中的人物匹配音色，移除图片后恢复原音色。</small>
     </template>
     <small v-else>已保留生成结果。请在租户后台启用原模型或选择其他模型。</small>
     <div v-if="result?.results?.length > 1 || result?.video_url || result?.subtitle_url" class="row">
-      <template v-if="result?.results?.length > 1">
+      <button v-if="separation && result?.results?.length > 1" :disabled="readonly" type="button"
+        @click.stop="emit('splitTracks')">拆为 {{ result.results.length }} 个音频节点</button>
+      <template v-else-if="result?.results?.length > 1">
         <button v-for="track in result.results" :key="track.audio_url" :aria-pressed="track.audio_url === selectedUrl" @click="emit('select', track)">{{ track.title }}</button>
       </template>
       <a v-if="result.video_url" :href="result.video_url" target="_blank" rel="noopener"><Film :size="14" />合成视频</a>
@@ -226,8 +248,8 @@ async function upload(event) {
   <Teleport v-if="provider && toolbarTarget" :to="toolbarTarget">
     <div class="speech-toolbar nodrag nowheel" @keydown.stop @click.stop>
       <button v-if="speak || mode === 'tts'" type="button" class="toolbar-button voice-trigger" aria-haspopup="dialog"
-        :title="selectedVoiceLabel" @click="voiceLibraryOpen = true">
-        <AudioLines :size="15" /><span>{{ selectedVoiceLabel }}</span>
+        :disabled="!!input.image" :title="selectedVoiceLabel" @click="voiceLibraryOpen = true">
+        <AudioLines :size="15" /><span>{{ input.image ? '图片匹配音色' : selectedVoiceLabel }}</span>
       </button>
       <SpeechVoiceLibrary v-if="voiceLibraryOpen" :voices="voices" :selected-id="selectedVoiceId" :allow-auto="seed"
         :show-personal="provider === 'qwen'" :loading="catalogLoading" @refresh="catalogRefresh++"
@@ -265,8 +287,9 @@ async function upload(event) {
         <section v-if="speak || !seed" class="parameter-section">
           <h3>音色</h3>
           <label v-if="speak || mode === 'tts'" class="parameter-field">参考音色 ID
-            <input type="text" :required="!seed" maxlength="128" pattern="[A-Za-z0-9_.\-]{1,128}"
-              :value="selectedVoice?.displayId || selectedVoiceId" placeholder="输入数字编号或音色 ID" @change="updateReferenceVoice" />
+            <input type="text" :required="!seed" :disabled="!!input.image" :maxlength="seed ? 773 : 128"
+              :pattern="seed ? '[A-Za-z0-9_.\\-]{1,128}([,，;] *[A-Za-z0-9_.\\-]{1,128}){0,5}' : '[A-Za-z0-9_.\\-]{1,128}'"
+              :value="selectedVoice?.displayId || selectedVoiceId" :placeholder="seed ? '多个音色 ID 用逗号分隔' : '输入数字编号或音色 ID'" @change="updateReferenceVoice" />
           </label>
           <div v-if="mode === 'clone' && options.audio && options.audio === input.audio" class="parameter-row">
             <span>已上传的录音</span>

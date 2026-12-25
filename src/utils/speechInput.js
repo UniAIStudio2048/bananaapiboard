@@ -1,4 +1,4 @@
-export const seedModes = { generate: '音频生成', video_voiceover: '视频配音', video_dubbing: '视频翻配', separate: '音频分轨' }
+export const seedModes = { generate: '音频生成', video_voiceover: '视频配音' }
 export const qwenModes = { tts: '语音合成', clone: '声音克隆', design: '音色设计' }
 
 export function speechInput(provider, options, refs, prompt) {
@@ -18,21 +18,38 @@ export function speechInput(provider, options, refs, prompt) {
     const designName = name?.trim() || Array.from(firstLine).slice(0, 20).join('') || '设计音色'
     return { mode, text: prompt, name: designName, language: language || 'zh', description }
   }
-  const { mode = 'generate', output_format = 'mp3', sample_rate, target_language, dialogue_enhancement, speaker, speech_rate, pitch_rate, loudness_rate, subtitles, include_video } = options
-  const input = { mode, output_format, sample_rate }
+  const { mode = 'generate', output_format = 'mp3', sample_rate, target_language, dialogue_enhancement, speaker, speech_rate, pitch_rate, loudness_rate, subtitles, include_video, referenceUse = 'auto' } = options
   const video = refs.video
+  const input = { mode: mode === 'generate' && video ? 'video_voiceover' : mode, output_format, sample_rate }
   if (mode === 'video_dubbing') return { ...input, video, target_language, dialogue_enhancement, include_video, subtitles }
   if (mode === 'separate') return { ...input, audio: refs.audio, prompt }
-  return { ...input, prompt, speaker, audio: refs.audio || options.audio, speech_rate, pitch_rate, loudness_rate, subtitles,
-    ...(mode === 'video_voiceover' ? { video, include_video } : { image: refs.image || options.image }) }
+  const audio = refs.audio || options.audio
+  const image = refs.image || (mode === 'generate' && !video ? options.image : undefined)
+  const musicReference = audio && (referenceUse === 'music' || (referenceUse === 'auto' &&
+    /配乐|配樂|音乐|音樂|伴奏|纯器乐|\b(bgm|soundtrack|music|instrumental)\b/i.test(prompt) &&
+    !/音色|旁白|对白|对话|台词|配音|说话|朗读|声线|voice|speech|narrat|dialogue/i.test(prompt)))
+  return { ...input, prompt, speaker: image ? undefined : speaker, audio, image, speech_rate, pitch_rate, loudness_rate, subtitles,
+    ...(musicReference ? { musicReference: true } : {}),
+    ...(input.mode === 'video_voiceover' ? { video, include_video } : {}) }
 }
 
 export function speechIssue(input) {
   const { mode, audio, video, image, speaker, name, description, consent } = input
+  const count = Array.isArray(audio) ? audio.length : audio ? 1 : 0
+  if (image && (audio || speaker || video || mode === 'video_voiceover')) return '图片不能与音频或视频同时参考，请移除冲突的素材'
+  if (mode === 'separate' && count > 1) return '音频分轨只能使用 1 段音频'
   if (['video_voiceover', 'video_dubbing'].includes(mode) && !video) return '请从节点左侧连接视频'
+  const voices = speaker ? speaker.split(/[,，;\n]/).length : 0
+  if (count + voices > 6) return '参考音频和音色合计最多 6 个'
+  if (mode === 'generate' || mode === 'video_voiceover') {
+    const prompt = input.prompt || ''
+    for (const [tag, index] of prompt.matchAll(/@音频(\d+)/g)) {
+      if (Number(index) < 1 || Number(index) > count + (input.musicReference ? 0 : voices)) return '请检查缺少的参考 ' + tag
+    }
+    if (!prompt.replace(/@音频\d+/g, '').trim()) return '请填写文案'
+  }
   if (mode === 'separate' && !audio) return '请从节点左侧连接音频'
   if (mode === 'clone' && !audio) return '请从节点左侧连接音频'
-  if (image && (audio || speaker)) return '参考图片与音色只能选一种'
   if (['design', 'clone'].includes(mode) && !name?.trim()) return '请填写音色名称'
   if (mode === 'clone' && !consent) return '请确认声音使用授权'
   const length = [...(input.text || input.prompt || '').trim()].length

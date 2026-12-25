@@ -9,8 +9,12 @@ import { mentionLabel, mentionType } from '@/utils/promptMediaBindings'
 
 import SpeechControls from '../SpeechControls.vue'
 import { speechInput, speechIssue, cloneSample } from '@/utils/speechInput'
+import { prepareMusicReference } from '@/utils/seedMusicReference'
 import { requestSeedVoicePreview } from '@/utils/seedVoicePreview'
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
+import SeedMediaTool from '../SeedMediaTool.vue'
+import { useSeedToolTask } from '../useSeedToolTask'
+import { applySeedToolResult } from '@/utils/seedMediaTools'
 import SeedanceReviewButton from '../SeedanceReviewButton.vue'
 defineOptions({
   inheritAttrs: false
@@ -26,7 +30,7 @@ defineOptions({
  * - 快捷创建：通过右侧输出端口连接到目标节点
  */
 import { ref, reactive, computed, watch, nextTick, inject, onMounted, onUnmounted } from 'vue'
-import { Upload, ChevronDown, ChevronRight, Clock3, Music2, ShieldCheck, Scissors, Gauge, Download, Maximize } from '@lucide/vue'
+import { Upload, ChevronDown, ChevronRight, Clock3, Music2, AudioLines, ShieldCheck, Scissors, Gauge, Download, Maximize } from '@lucide/vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useCanvasStore, useUploadManager } from '@/stores/canvas'
 import { useModelStatsStore } from '@/stores/canvas/modelStatsStore'
@@ -76,6 +80,7 @@ const props = defineProps({
 const emit = defineEmits(['updateNodeInternals'])
 
 const canvasStore = useCanvasStore()
+useSeedToolTask(props, canvasStore)
 const teamStore = useTeamStore()
 const duplicateSubmitGuard = createCanvasDuplicateSubmitGuard()
 const uploadManager = useUploadManager()
@@ -495,41 +500,48 @@ async function addSeedAudioReference(file, kind) {
 
 const SPEECH_REFERENCE_TAG = /@(音频|图片|视频|文本|音頻|圖片|視頻|Audio|Image|Picture|Video|Text)[ \t]*(\d+)/gi
 const speechReferenceSources = computed(() => {
-  const sources = { text: [] }
+  const sources = { text: [], audio: [], video: [], image: [] }
   if (!speechProvider.value) return sources
-  for (const edge of [...canvasStore.edges].reverse()) {
+  for (const edge of canvasStore.edges) {
     if (edge.target !== props.id) continue
     const node = canvasStore.nodes.find(n => n.id === edge.source)
     const data = node?.data
     if (!data) continue
     if (['text', 'text-input'].includes(node.type)) {
       const text = stripHtmlToText(data.llmResponse || data.output?.content || data.text)
-      if (text) sources.text.unshift({ text, edgeId: edge.id })
+      if (text) sources.text.push({ text, edgeId: edge.id })
     }
-    if (!sources.audio && AUDIO_REFERENCE_NODE_TYPES.includes(node.type)) {
+    if (AUDIO_REFERENCE_NODE_TYPES.includes(node.type)) {
       const url = data.output?.url || data.audioUrl || data.audioData || data.previewUrl
-      if (url) sources.audio = { url, title: data.title, edgeId: edge.id }
+      if (url) sources.audio.push({ url, title: data.title, edgeId: edge.id })
     }
     if (speechProvider.value === 'qwen') continue
-    if (!sources.video && ['video', 'video-input', 'video-gen', 'image-to-video', 'text-to-video', 'video-to-video'].includes(node.type)) {
+    if (['video', 'video-input', 'video-gen', 'image-to-video', 'text-to-video', 'video-to-video'].includes(node.type)) {
       const url = getVideoQuickActionSourceUrl(node)
-      if (url) sources.video = { url, edgeId: edge.id }
+      if (url) sources.video.push({ url, edgeId: edge.id })
     }
-    if (!sources.image && ['image', 'image-input', 'image-gen', 'text-to-image', 'image-to-image'].includes(node.type)) {
-      const url = data.output?.url || data.output?.urls?.[0] || data.sourceImages?.[0]
-      if (url) sources.image = { url, edgeId: edge.id }
+    if (['image', 'image-input', 'image-gen', 'text-to-image', 'image-to-image'].includes(node.type)) {
+      const url = data.output?.url || data.output?.urls?.[0] || data.sourceImages?.[0] || data.imageUrl
+      if (url) sources.image.push({ url, edgeId: edge.id })
     }
   }
+  if (speechProvider.value === 'qwen') sources.audio = sources.audio.slice(-1)
   return sources
 })
-const speechPrompt = computed(() => musicPrompt.value.replace(SPEECH_REFERENCE_TAG, (_, label, index) =>
-  /^(文本|Text)$/i.test(label) ? speechReferenceSources.value.text[Number(index) - 1]?.text || '' : ''
-))
+const speechPrompt = computed(() => musicPrompt.value.replace(SPEECH_REFERENCE_TAG, (_, label, index) => {
+  const sources = speechReferenceSources.value
+  if (/^(文本|Text)$/i.test(label)) return sources.text[Number(index) - 1]?.text || ''
+  if (speechProvider.value === 'seed' && /^(音频|音頻|Audio)$/i.test(label) &&
+    !['separate', 'video_dubbing'].includes(speechOptions.value.mode) &&
+    (sources.audio.length || speechOptions.value.audio || speechOptions.value.speaker)) return '@音频' + Number(index)
+  return ''
+}))
 const speech = computed(() => {
   if (!speechProvider.value) return {}
   const { audio, image, video } = speechReferenceSources.value
   return speechInput(speechProvider.value, speechOptions.value, {
-    audio: audio?.url, title: audio?.title, image: image?.url, video: video?.url
+    audio: audio.length > 1 ? audio.map(item => item.url) : audio[0]?.url,
+    title: audio[0]?.title, image: image.at(-1)?.url, video: video.at(-1)?.url
   }, speechPrompt.value)
 })
 const speechReferenceCards = computed(() => {
@@ -537,7 +549,11 @@ const speechReferenceCards = computed(() => {
   const cards = []
   for (const type of ['video', 'audio', 'image']) {
     const url = speech.value[type]
-    if (url) cards.push({ type, url, edgeId: sources[type]?.edgeId, tag: '@' + mentionLabel(type, 1, currentLanguage.value) })
+    if (!url) continue
+    const items = sources[type].length ? sources[type] : [{ url }]
+    items.forEach((source, index) => {
+      cards.push({ ...source, type, index: index + 1, tag: '@' + mentionLabel(type, index + 1, currentLanguage.value) })
+    })
   }
   if (speech.value.mode && speech.value.mode !== 'video_dubbing') {
     sources.text.forEach((source, index) => {
@@ -546,7 +562,12 @@ const speechReferenceCards = computed(() => {
   }
   return cards
 })
-const speechError = computed(() => speechIssue(speech.value))
+const speechError = computed(() => {
+  const { video, image } = speechReferenceSources.value
+  if (speech.value.video && video.length > 1) return '最多使用 1 段参考视频'
+  if (speech.value.image && image.length > 1) return '最多使用 1 张参考图片'
+  return speechIssue(speech.value)
+})
 const referenceAudioDuration = ref(null)
 const referenceAudioError = ref('')
 watch([isLongCatVoiceClone, inheritedAudioUrl], ([enabled, url], _, onCleanup) => {
@@ -1186,7 +1207,7 @@ async function handleGenerateCozeAudio() {
     }
     if (isSpeech) {
       const input = speech.value
-      Object.assign(body, input)
+      Object.assign(body, input.musicReference ? await prepareMusicReference(input) : input)
       if (input.mode === 'clone') {
         body.wav = await cloneSample(input.audio)
         delete body.audio
@@ -1280,6 +1301,11 @@ async function pollCozeAudioStatus(nodeId, taskId) {
     const data = response.data || {}
     const url = data.audio_url || data.preview_url
     const generatedNodeData = canvasStore.nodes.find(node => node.id === nodeId)?.data || {}
+    if (generatedNodeData.audioProvider === 'seed' && generatedNodeData.audioCapability === 'separate') {
+      applySeedToolResult(canvasStore, nodeId, data)
+      window.dispatchEvent(new CustomEvent('user-info-updated'))
+      return
+    }
     canvasStore.updateNodeData(nodeId, {
       status: 'success',
       audioUrl: url,
@@ -1445,13 +1471,19 @@ const musicMentionItems = computed(() => {
   }))
 })
 const musicAssetTypes = computed(() => {
-  // 音频模型每种媒体仅有一个槽位，避免把新文件误绑到已有的 @音频1。
   if (!speechProvider.value) return inheritedAudioUrl.value ? [] : ['audio']
   const input = speech.value
-  const types = ['text']
-  if ('image' in input && !input.image && !input.speaker && !input.audio) types.push('image')
-  if ('video' in input && !input.video) types.push('video')
-  if ('audio' in input && !input.audio && !input.image) types.push('audio')
+  const types = input.mode === 'video_dubbing' ? [] : ['text']
+  if (speechProvider.value === 'seed' && ['generate', 'video_voiceover'].includes(input.mode)) {
+    if (input.image) return types
+    if (!input.video) types.push('video')
+    if (input.mode === 'generate' && !input.audio) types.push('image')
+    const voices = input.speaker ? input.speaker.split(/[,，;\n]/).length : 0
+    if (speechReferenceCards.value.filter(card => card.type === 'audio').length + voices < 6) types.push('audio')
+  } else {
+    if ('video' in input && !input.video) types.push('video')
+    if ('audio' in input && !input.audio) types.push('audio')
+  }
   return types
 })
 
@@ -1672,6 +1704,13 @@ function removeReferenceAudio(event) {
 
 function removeSpeechReference(reference) {
   if (props.data?.readonly) return
+  if (speechProvider.value === 'seed' && reference.type === 'audio') {
+    const index = reference.index
+    if (index) musicPrompt.value = musicPrompt.value.replace(SPEECH_REFERENCE_TAG, (tag, label, n) => {
+      if (mentionType(label) !== 'audio' || Number(n) < index) return tag
+      return Number(n) === index ? '' : '@' + label + (Number(n) - 1)
+    })
+  }
   if (reference.edgeId) canvasStore.removeEdge(reference.edgeId)
   else updateSpeechOptions({ [reference.type]: '' })
 }
@@ -1781,7 +1820,7 @@ onMounted(async () => {
   nextTick(() => {
     updateNodeInternals(props.id)
     checkAndRestoreAudioEditTasks()
-    if (props.data?.taskType === 'audio-generation' && props.data?.taskId && ['processing', 'queued'].includes(props.data?.status)) {
+    if (props.data?.taskType === 'audio-generation' && props.data?.taskId && props.data.seedToolTaskId !== props.data.taskId && ['processing', 'queued'].includes(props.data?.status)) {
       pollCozeAudioStatus(props.id, props.data.taskId)
     }
   })
@@ -1964,7 +2003,11 @@ const generatingStatus = computed(() => {
   } else if (status === 'timeout') {
     return { get text() { return translateUi('uiMessages.mb60976e35087') }, icon: '⏰', progress: null }
   } else if (status === 'error') {
-    return { text: props.data?.error || translateUi('canvas.audioNode.generateFailed'), icon: '❌', progress: null }
+    const message = props.data?.error
+    const text = String(message).includes('InvalidParameter.ReferenceAudioNoSpeech')
+      ? '未检测到清晰人声。生成背景音乐时，请选择「配乐参考」后重新生成。'
+      : message || translateUi('canvas.audioNode.generateFailed')
+    return { text, icon: '❌', progress: null }
   }
   return null
 })
@@ -2836,6 +2879,12 @@ function handleSpeedEditorClickOutside(event) {
       <SeedanceReviewButton :node-id="id" :data="data" asset-type="Audio">
         <template #icon><ShieldCheck aria-hidden="true" /></template>
       </SeedanceReviewButton>
+      <SeedMediaTool v-if="showToolbar && !data.readonly" kind="audio" :node-id="id" :url="audioUrl" v-slot="{ open, disabled, title: toolTitle }">
+        <button type="button" class="toolbar-btn nodrag nopan" :title="toolTitle" :disabled="disabled" aria-haspopup="dialog"
+          @pointerdown.stop @mousedown.stop.prevent @click.stop="open">
+          <AudioLines :size="16" aria-hidden="true" /><span>音频分轨</span>
+        </button>
+      </SeedMediaTool>
       <button class="toolbar-btn" :title="translateUi('uiMessages.mb32222d6ea20')" @mousedown.stop.prevent="openAudioEditor" @click.stop.prevent>
         <Scissors aria-hidden="true" />
         <span>{{ translateUi('uiMessages.m043a57f12fb2') }}</span>
@@ -3194,7 +3243,7 @@ function handleSpeedEditorClickOutside(event) {
       <div class="music-gen-panel">
         <SpeechControls v-if="(speechProvider || props.data.speechResult) && showConfigPanel" :key="selectedMusicModel"
           :provider="speechProvider" :input="speech" :options="speechOptions" :issue="speechError"
-          :references="speechReferenceCards" :prompt="musicPrompt"
+          :references="speechReferenceCards" :available-media="musicAssetTypes" :prompt="musicPrompt"
           :model="selectedMusicModel" :toolbar-target="speechToolbarTarget"
           :add-reference="addSeedAudioReference" :readonly="props.data?.readonly"
           @insert-reference="insertSpeechReferenceTag" @remove-reference="removeSpeechReference"
@@ -3203,6 +3252,8 @@ function handleSpeedEditorClickOutside(event) {
           :preview-cost="speechProvider === 'seed' ? musicPointsCost : undefined"
           :generate-preview="speechProvider === 'seed' ? generateSeedVoicePreview : undefined"
           :result="props.data.speechResult" :selected-url="props.data.audioUrl"
+          :separation="data.audioCapability === 'separate'"
+          @split-tracks="applySeedToolResult(canvasStore, id, data.speechResult)"
           @patch="updateSpeechOptions" @busy="speechBusy = $event"
           @select="selectRunningHubMusicResult" />
         <div v-if="!speechProvider && !isLongCatVoiceClone" class="speech-tone-toolbar nodrag" @mousedown.prevent.stop>

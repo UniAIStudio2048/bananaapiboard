@@ -245,3 +245,11 @@ test('Qwen 添加文案保留原文，超长文本不写入，克隆只接收录
   await add('录音.wav', 'audio/wav')
   assert.deepEqual(uploads, ['audio'])
 })
+
+test('Seed 普通生成支持上传三类参考，配乐参考明确告知分析方式', () => {
+  assert.match(controls.scriptSetup.content, /generate: \['audio', 'image', 'video'\]/)
+  assert.match(controls.template.content, /aria-label="音频用途"/)
+  assert.match(controls.template.content, /update\('referenceUse',/)
+  assert.match(controls.template.content, /配乐参考/)
+  assert.match(controls.template.content, /本地分析/)
+})
