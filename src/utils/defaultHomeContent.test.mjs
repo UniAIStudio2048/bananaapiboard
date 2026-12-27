@@ -24,3 +24,11 @@ test('homepage search title survives asynchronous brand refresh and clears on na
     delete globalThis.document
   }
 })
+
+test('默认首页突出 4K 生图，提供真实可点击的指南入口', async () => {
+  const { readFileSync } = await import('node:fs')
+  const intro = readFileSync(new URL('../components/community/DefaultHomeIntro.vue', import.meta.url), 'utf8')
+  assert.match(defaultHomeContent.pageTitle, /4K 高清生图/)
+  assert.doesNotMatch(intro, /<section hidden/)
+  assert.match(intro, /\/guide\/ai-4k-image/)
+})

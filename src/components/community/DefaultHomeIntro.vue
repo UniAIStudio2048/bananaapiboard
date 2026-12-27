@@ -1,15 +1,30 @@
 <template>
-  <section hidden aria-labelledby="default-home-heading" class="max-w-[1400px] mx-auto px-6 pt-8 pb-2">
-    <h1 id="default-home-heading" class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">{{ content.heading }}</h1>
-    <p class="mt-3 max-w-4xl text-sm leading-7 text-neutral-400">{{ content.description }}</p>
-    <nav aria-label="无限画布使用指南" class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-      <a href="/docs" class="text-neutral-300 underline underline-offset-4 hover:text-white focus-visible:outline focus-visible:outline-offset-4">画布使用文档</a>
-      <a href="/community/templates" class="text-neutral-300 underline underline-offset-4 hover:text-white focus-visible:outline focus-visible:outline-offset-4">探索工作流模板</a>
-      <a href="/pricing" class="text-neutral-300 underline underline-offset-4 hover:text-white focus-visible:outline focus-visible:outline-offset-4">模型价格与积分</a>
+  <section aria-labelledby="default-home-heading" class="max-w-[1400px] mx-auto px-6 pt-4">
+    <h1 id="default-home-heading" class="sr-only">{{ content.heading }}</h1>
+    <nav aria-label="创作指南" class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-neutral-300">
+      <a href="/guide/ai-4k-image">4K 高清生图</a>
+      <a href="/guide/ai-product-image">商品图制作</a>
+      <a href="/guide/ai-comic">漫剧制作</a>
+      <a href="/guide/nano-banana-pro-4k-price">4K 图片价格</a>
+      <a href="/pricing">模型价格与积分</a>
     </nav>
-    <details class="mt-5 rounded-xl border border-neutral-800 bg-neutral-950 text-sm">
-      <summary class="cursor-pointer rounded-xl px-4 py-3 text-neutral-300 hover:text-white focus-visible:outline focus-visible:outline-offset-4">了解无限画布：使用步骤与常见问题</summary>
-      <div class="px-4 pb-5 leading-7 text-neutral-400">
+    <details class="mt-2 text-sm">
+      <summary class="cursor-pointer text-neutral-400 hover:text-white focus-visible:outline focus-visible:outline-offset-4">更多创作指南与常见问题</summary>
+      <div class="mt-3 rounded-xl border border-neutral-800 bg-neutral-950 px-4 py-4 leading-7 text-neutral-400">
+        <nav aria-label="更多指南" class="flex flex-wrap gap-x-5 text-neutral-300">
+          <a href="/guide/nano-banana-china">国内使用指南</a>
+          <a href="/guide/ai-infinite-canvas">无限画布入门</a>
+          <a href="/guide/ai-storyboard">AI 分镜</a>
+          <a href="/guide/character-consistency">角色一致性</a>
+          <a href="/guide/ai-video-analysis">视频拉片</a>
+          <a href="/guide/lovart-alternative">Lovart 平替</a>
+          <a href="/guide/runninghub-alternative">RunningHub 平替</a>
+          <a href="/guide/libtv-alternative">LibTV 平替</a>
+          <a href="/guide/seedance-2-price">Seedance 2.0 价格</a>
+          <a href="/docs">画布使用文档</a>
+          <a href="/community/templates">探索工作流模板</a>
+        </nav>
+        <p class="mt-3 max-w-4xl">{{ content.description }}</p>
         <h2 class="mt-2 font-medium text-white">如何使用无限画布</h2>
         <ol class="mt-2 list-decimal space-y-1 pl-5">
           <li v-for="step in content.steps" :key="step">{{ step }}</li>
@@ -27,3 +42,7 @@
 <script setup>
 import { defaultHomeContent as content } from '@/utils/defaultHomeContent'
 </script>
+
+<style scoped>
+a:hover, a:focus-visible { color: white; text-decoration: underline; text-underline-offset: 4px; }
+</style>

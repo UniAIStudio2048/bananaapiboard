@@ -1,6 +1,6 @@
 // 默认租户首页的公开产品文案，与主站服务端 SEO 首页保持一致。
 export const defaultHomeContent = {
-  pageTitle: '无限画布 - AI绘画、AI视频生成与漫剧创作',
+  pageTitle: '无限画布 - AI 4K 高清生图、AI绘画与AI视频生成',
   heading: 'Nano Banana 无限画布',
   description: 'Nano Banana 无限画布是一款在线 AI 创作平台，支持 AI 绘画、AI 视频生成与漫剧制作。将提示词、参考图、角色、分镜、视频和配音连接成节点工作流，在同一张画布中生成、对比和迭代作品，支持复用社区模板与团队协作。',
   steps: [
