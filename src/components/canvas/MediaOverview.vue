@@ -6,6 +6,7 @@ import { useNodeVisibility } from '@/composables/useNodeVisibility'
 import { canvasDisplayUrl } from '@/utils/canvasMediaBudget'
 import { getCanvasWebpThumbnailUrl, getOriginalImageUrl, toSameOriginUrl } from '@/utils/canvasThumbnail'
 import { loadOverviewImage } from './loadOverviewImage.js'
+import { getOverviewLayout } from './mediaOverviewLayout.js'
 
 const props = defineProps({ data: Object, type: String, zoom: Number })
 const root = ref(null)
@@ -35,9 +36,12 @@ const preview = computed(() => {
   const small = canvasDisplayUrl(url, size)
   return small !== url ? small : getCanvasWebpThumbnailUrl(toSameOriginUrl(url), size)
 })
+const loadedSource = ref('')
+const previewLayout = computed(() => getOverviewLayout(props.data, video.value, source.value, loadedSource.value))
 const image = ref(null)
 let stopLoading
 watch([image, preview, source], ([el, url, src], [previous, , previousSrc]) => {
+  if (el !== previous || src !== previousSrc) loadedSource.value = ''
   stopLoading?.(el === previous && src === previousSrc && el?.naturalWidth > 0)
   stopLoading = el && url ? loadOverviewImage(el, url, getOriginalImageUrl) : null
 }, { flush: 'post' })
@@ -45,9 +49,12 @@ onBeforeUnmount(() => stopLoading?.())
 </script>
 
 <template>
-  <div ref="root" class="media-overview" :class="{ 'is-placeholder': !preview }" :data-image-node="video ? null : ''" :style="{ width: width + 'px', height: height + 'px' }">
+  <div ref="root" class="media-overview" :class="{ 'is-placeholder': !preview }" :data-image-node="video ? null : ''"
+    :data-layout="previewLayout?.type" :style="{ width: width + 'px', height: previewLayout ? 'auto' : height + 'px' }">
     <Handle id="input" type="target" :position="Position.Left" class="node-handle node-handle-hidden" />
-    <img v-if="isVisible && preview" ref="image" :alt="data.title || ''" decoding="async" />
+    <img v-if="isVisible && preview" ref="image" :alt="data.title || ''" decoding="async"
+      :style="{ aspectRatio: previewLayout?.aspectRatio }"
+      @load="loadedSource = source" />
     <component v-else-if="!preview" :is="video ? Video : ImageIcon" :size="56" aria-hidden="true" />
     <Handle id="output" type="source" :position="Position.Right" class="node-handle node-handle-hidden" />
   </div>
@@ -73,6 +80,24 @@ onBeforeUnmount(() => stopLoading?.())
   object-fit: contain;
   border-radius: inherit;
   pointer-events: none;
+}
+/* 标题行留在卡片外，避免悬停时将标题高度重复计入 --overview-hit-height。 */
+.media-overview[data-layout] {
+  grid-template-columns: 100%;
+  margin-top: calc(13px * 1.5 + 16px);
+}
+/* 对齐 ImageNode 的 .node-content 和图片选中边框。 */
+.media-overview[data-layout="single"] {
+  padding: 16px;
+  min-height: 240px;
+}
+.media-overview[data-layout] img {
+  position: static;
+  height: auto;
+}
+.media-overview[data-layout="source"] img,
+.media-overview[data-layout="single"] img {
+  border: 2px solid transparent;
 }
 .node-handle-hidden {
   opacity: 0;
