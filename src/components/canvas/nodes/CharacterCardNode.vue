@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { t as translateUi } from '@/i18n'
 
 /**
@@ -168,6 +169,7 @@ function handleMouseLeave() {
 
     <!-- 底部信息栏 -->
     <div class="character-footer">
+      <AddToAgentButton v-if="selected && !data.readonly" compact :node-id="id" :type="isVideo ? 'video' : 'image'" :url="characterAvatar" />
       <!-- 左下角：角色名称（可点击复制） -->
       <div
         class="character-name"

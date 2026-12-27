@@ -765,6 +765,7 @@ const imageToolbarPosition = computed(() => {
 
 // 提供用户信息给子组件
 provide('userInfo', me)
+provide('addToCanvasAgent', computed(() => runtimeAvailable.value ? handleSendToAssistant : null))
 provide('openAccountAction', openAccountAction)
 
 // 提供交互模式给子组件
@@ -2976,8 +2977,9 @@ function panCanvasViewportToNode(node) {
   })
 }
 
-// 处理节点右键「发送到灵感助手」
-async function handleSendToAssistant({ url, type, nodeId }) {
+// 节点工具栏和右键菜单共用草稿附件入口
+async function handleSendToAssistant({ url, type, nodeId, text }) {
+  canvasPickMode.value = false
   // 打开 AI 面板
   showAIAssistant.value = true
   showSkillsPanel.value = false
@@ -2986,7 +2988,8 @@ async function handleSendToAssistant({ url, type, nodeId }) {
   await nextTick()
   // 再等一帧确保 AIAssistantPanel 已完全挂载
   await nextTick()
-  aiAssistantRef.value?.addAttachmentFromUrl(url, type, undefined, nodeId)
+  if (type === 'text') return aiAssistantRef.value?.addText(text)
+  return aiAssistantRef.value?.addAttachmentFromUrl(url, type, undefined, nodeId)
 }
 
 // 进入画布选择模式（从AI助手附件菜单触发）

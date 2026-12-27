@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { t as translateUi } from '@/i18n'
 
 /**
@@ -1192,6 +1193,7 @@ const hasAnyImage = computed(() => {
     <!-- ========== 顶部工具栏（选中时显示） ========== -->
     <!-- nodrag nowheel 防止工具栏交互触发 Vue Flow 拖拽/缩放 -->
     <div v-show="showToolbar && !props.data?.readonly" class="storyboard-toolbar nodrag nowheel" @mousedown.stop @pointerdown.stop>
+      <AddToAgentButton v-if="showToolbar" :node-id="id" type="image" :url="outputImageUrl || firstImageUrl" />
       <!-- 比例选择（点击展开竖排列表） -->
       <div class="toolbar-section toolbar-popover-wrap" ref="ratioDropdownRef">
         <button class="toolbar-popover-trigger" @mousedown.stop.prevent="toggleRatioDropdown($event)" @click.stop.prevent>

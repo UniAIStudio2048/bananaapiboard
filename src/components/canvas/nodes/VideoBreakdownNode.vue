@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { t as translateUi } from '@/i18n'
 
 import { ref, computed, watch, onMounted, onUnmounted, inject, unref } from 'vue'
@@ -192,6 +193,7 @@ onUnmounted(() => { alive.abort(); clearTimeout(timer) })
 <template>
   <section class="breakdown-node" :class="{ selected }" :aria-busy="busy" :aria-label="translateUi('uiMessages.md41f3dc4304e')">
     <header class="node-header">
+      <AddToAgentButton v-if="selected && !readonly && source" compact :node-id="source.id" type="video" :url="sourceUrl" />
       <Film class="icon" aria-hidden="true" />
       <strong>{{ translateUi('uiMessages.md41f3dc4304e') }}</strong>
       <span class="badge">{{ translateUi('uiMessages.m5c43e1ee173b') }}</span>

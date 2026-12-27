@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
@@ -8138,7 +8139,9 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
     />
     
     <!-- 图片工具栏（高清为左侧第一项） -->
+    <AddToAgentButton standalone v-if="showConfigPanel && !showToolbar && !showElementEditOverlay && !showLayerEditor && !showLayerSeparationPanel" :node-id="id" type="image" :text="promptText" />
     <div v-show="showToolbar && !showElementEditOverlay && !showLayerEditor && !showLayerSeparationPanel" class="image-toolbar">
+      <AddToAgentButton v-if="showToolbar" :node-id="id" type="image" :url="currentImageUrl" />
       <!-- 图层分离：已分离的节点显示「编辑图层」下拉（含再次图层分离），否则只显示「图层分离」 -->
       <div v-if="hasLayerComposition" class="toolbar-btn-wrapper layer-menu-wrapper">
         <button

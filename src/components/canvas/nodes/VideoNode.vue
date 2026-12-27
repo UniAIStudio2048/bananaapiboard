@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { captureNodeWrite } from '@/utils/nodeWriteGuard.js'
@@ -10831,7 +10832,9 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
         @confirm="confirmSegmentClip"
       />
     </Teleport>
+    <AddToAgentButton standalone v-if="isSoloSelected && !showToolbar && !showSegmentClip && !showFrameCrop" :node-id="id" type="video" :url="data.sourceVideo" :text="promptText" />
     <div v-show="showToolbar && !showSegmentClip && !showFrameCrop" class="video-toolbar nodrag nopan nowheel" @pointerdown.stop @mousedown.stop>
+      <AddToAgentButton v-if="showToolbar" :node-id="id" type="video" :url="data.output?.url" />
       <SeedanceReviewButton :node-id="id" :data="data" asset-type="Video">
         <template #icon><ShieldCheck :size="16" aria-hidden="true" /></template>
       </SeedanceReviewButton>

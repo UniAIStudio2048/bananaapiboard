@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { t as translateUi } from '@/i18n'
 
 /**
@@ -405,6 +406,7 @@ onUnmounted(() => {
         <!-- 有角色时 -->
         <template v-if="hasCharacter">
           <div v-if="data.assetUrl" class="character-toolbar">
+            <AddToAgentButton v-if="selected && !data.readonly" compact :node-id="id" :type="mediaType" :url="data.assetUrl" />
             <button
               class="character-toolbar-btn"
               :title="translateUi('common.download')"

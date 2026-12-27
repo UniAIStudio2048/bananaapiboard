@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import NodeLabelRow from '../NodeLabelRow.vue'
 import NodeResultHistory from '../NodeResultHistory.vue'
@@ -3322,6 +3323,7 @@ onUnmounted(() => {
     
     <!-- 格式工具栏（单独选中节点时显示） -->
     <div v-show="isSoloSelected && !props.data?.readonly" class="format-toolbar" @mousedown.stop @click.stop>
+      <AddToAgentButton v-if="isSoloSelected" :node-id="id" type="text" :text="isEditing ? localText : data.llmResponse || localText || llmInputText" />
       <template v-for="(btn, index) in formatButtons" :key="index">
         <div v-if="btn.type === 'divider'" class="toolbar-divider"></div>
         <button 

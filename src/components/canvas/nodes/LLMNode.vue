@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { t as translateUi } from '@/i18n'
 
@@ -342,6 +343,7 @@ useGroupExecutor(props.id, handleExecute)
         {{ data.title || typeConfig.label }}
       </div>
       <div class="canvas-node-actions">
+        <AddToAgentButton v-if="selected && !data.readonly" compact :node-id="id" type="text" :text="outputText || inheritedText" />
         <button class="canvas-node-action-btn" :title="translateUi('common.copy')" @click="copyOutput" v-if="outputText">📋</button>
         <button class="canvas-node-action-btn" :title="translateUi('common.more')">≡</button>
       </div>

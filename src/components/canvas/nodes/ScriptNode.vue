@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { t as translateUi } from '@/i18n'
 
 import { ref, computed, inject, unref } from 'vue'
@@ -11,6 +12,10 @@ const readonlyPreview = inject('canvasReadonlyPreview', false)
 const readonly = computed(() => unref(readonlyPreview) || props.data.readonly === true)
 const engine = useScriptDocument(props.id), opened = ref(false), initialAction = ref('')
 const summary = computed(() => props.data.scriptSummary || { shots: 0, assets: 0, seconds: 0, steps: 0 })
+const scriptText = computed(() => {
+  const doc = engine.loaded.value ? engine.document.value : props.data.scriptDocument
+  return doc?.sourceText || doc?.shots?.map(shot => shot.description).filter(Boolean).join('\n')
+})
 async function open(entry, action = '') {
   initialAction.value = action
   if (readonly.value) {
@@ -26,7 +31,10 @@ async function open(entry, action = '') {
 </script>
 <template>
   <section class="script-node" :class="{selected}" @dblclick.stop="open()">
-    <header><span>▤</span><strong>{{ data.title || translateUi('uiMessages.m5d4f709636ee') }}</strong><b>{{ translateUi('uiMessages.m8e0edcbfe247') }}</b></header>
+    <header>
+      <AddToAgentButton v-if="selected && !readonly" compact :node-id="id" type="text" :text="scriptText" />
+      <span>▤</span><strong>{{ data.title || translateUi('uiMessages.m5d4f709636ee') }}</strong><b>{{ translateUi('uiMessages.m8e0edcbfe247') }}</b>
+    </header>
     <Handle id="input" type="target" :position="Position.Left" :connectable="!readonly" />
     <div v-if="summary.shots" class="script-node-summary nodrag nopan" @click="open()"><span>{{ summary.shots }}<small>{{ translateUi('directorStudio.inspector.camera') }}</small></span><span>{{ summary.assets }}<small>{{ translateUi('canvas.assetPanel.directory.assetsTab') }}</small></span><span>{{ summary.seconds }}<small>{{ translateUi('auth.secondsLater') }}</small></span></div>
     <div v-else class="script-node-empty nodrag nopan"><p>{{ translateUi('uiMessages.mcc70740f26cc') }}</p><button :disabled="readonly" @click="open('story')">{{ translateUi('uiMessages.me5d451a8cef6') }}</button><button :disabled="readonly" @click="open('character')">{{ translateUi('uiMessages.m19c4a1a667b9') }}</button><button :disabled="readonly" @click="open('manual')">{{ translateUi('uiMessages.md90e44f82689') }}</button></div>

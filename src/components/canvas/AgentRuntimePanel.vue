@@ -48,13 +48,13 @@ const request = (path, body, signal) => agentRequest(context.value, path, body, 
 function scroll() {
   nextTick(() => { if (list.value) list.value.scrollTop = list.value.scrollHeight })
 }
-async function open(id = '') {
+async function open(id = '', keepDraft = false) {
   live?.abort()
   live = new AbortController()
   const { signal } = live
   selected.value = id
   state.value = timeline(null)
-  refs.value = []
+  if (!keepDraft) refs.value = []
   answers.value = {}
   warning.value = ''
   if (!id) return
@@ -125,7 +125,7 @@ watch([scopeKey, () => props.visible, () => props.available, () => props.hasHist
     const rows = await request('conversations')
     if (!current()) return
     history.value = rows
-    open(selected.value || rows[0]?.id)
+    open(selected.value || rows[0]?.id, true)
   } catch { if (current()) warning.value = '会话列表读取失败' }
 }, { immediate: true })
 onUnmounted(() => live?.abort())
@@ -211,7 +211,14 @@ function upload(event) {
     }
   })
 }
+function canAttach() {
+  if (readOnly.value) open()
+  if (refs.value.length < 8) return true
+  warning.value = '最多添加 8 个参考素材'
+  return false
+}
 function addText(content) {
+  if (!canAttach()) return
   if (!content?.trim()) { warning.value = '引用文本为空'; return }
   if (content.length > 12000) { warning.value = '引用文本不能超过 12000 字'; return }
   warning.value = ''
@@ -221,8 +228,10 @@ defineExpose({
   addText,
   referenceSkill(value) { skill.value = value },
   addAttachmentFromUrl(url, type = 'image', name = '画布素材', nodeId) {
+    if (!canAttach()) return
+    if (busy.value) { warning.value = '正在处理，请稍后再试'; return }
     const scope = scopeKey.value
-    action(async () => {
+    return action(async () => {
       const saved = await saveAsset({ url, type, name, ...space(), source_node_id: nodeId, source_workflow_id: context.value.workflow_id })
       if (scope === scopeKey.value) attach({ id: saved.id, type, url, nodeId })
     })

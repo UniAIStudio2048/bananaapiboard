@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { t as translateUi } from '@/i18n'
 
 /**
@@ -122,6 +123,7 @@ function fullscreen() {
         {{ data.title || (isGridMode ? translateUi('uiMessages.m24ddde14ada1') : translateUi('canvas.nodeConfig.previewOutput.label')) }}
       </div>
       <div v-if="!props.data?.readonly" class="canvas-node-actions">
+        <AddToAgentButton v-if="selected" compact :node-id="id" :type="contentType" :text="inheritedData?.content" :url="inheritedData?.urls?.[0] || inheritedData?.url" />
         <button class="canvas-node-action-btn" :title="translateUi('common.download')" @click="download">↓</button>
         <button class="canvas-node-action-btn" :title="translateUi('canvas.textNode.fullscreen')" @click="fullscreen">⤢</button>
       </div>

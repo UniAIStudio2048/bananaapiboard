@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { t as translateUi } from '@/i18n'
 
 import { computed, inject, onUnmounted, ref, watch } from 'vue'
@@ -476,6 +477,7 @@ function collectDirectorStudioCanvasImageAssets(nodes) {
     </button>
 
     <div class="director-actions nodrag nopan">
+      <AddToAgentButton v-if="selected && !readonlyPreview && !data.readonly" compact :node-id="id" type="image" :url="snapshotUrl" />
       <button type="button" class="director-action primary nodrag nopan" @click.stop="openDirectorStudio">
         <Maximize2 :size="15" stroke-width="2" />
         <span>{{ openLabel }}</span>

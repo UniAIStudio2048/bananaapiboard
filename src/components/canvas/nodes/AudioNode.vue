@@ -1,4 +1,5 @@
 <script setup>
+import AddToAgentButton from '../AddToAgentButton.vue'
 import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
 import { canShowMediaPrompt } from '@/utils/mediaPromptPanel.js'
@@ -2878,7 +2879,9 @@ function handleSpeedEditorClickOutside(event) {
   >
     <BreakdownReferenceDetails v-if="data.breakdown" :reference="data.breakdown" />
     <!-- 音频工具栏（选中且有音频时显示）- 与 ImageNode 保持一致 -->
+    <AddToAgentButton standalone v-if="showConfigPanel && !showToolbar" :node-id="id" type="audio" :text="musicPrompt" />
     <div v-show="showToolbar && !props.data?.readonly" class="audio-toolbar">
+      <AddToAgentButton v-if="showToolbar" :node-id="id" type="audio" :url="audioUrl" />
       <SeedanceReviewButton :node-id="id" :data="data" asset-type="Audio">
         <template #icon><ShieldCheck aria-hidden="true" /></template>
       </SeedanceReviewButton>
