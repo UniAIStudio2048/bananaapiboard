@@ -93,6 +93,16 @@ test('full-save baseline includes deleted nodes rather than inferring deletion f
   assert.equal(saved.clientTabId, 'tab-a')
 })
 
+test('new remote Agent nodes participate in later full saves even after a local deletion', () => {
+  const h = harness()
+  h.applyIncrementalNode({ id: 'agent-test', version: 1, data: { agentOperation: 'test', status: 'processing', processingStartedAt: 10 } }, { remote: true })
+  h.applyIncrementalNode({ id: 'agent-test', version: 2, data: { taskId: 'task', processingStartedAt: 10, status: 'success', output: { url: 'https://example.com/new.png' } } }, { remote: true })
+  assert.equal(h.nodes.value.at(-1).data.status, 'success')
+  h.applyIncrementalNode({ id: 'agent-ref-input', version: 1, data: { nodeRole: 'source' } }, { remote: true })
+  h.nodes.value.pop()
+  assert.equal(h.exportWorkflowForSave().baseNodeVersions['agent-ref-input'], 1)
+})
+
 test('personal workflows keep the legacy full-save protocol', () => {
   const h = harness()
   h.workflowTabs.value[0].workflowSpaceType = 'personal'

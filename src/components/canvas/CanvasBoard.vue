@@ -1562,7 +1562,7 @@ onNodeClick((event) => {
     const pickableTypes = [
       'image', 'image-input', 'image-gen', 'imageGen', 'text-to-image', 'image-to-image', 'grid-preview',
       'video', 'video-input', 'video-gen', 'videoGen', 'text-to-video', 'image-to-video',
-      'audio', 'audio-input'
+      'audio', 'audio-input', 'text', 'text-input'
     ]
     if (pickableTypes.includes(node.type)) {
       emit('pick-node', node.id)

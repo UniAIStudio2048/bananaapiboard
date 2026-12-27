@@ -790,7 +790,7 @@ function sendToAssistant() {
 
   if (!url) return
 
-  emit('send-to-assistant', { url, type })
+  emit('send-to-assistant', { url, type, nodeId: props.node?.id })
   emit('close')
 }
 

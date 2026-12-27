@@ -99,6 +99,22 @@ test('ops update 转换为 applyIncrementalNode, delete 调用 removeNode', () =
   assert.deepEqual(store.removed, ['c'])
 })
 
+test('Agent 实时连线和断线后补回都使用远端边，避免回声', async () => {
+  const store = makeFakeStore()
+  const added = []
+  store.addEdge = (edge, opts) => added.push([edge.id, opts.remote])
+  const edge = { id: 'agent-op-edge', source: 'ref', target: 'agent-op' }
+  const factory = makeFakeSocketFactory()
+  const sync = useCanvasRealtimeSync({
+    getWorkflowId: () => 'wf', store, socketFactory: factory,
+    api: makeFakeApi({ nodeIndex: [], edgeIndex: [{ ...edge, id: 'agent-lost-edge' }] })
+  })
+  factory.instance.__trigger('onOps', [{ op: 'add', target: 'edge', payload: edge }])
+  assert.deepEqual(added, [[edge.id, true]])
+  await sync.__test__.resyncFromManifest()
+  assert.deepEqual(added[1], ['agent-lost-edge', true])
+})
+
 test('onResync 拉 manifest 并补齐缺失节点', async () => {
   const store = makeFakeStore([
     { id: 'a', data: { __version: 1 } },

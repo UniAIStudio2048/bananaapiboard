@@ -220,8 +220,9 @@ watch(isEditReadonly, (readonly) => {
 
 // 实时同步与编辑租约、增量保存使用同一活动标签，避免加载期间把目标节点写入旧画布。
 // 失败时只在 console 提示，不影响主流程。
+let realtimeSync
 try {
-  useCanvasRealtimeSync({
+  realtimeSync = useCanvasRealtimeSync({
     store: canvasStore,
     getWorkflowId: getCurrentLeaseWorkflowId,
     clientId: getCanvasSessionId(),
@@ -1524,8 +1525,9 @@ async function autoSaveWorkflow(options = {}) {
   // 🔧 使用 exportWorkflowForSave 清理 base64/blob 数据，避免存储膨胀
   const workflowData = canvasStore.exportWorkflowForSave()
   
-  // 交接时最后一个节点也可能已被主动删除，删除操作已由增量队列确认。
-  if (!workflowData.nodes || workflowData.nodes.length === 0) {
+  // Agent 在空白画布首次发消息时也需要持久化的目标工作流。
+  const agentDraft = !currentTab.workflowId && reason === 'agent-draft'
+  if (!workflowData.nodes || (!agentDraft && workflowData.nodes.length === 0)) {
     if (reason === 'handover' && workflowData.nodes?.length === 0) return true
     return
   }
@@ -1578,7 +1580,7 @@ async function autoSaveWorkflow(options = {}) {
       return true
     } else {
       // 🔧 新建工作流：创建草稿保存
-      if (workflowData.nodes.length >= 2 || reason === 'history-picker' || reason === 'node-history') {
+      if (agentDraft || workflowData.nodes.length >= 2 || reason === 'history-picker' || reason === 'node-history') {
         const payload = {
           name: currentTab.name || translateUi('uiMessages.mb0f9ff13e0a1', { value1: (new Date().toLocaleTimeString(uiLanguage.value, { hour: '2-digit', minute: '2-digit' })) }),
           uploadToCloud: false,
@@ -2662,6 +2664,55 @@ async function handleSkillReference(skill) {
   aiAssistantRef.value?.referenceSkill(skill)
 }
 
+async function prepareAgentCanvas() {
+  const tab = canvasStore.getCurrentTab()
+  if (!tab) throw new Error('请先打开画布')
+  if (!tab.workflowId) {
+    let draft = historyDraftSaves.get(tab.id)
+    if (!draft) {
+      draft = autoSaveWorkflow({ force: true, reason: 'agent-draft' }).finally(() => historyDraftSaves.delete(tab.id))
+      historyDraftSaves.set(tab.id, draft)
+    }
+    await draft
+    await nextTick()
+    if (!tab.workflowId) throw new Error('画布尚未保存，请等待上传完成后重试')
+  }
+  if (canvasStore.getCurrentTab()?.id !== tab.id) throw new Error('画布已切换')
+  const id = tab.workflowId
+  const lease = canvasEditLease.getState(id)
+  const owner = lease?.mode === 'editor' || lease?.mode === 'readonly' ? lease : await canvasEditLease.acquire(id)
+  if (owner?.mode !== 'editor') throw new Error('请先获得画布编辑权')
+  const result = await collaborationWriter.flush(id)
+  if (canvasStore.getCurrentTab()?.id !== tab.id || result?.offline || result?.paused || result?.ok === false || tab.collabStale) {
+    throw new Error('画布未同步，请检查编辑状态后重试')
+  }
+  saveCurrentWorkflowSession()
+  return id
+}
+
+async function syncAgentSlot(slot) {
+  const tab = canvasStore.getCurrentTab()
+  if (!tab?.workflowId || !slot.nodeId || slot.writeback === 'conflict') return
+  const find = () => canvasStore.nodes.find(node => node.id === slot.nodeId)
+  if (!find() || slot.status === 'completed' && !find()?.data?.output?.url) await realtimeSync?.syncAgentNodes()
+  if (canvasStore.getCurrentTab()?.id !== tab.id) return
+  const node = find()
+  if (!node) return
+  if (slot.status === 'sending') {
+    // 把本次结果和相邻参考图放在助手左侧，远处的引用不拉远整个画布。
+    const width = document.querySelector('.runtime.canvas-panel')?.getBoundingClientRect().left || window.innerWidth
+    const sources = canvasStore.edges.filter(edge => edge.target === node.id).map(edge => canvasStore.nodesById.get(edge.source))
+    const nearby = sources.filter(source => source && Math.abs(source.position.x - node.position.x) <= 2 * 520 && Math.abs(source.position.y - node.position.y) < 900)
+    const left = Math.min(node.position.x, ...nearby.map(source => source.position.x))
+    const top = Math.min(node.position.y, ...nearby.map(source => source.position.y))
+    const right = node.position.x + 400
+    const bottom = Math.max(node.position.y, ...nearby.map(source => source.position.y)) + 400
+    const zoom = Math.max(0.25, Math.min(canvasStore.viewport.zoom || 1, (width - 160) / (right - left), (window.innerHeight - 160) / (bottom - top)))
+    canvasStore.updateViewport({ x: (width - (left + right) * zoom) / 2, y: (window.innerHeight - (top + bottom) * zoom) / 2, zoom })
+  }
+  saveCurrentWorkflowSession()
+}
+
 const agentCanvasContext = computed(() => {
   const currentTab = canvasStore.getCurrentTab()
   const space = currentTab?.workflowSpaceType
@@ -2675,6 +2726,7 @@ const agentCanvasContext = computed(() => {
     ? [...canvasStore.selectedNodeIds]
     : (canvasStore.selectedNodeId ? [canvasStore.selectedNodeId] : selectedFromNodes)
   return {
+    tab_id: currentTab?.id,
     workflow_id: currentTab?.workflowId || null,
     node_ids: nodeIds,
     space_type: space?.spaceType || 'personal',
@@ -2925,7 +2977,7 @@ function panCanvasViewportToNode(node) {
 }
 
 // 处理节点右键「发送到灵感助手」
-async function handleSendToAssistant({ url, type }) {
+async function handleSendToAssistant({ url, type, nodeId }) {
   // 打开 AI 面板
   showAIAssistant.value = true
   showSkillsPanel.value = false
@@ -2934,7 +2986,7 @@ async function handleSendToAssistant({ url, type }) {
   await nextTick()
   // 再等一帧确保 AIAssistantPanel 已完全挂载
   await nextTick()
-  aiAssistantRef.value?.addAttachmentFromUrl(url, type)
+  aiAssistantRef.value?.addAttachmentFromUrl(url, type, undefined, nodeId)
 }
 
 // 进入画布选择模式（从AI助手附件菜单触发）
@@ -2953,6 +3005,11 @@ function handlePickNode(nodeId) {
   if (!node) return
 
   const nodeType = node.type
+  if (runtimeEnabled.value && (nodeType === 'text-input' || nodeType === 'text')) {
+    canvasPickMode.value = false
+    aiAssistantRef.value?.addText(node.data.llmResponse || node.data.text)
+    return
+  }
 
   // 提取媒体 URL
   let url = null
@@ -4286,7 +4343,7 @@ onUnmounted(() => {
               <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/>
               <path d="M13 13l6 6"/>
             </svg>
-            <span>{{ translateUi('uiMessages.mad9a30cf17ac') }}</span>
+            <span>{{ runtimeEnabled ? '点击画布上的文本、图片、视频或音频节点进行引用' : translateUi('uiMessages.mad9a30cf17ac') }}</span>
           </div>
           <button class="pick-banner-cancel" @click="cancelCanvasPick">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -4843,6 +4900,8 @@ onUnmounted(() => {
         v-if="runtimeEnabled"
         :available="runtimeAvailable"
         :has-history="runtimeHistory"
+        :prepare-canvas="prepareAgentCanvas"
+        @canvas-slot="syncAgentSlot"
         ref="aiAssistantRef"
         :visible="showAIAssistant"
         :canvas-context="agentCanvasContext"

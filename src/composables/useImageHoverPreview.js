@@ -85,7 +85,10 @@ function positionAbove(rect) {
   if (left + previewW + GAP > vw) left = vw - previewW - GAP
 
   let top = rect.top - previewH - GAP
-  if (top < GAP) top = GAP
+  if (top < GAP) {
+    const below = rect.bottom + GAP
+    top = below + previewH + GAP <= window.innerHeight ? below : GAP
+  }
 
   previewEl.style.left = `${Math.round(left)}px`
   previewEl.style.top = `${Math.round(top)}px`

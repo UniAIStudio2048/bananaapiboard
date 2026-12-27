@@ -66,6 +66,8 @@ import { useNodeVisibility } from '@/composables/useNodeVisibility'
 import { useImageHoverPreview } from '@/composables/useImageHoverPreview'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
+import TextReferenceCards from '../TextReferenceCards.vue'
+import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VoicePresetPicker from '../VoicePresetPicker.vue'
 
@@ -80,6 +82,7 @@ const props = defineProps({
 const emit = defineEmits(['updateNodeInternals'])
 
 const canvasStore = useCanvasStore()
+const textReferences = computed(() => upstreamTextReferences(canvasStore, props.id))
 useSeedToolTask(props, canvasStore)
 const teamStore = useTeamStore()
 const duplicateSubmitGuard = createCanvasDuplicateSubmitGuard()
@@ -3342,6 +3345,7 @@ function handleSpeedEditorClickOutside(event) {
             <span class="audio-reference-hint">{{ translateUi('uiMessages.m7efb5eb0dd74') }}</span>
           </div>
           <div class="audio-reference-list">
+            <TextReferenceCards :items="textReferences" :readonly="props.data.readonly" @remove="canvasStore.removeEdge" />
             <div
               v-if="inheritedAudioUrl"
               class="audio-reference-item nodrag"
@@ -4655,6 +4659,7 @@ function handleSpeedEditorClickOutside(event) {
 
 .audio-reference-list {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 10px;
 }

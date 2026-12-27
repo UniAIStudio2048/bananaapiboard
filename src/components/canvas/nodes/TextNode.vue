@@ -64,6 +64,8 @@ import CustomPresetDialog from '../dialogs/CustomPresetDialog.vue'
 import PresetManager from '../dialogs/PresetManager.vue'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
+import TextReferenceCards from '../TextReferenceCards.vue'
+import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import { useImageHoverPreview } from '@/composables/useImageHoverPreview'
@@ -86,6 +88,7 @@ const props = defineProps({
 const emit = defineEmits(['updateNodeInternals'])
 
 const canvasStore = useCanvasStore()
+const textReferences = computed(() => upstreamTextReferences(canvasStore, props.id))
 const openReferencePicker = inject('openReferencePicker', () => {})
 const duplicateSubmitGuard = createCanvasDuplicateSubmitGuard()
 const userInfo = inject('userInfo')
@@ -3615,6 +3618,7 @@ onUnmounted(() => {
           </span>
         </div>
         <div class="reference-images">
+          <TextReferenceCards :items="textReferences" :readonly="props.data.readonly" @remove="canvasStore.removeEdge" />
           <div
             v-if="referenceMediaList.length === 0"
             class="reference-empty-item"
@@ -3682,7 +3686,7 @@ onUnmounted(() => {
       </div>
       
       <!-- 上游文本内容（如果有） -->
-      <div v-if="inheritedText" class="upstream-text-section">
+      <div v-if="inheritedText && !textReferences.length" class="upstream-text-section">
         <div class="upstream-label">
           <span class="upstream-icon"><MessageSquare :size="16" aria-hidden="true" /></span>
           <span>{{ translateUi('uiMessages.m6fc38ef3602f') }}</span>

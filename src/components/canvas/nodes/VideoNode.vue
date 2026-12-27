@@ -169,6 +169,8 @@ import { formatVideoNodeAsyncErrorMessage, formatVideoNodeErrorMessage, isSeedan
 import { resolveExternalMediaErrorMessage } from '@/utils/externalMediaError'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
+import TextReferenceCards from '../TextReferenceCards.vue'
+import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VideoParametersDropdown from '../VideoParametersDropdown.vue'
 
@@ -187,6 +189,7 @@ const videoNodeRootRef = ref(null)
 const { isVisible: isNodeVisible } = useNodeVisibility(videoNodeRootRef)
 
 const canvasStore = useCanvasStore()
+const textReferences = computed(() => upstreamTextReferences(canvasStore, props.id))
 useSeedToolTask(props, canvasStore)
 const openReferencePicker = inject('openReferencePicker', () => {})
 const uploadManager = useUploadManager()
@@ -11385,6 +11388,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
           <span class="panel-frames-hint">{{ translateUi('uiMessages.m05344bf94bf6', { value1: (hasReferenceAudios ? translateUi('uiMessages.mf791f0067d45') : hasReferenceVideos ? translateUi('uiMessages.m146d993274a9') : translateUi('canvas.templates.nodeTitle.referenceImage')) }) }}</span>
         </div>
         <div class="panel-frames-list">
+          <TextReferenceCards :items="textReferences" :readonly="props.data.readonly" @remove="canvasStore.removeEdge" />
           <!-- 参考视频（来自上游视频节点）- 点击插入 @视频 标记 -->
           <div 
             v-for="(video, index) in referenceVideos"
@@ -11501,18 +11505,10 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
         </div>
       </div>
       
-      <!-- 上下文文字参考（有上游文本时显示） -->
-      <div v-if="hasUpstreamText" class="context-reference-section">
-        <div class="context-reference-header">
-          <span class="context-reference-icon"><FileText :size="16" aria-hidden="true" /></span>
-          <span class="context-reference-label">{{ translateUi('uiMessages.m2898d852616e') }}</span>
-          <span class="context-reference-hint">{{ translateUi('uiMessages.m0f9b47568bb5') }}</span>
-        </div>
-        <div class="context-reference-content">
-          {{ upstreamTextContent }}
-        </div>
+      <div v-if="isWan3AttachmentMode && textReferences.length" class="panel-frames panel-frames-list">
+        <TextReferenceCards :items="textReferences" :readonly="props.data.readonly" @remove="canvasStore.removeEdge" />
       </div>
-      
+
       <!-- 模式标签 + 提示词输入 -->
       <div class="prompt-section">
         <div v-if="isWan3Model && !['wavespeed-wan3', 'siray-wan3', 'grsai-wan3'].includes(currentModelConfig?.apiType)" class="wan3-attachment-toolbar" @mousedown.stop @click.stop>
@@ -13571,48 +13567,6 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
   pointer-events: none;
 }
 
-/* 上下文文字参考区域 */
-.context-reference-section {
-  padding: 12px;
-  border-bottom: 1px solid var(--canvas-border-subtle, #2a2a2a);
-  background: rgba(59, 130, 246, 0.05);
-}
-
-.context-reference-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.context-reference-icon {
-  font-size: 14px;
-}
-
-.context-reference-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--canvas-accent-primary, #3b82f6);
-}
-
-.context-reference-hint {
-  font-size: 11px;
-  color: var(--canvas-text-tertiary, #666);
-  margin-left: auto;
-}
-
-.context-reference-content {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--canvas-text-secondary, #a0a0a0);
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 8px;
-  padding: 10px 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .prompt-section {
   padding: 12px;
   border-bottom: 1px solid var(--canvas-border-subtle, #2a2a2a);
@@ -15291,23 +15245,6 @@ html.canvas-theme-light .seedance-draft-options button.active {
   color: #57534e;
 }
 
-:root.canvas-theme-light .config-panel-expanded .context-reference-section {
-  background: rgba(59, 130, 246, 0.06);
-}
-
-:root.canvas-theme-light .config-panel-expanded .context-reference-label {
-  color: #2563eb;
-}
-
-:root.canvas-theme-light .config-panel-expanded .context-reference-hint {
-  color: #78716c;
-}
-
-:root.canvas-theme-light .config-panel-expanded .context-reference-content {
-  background: rgba(0, 0, 0, 0.03);
-  color: #57534e;
-}
-
 :root.canvas-theme-light .config-panel-expanded .prompt-input,
 :root.canvas-theme-light .config-panel-expanded .model-name,
 :root.canvas-theme-light .config-panel-expanded .model-item-label {
@@ -15443,24 +15380,6 @@ html.canvas-theme-light .seedance-draft-options button.active {
 
 :root.canvas-theme-light .video-node .panel-frames-hint {
   color: #a8a29e;
-}
-
-/* 上下文文字参考 - 白昼模式 */
-:root.canvas-theme-light .video-node .context-reference-section {
-  background: rgba(59, 130, 246, 0.06);
-}
-
-:root.canvas-theme-light .video-node .context-reference-label {
-  color: #3b82f6;
-}
-
-:root.canvas-theme-light .video-node .context-reference-hint {
-  color: #a8a29e;
-}
-
-:root.canvas-theme-light .video-node .context-reference-content {
-  background: rgba(0, 0, 0, 0.03);
-  color: #57534e;
 }
 
 :root.canvas-theme-light .video-node .prompt-input {

@@ -37,6 +37,21 @@ test('image node error preview does not expose a retry button under the failed r
   assert.doesNotMatch(errorPreviewMatch[0], localizedPattern(/>\s*重试\s*<\/button>/))
 })
 
+test('Agent 生成期间不重置为丢失任务，也不因自动排序改写节点版本', () => {
+  const source = readImageNode()
+  for (const name of ['checkAndRestoreBackgroundTasks', 'syncPromptMentionsWithMedia']) {
+    const body = functionBody(source, name)
+    assert.match(body, /if \(isAgentImagePending\(\)\) return/)
+    assert.ok(body.indexOf('isAgentImagePending()') < body.indexOf('canvasStore.updateNodeData'))
+  }
+  const pending = new Function('props', functionBody(source, 'isAgentImagePending'))
+  const data = { agentOperation: 'agent-job', status: 'processing' }
+  assert.ok(pending({ data }))
+  assert.ok(!pending({ data: { status: 'processing' } }))
+  assert.ok(!pending({ data: { ...data, status: 'success' } }))
+  assert.ok(!pending({ data: { ...data, taskId: 'manual' } }))
+})
+
 test('old failed image nodes with taskId are reconciled through background polling', () => {
   const source = readImageNode()
   const restoreBody = functionBody(source, 'checkAndRestoreBackgroundTasks')

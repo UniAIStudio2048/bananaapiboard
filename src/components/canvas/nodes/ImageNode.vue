@@ -104,6 +104,8 @@ import { getSeedanceQuickAssetStatus } from '@/utils/seedanceQuickAsset'
 import { findBlockingCanvasUploads } from '@/utils/canvasUploadGuard'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
+import TextReferenceCards from '../TextReferenceCards.vue'
+import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VideoParametersDropdown from '../VideoParametersDropdown.vue'
 import CanvasNodeImage from '../CanvasNodeImage.vue'
@@ -148,6 +150,7 @@ const isHeygenDigitalHumanReference = computed(() => {
 const emit = defineEmits(['updateNodeInternals'])
 
 const canvasStore = useCanvasStore()
+const textReferences = computed(() => upstreamTextReferences(canvasStore, props.id))
 const openReferencePicker = inject('openReferencePicker', () => {})
 const uploadManager = useUploadManager()
 const teamStore = useTeamStore()
@@ -1297,8 +1300,14 @@ function handleBackgroundTaskNetworkRecovered(event) {
   })
 }
 
+// Agent 占位节点由服务端按版本写回，挂载时不能用本地轮询或参考图排序修改它。
+function isAgentImagePending() {
+  return props.data?.agentOperation && props.data.status === 'processing' && !props.data.taskId
+}
+
 // 检查并恢复已完成的后台任务
 function checkAndRestoreBackgroundTasks() {
+  if (isAgentImagePending()) return
   const recoverableTaskId = props.data?.taskId
   const shouldReconnectServerTask = recoverableTaskId &&
     (props.data?.status === 'error' || props.data?.status === 'processing' || props.data?.status === 'pending') &&
@@ -4923,6 +4932,7 @@ function updatePromptMentionBindings(bindings, imageOrder) {
 }
 
 function syncPromptMentionsWithMedia(options = {}) {
+  if (isAgentImagePending()) return
   const result = syncPromptMediaMentions(promptText.value, promptMentionBindings.value, referenceMediaList.value, {
     ...options,
     nodeData: props.data,
@@ -8843,6 +8853,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
           <span class="panel-frames-hint">{{ translateUi('uiMessages.m3c626ed74024') }}</span>
         </div>
         <div class="panel-frames-list">
+          <TextReferenceCards :items="textReferences" :readonly="props.data.readonly" @remove="canvasStore.removeEdge" />
           <div
             v-for="(video, index) in referenceVideos"
             :key="'video-' + index"

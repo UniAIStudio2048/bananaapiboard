@@ -2100,6 +2100,10 @@ export const useCanvasStore = defineStore('canvas', () => {
     const target = nodes.value.find(n => n.id === node.id)
     if (!target) {
       nodes.value.push({ ...node, data: { ...(node.data || {}) } })
+      if (options.remote && Number.isSafeInteger(node.version) && node.version > 0) {
+        const currentTab = getCurrentTab()
+        if (currentTab?.savedNodeVersions) currentTab.savedNodeVersions[node.id] = node.version
+      }
       return
     }
     if (options.remote && target.data?.__collabDirty) {

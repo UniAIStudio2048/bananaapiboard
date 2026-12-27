@@ -1,6 +1,12 @@
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { ArrowUp, Plus, X, Pause, Play, Square, Paperclip, Scan, BookOpen, RotateCcw, History, ThumbsUp, ThumbsDown } from '@lucide/vue'
+import { ArrowUp, Plus, X, Pause, Play, Square, RotateCcw, History, ThumbsUp, ThumbsDown } from '@lucide/vue'
+import AgentComposerTools from './AgentComposerTools.vue'
+import AgentReferenceCard from './AgentReferenceCard.vue'
+import { agentDraft } from '@/utils/agentDraft.js'
+import PromptMediaTag from './PromptMediaTag.vue'
+import { useImageHoverPreview } from '@/composables/useImageHoverPreview'
+import { agentMessageParts } from '@/utils/agentMessageParts.js'
 import { uploadCanvasFile } from '@/api/canvas/direct-upload.js'
 import { saveAsset } from '@/api/canvas/assets.js'
 import { agentRequest } from '@/api/canvas/agentRuntime.js'
@@ -8,8 +14,9 @@ import { getSessions, getSessionMessages } from '@/api/canvas/ai-assistant.js'
 import { getCodexSessions, getCodexSessionMessages } from '@/api/codex-agent.js'
 import { applyEvent, timeline } from '@/utils/agentTimeline.js'
 
-const props = defineProps({ visible: Boolean, canvasContext: Object, available: { type: Boolean, default: true }, hasHistory: Boolean })
-const emit = defineEmits(['close','width-change','open-skills','start-canvas-pick'])
+const props = defineProps({ prepareCanvas: Function, visible: Boolean, canvasContext: Object, available: { type: Boolean, default: true }, hasHistory: Boolean })
+const emit = defineEmits(['canvas-slot','close','width-change','open-skills','start-canvas-pick'])
+const { onHoverStart, onHoverEnd } = useImageHoverPreview()
 const state = ref(timeline(null))
 const history = ref([])
 const legacy = ref([])
@@ -17,13 +24,12 @@ const selected = ref('')
 const text = ref('')
 const skill = ref(null)
 const refs = ref([])
+const draft = computed(() => agentDraft(text.value, refs.value))
+const hasDraft = computed(() => Boolean(text.value.trim() || refs.value.length))
 const busy = ref(false)
 const warning = ref('')
 const models = ref({})
 const mediaModels = ref({})
-const ordinary = ref(false)
-const deep = ref(false)
-const webSearch = ref(false)
 const mode = ref('queue')
 const list = ref()
 const file = ref()
@@ -33,7 +39,8 @@ const labels = { queued: '排队中', running: '处理中', waiting_input: '等�
   processing: '生成中', unknown: '待核对', reserved: '准备中', sending: '提交中', completed: '已完成', timeout: '已超时' }
 const active = computed(() => state.value.runs.find(r => r.id === state.value.activeRunId))
 const context = computed(() => props.canvasContext || {})
-const scopeKey = computed(() => [context.value.workflow_id, context.value.team_id].join('/'))
+const scopeKey = computed(() => [context.value.tab_id, context.value.workflow_id, context.value.team_id].join('/'))
+let preparingTab = null
 const space = () => ({ teamId: context.value.team_id, spaceType: context.value.space_type || 'personal' })
 const readOnly = computed(() => selected.value.startsWith('old:'))
 let live
@@ -72,7 +79,10 @@ async function open(id = '') {
       }
       warning.value = ''
       await agentRequest(context.value, path + '/events?after=' + state.value.cursor, null, signal, event => {
-        if (!signal.aborted && applyEvent(state.value, event)) scroll()
+        if (!signal.aborted && applyEvent(state.value, event)) {
+          if (event.type === 'slot.updated' && event.data.nodeId) emit('canvas-slot', event.data)
+          scroll()
+        }
       })
     } catch (error) {
       if (signal.aborted) return
@@ -83,6 +93,10 @@ async function open(id = '') {
   }
 }
 watch([scopeKey, () => props.visible, () => props.available, () => props.hasHistory], async ([scope, visible], old) => {
+  if (visible && preparingTab && preparingTab === context.value.tab_id && context.value.workflow_id && scope !== old?.[0]) {
+    history.value = history.value.filter(row => row.id === selected.value)
+    return
+  }
   live?.abort()
   if (scope !== old?.[0]) {
     text.value = ''
@@ -125,11 +139,22 @@ async function action(fn) {
 }
 function send(retrySlot) {
   if (!props.available || readOnly.value) return
-  const scope = scopeKey.value
-  const body = { text: text.value, clientId: crypto.randomUUID(), skillId: skill.value?.id,
-    attachments: refs.value, sourceNodeId: refs.value.find(a => a.nodeId)?.nodeId,
-    mediaModels: mediaModels.value, webSearch: webSearch.value, legacy: ordinary.value, deepThink: deep.value, retrySlot }
+  const tab = context.value.tab_id
+  const body = { ...draft.value.payload, clientId: crypto.randomUUID(), skillId: skill.value?.id,
+    mediaModels: mediaModels.value, retrySlot }
   return action(async () => {
+    if (body.text.length > 12000) throw new Error('消息和引用文本合计不能超过 12000 字')
+    if (props.prepareCanvas && !active.value && (await request('runtime')).writeCanvas) {
+      if (tab !== context.value.tab_id) return
+      preparingTab = context.value.workflow_id ? null : tab
+      try {
+        const workflowId = await props.prepareCanvas()
+        await nextTick()
+        if (workflowId !== context.value.workflow_id) throw new Error('画布已切换')
+      } finally { preparingTab = null }
+    }
+    if (tab !== context.value.tab_id) return
+    const scope = scopeKey.value
     let id = state.value.id
     if (!id) {
       id = (await request('conversations', { workflowId: context.value.workflow_id })).id
@@ -148,11 +173,18 @@ function send(retrySlot) {
 function control(run, type) {
   action(() => request('runs/' + run.id + '/' + type, { conversationId: state.value.id }))
 }
-function rate(run, rating) {
-  action(async () => {
+async function rate(run, rating) {
+  if (run.pendingRating || run.rating === rating) return
+  run.pendingRating = rating
+  run.ratingError = false
+  try {
     await request('runs/' + run.id + '/feedback', { rating })
     run.rating = rating
-  })
+  } catch {
+    run.ratingError = true
+  } finally {
+    run.pendingRating = null
+  }
 }
 function answer(card, value) {
   action(() => request('interactions/' + card.id + '/answers', { conversationId: state.value.id, version: card.version, answer: value }))
@@ -165,20 +197,34 @@ function upload(event) {
   event.target.value = ''
   const scope = scopeKey.value
   action(async () => {
-    for (const image of files) {
+    for (const file of files) {
       if (refs.value.length >= 8 || scope !== scopeKey.value) break
-      const saved = await uploadCanvasFile(image, 'image', space())
-      if (scope === scopeKey.value) attach({ id: saved.assetId, type: 'image', name: image.name })
+      if (file.type === 'text/plain' || /\.txt$/i.test(file.name)) {
+        if (file.size > 48000) throw new Error('引用文本不能超过 12000 字')
+        const content = await file.text()
+        if (scope === scopeKey.value) addText(content)
+        continue
+      }
+      const type = file.type.split('/')[0]
+      const saved = await uploadCanvasFile(file, type, space())
+      if (scope === scopeKey.value) attach({ id: saved.assetId, type, url: saved.url })
     }
   })
 }
+function addText(content) {
+  if (!content?.trim()) { warning.value = '引用文本为空'; return }
+  if (content.length > 12000) { warning.value = '引用文本不能超过 12000 字'; return }
+  warning.value = ''
+  attach({ id: crypto.randomUUID(), type: 'text', content })
+}
 defineExpose({
+  addText,
   referenceSkill(value) { skill.value = value },
   addAttachmentFromUrl(url, type = 'image', name = '画布素材', nodeId) {
     const scope = scopeKey.value
     action(async () => {
       const saved = await saveAsset({ url, type, name, ...space(), source_node_id: nodeId, source_workflow_id: context.value.workflow_id })
-      if (scope === scopeKey.value) attach({ id: saved.id, type, name, nodeId })
+      if (scope === scopeKey.value) attach({ id: saved.id, type, url, nodeId })
     })
   }
 })
@@ -198,7 +244,15 @@ defineExpose({
     <main ref="list" aria-live="polite">
       <p v-if="available && !state.messages.length" class="hint">描述想法，或从画布选取参考素材。</p>
       <template v-for="run in (readOnly ? [{id:undefined}] : state.runs)" :key="run.id">
-        <p v-for="m in state.messages.filter(m => m.run_id === run.id && m.role === 'user')" :key="m.id" class="user">{{ m.text }}<small v-for="(a,i) in m.attachments" :key="i"> @图片{{ i+1 }}</small></p>
+        <p v-for="m in state.messages.filter(m => m.run_id === run.id && m.role === 'user')" :key="m.id" class="user">
+          <template v-for="(part, i) in agentMessageParts(m, state.slots)" :key="i">
+            <PromptMediaTag v-if="part.mention" inline :text="part.text" :media="part.media"
+              :tabindex="part.media ? 0 : undefined"
+              @mouseenter="onHoverStart(part.media?.url, $event)" @mouseleave="onHoverEnd"
+              @focus="onHoverStart(part.media?.url, $event)" @blur="onHoverEnd" @keydown.esc.stop="onHoverEnd" />
+            <template v-else>{{ part.text }}</template>
+          </template>
+        </p>
         <section v-for="card in state.cards.filter(c => c.run_id === run.id)" :key="card.id">
           <b>{{ card.question.title }}</b>
           <p v-if="card.question.type === 'approval'">{{ card.question.model }} · {{ card.question.amount }} 积分</p>
@@ -217,59 +271,59 @@ defineExpose({
         </section>
         <section v-for="slot in state.slots.filter(s => s.run_id === run.id)" :key="slot.operationId">
           <div class="row">任务 {{ slot.slot+1 }} · {{ labels[slot.status] || slot.status }}
+            <small v-if="slot.type === 'image' && slot.amount > 0">{{ slot.points > 0 ? '生图 ' + slot.points : '生图预估 ' + slot.amount }} 积分</small>
             <button v-if="available && slot.status === 'failed'" :disabled="busy" @click="send(slot.operationId)"><RotateCcw /> 重试此项</button>
           </div>
           <small v-if="slot.writeback === 'conflict'">节点已变更，请手动查看结果</small>
           <template v-for="(url,i) in slot.outputs" :key="url">
-            <button v-if="slot.type === 'image'" title="引用图片" @click="attach({id:'result:'+slot.operationId+':'+i,type:'image'})"><img :src="url" alt="生成结果"></button>
+            <button v-if="slot.type === 'image'" title="引用图片" @click="attach({id:'result:'+slot.operationId+':'+i,type:'image',url,nodeId: slot.nodeId})"><img :src="url" alt="生成结果"></button>
             <audio v-else-if="slot.type === 'audio'" :src="url" controls />
             <video v-else :src="url" controls />
           </template>
         </section>
         <p v-if="state.stream[run.id]">{{ state.stream[run.id].text }}</p>
         <p v-for="m in state.messages.filter(m => m.run_id === run.id && m.role === 'assistant')" :key="m.id">{{ m.text }}</p>
-        <div v-if="run.id" class="row"><small>{{ labels[run.status] }} {{ run.error === 'model_revision_unavailable' ? '模型配置已变更，请恢复原配置后继续' : run.error || run.tool || '' }} {{ run.amount ? run.amount+' 积分' : '' }}</small>
-          <template v-if="run.status==='completed'">
-            <button title="有帮助" :aria-pressed="run.rating===1" @click="rate(run,1)"><ThumbsUp /></button>
-            <button title="没帮助" :aria-pressed="run.rating===-1" @click="rate(run,-1)"><ThumbsDown /></button>
-          </template>
+        <div v-if="run.id" class="row"><small>{{ labels[run.status] }} {{ run.error === 'model_revision_unavailable' ? '模型配置已变更，请恢复原配置后继续' : run.error === 'cost_limit' ? '超出本轮预算，未提交本次请求' : run.error || run.tool || '' }} {{ run.amount ? '对话 ' + run.amount + ' 积分' : '' }}</small>
+          <span v-if="run.status === 'completed'" class="feedback">
+            <button title="有帮助" aria-label="有帮助" :aria-pressed="(run.pendingRating ?? run.rating) === 1"
+              :disabled="!!run.pendingRating || run.rating === 1" @click="rate(run, 1)"><ThumbsUp /></button>
+            <button title="没帮助" aria-label="没帮助" :aria-pressed="(run.pendingRating ?? run.rating) === -1"
+              :disabled="!!run.pendingRating || run.rating === -1" @click="rate(run, -1)"><ThumbsDown /></button>
+            <small role="status">
+              <template v-if="run.pendingRating">保存中…</template>
+              <template v-else-if="run.ratingError">保存失败，请重试</template>
+              <template v-else-if="run.rating">已反馈 · {{ run.rating === 1 ? '有帮助' : '没帮助' }}</template>
+            </small>
+          </span>
           <button v-if="run.status==='queued'" title="取消排队" @click="control(run,'cancel')"><X /></button>
         </div>
       </template>
     </main>
     <p v-if="warning" role="alert">{{ warning }}</p>
     <p v-if="!available" role="status">助手暂未开放，可查看历史会话。</p>
-    <footer v-if="!readOnly && (available || active)">
-      <div v-if="active" class="row">
-        <select v-if="available" v-model="mode" aria-label="发送方式"><option value="queue">排队</option><option value="steer">补充</option><option value="interrupt">打断并优先</option></select>
-        <button v-if="active.status==='paused'" :disabled="busy" @click="control(active,'resume')"><Play /> 继续</button>
-        <button v-else :disabled="busy" @click="control(active,'pause')"><Pause /> 暂停</button>
-        <button :disabled="busy" @click="control(active,'cancel')"><Square /> 停止</button>
-      </div>
-      <template v-if="available">
-      <div class="row">
+    <footer v-if="!readOnly && (available || active)" @keydown.tab.stop>
+      <div v-if="available && (skill || refs.length)" class="row">
         <button v-if="skill" @click="skill=null">{{ skill.name }} <X /></button>
-        <button v-for="(a,i) in refs" :key="i" :title="a.name" @click="refs.splice(i,1)">@图片{{ i+1 }} <X /></button>
+        <AgentReferenceCard v-for="(item, i) in draft.cards" :key="item.id + ':' + i" :item="item" @remove="refs.splice(i, 1)" />
       </div>
-      <textarea v-if="available" v-model="text" placeholder="输入需求，Enter 发送" aria-label="消息" @keydown.enter.exact.prevent="!$event.isComposing && (text.trim() || refs.length) && send()" />
-      <div class="row">
-        <select v-if="available" v-model="ordinary" aria-label="对话模式"><option :value="false">增强</option><option :value="true">普通</option></select>
-        <select v-for="(items,kind) in models" :key="kind" v-model="mediaModels[kind]" :aria-label="kind">
-          <option :value="undefined">{{ {image:'图片',video:'视频',audio:'音频'}[kind] }}模型</option>
-          <option v-for="item in items" :key="item.name" :value="item.name">{{ item.displayName }}</option>
-        </select>
-      </div>
-      <div class="row">
-        <input ref="file" hidden type="file" multiple accept="image/*" @change="upload">
-        <button title="上传图片" :disabled="busy" @click="file.click()"><Paperclip /></button>
-        <button title="从画布选取" @click="emit('start-canvas-pick')"><Scan /></button>
-        <button title="技能市场" @click="emit('open-skills')"><BookOpen /></button>
-        <button :aria-pressed="webSearch" @click="webSearch=!webSearch">联网</button>
-        <button :aria-pressed="deep" @click="deep=!deep">深度思考</button>
+      <textarea v-if="available" v-model="text" placeholder="输入需求，Enter 发送" aria-label="消息" @keydown.enter.exact.prevent="!$event.isComposing && hasDraft && send()" />
+      <div class="row composer-actions">
+        <template v-if="available">
+          <input ref="file" hidden type="file" multiple accept="image/*,video/*,audio/*,text/plain,.txt" @change="upload">
+          <AgentComposerTools v-model="mediaModels" :models="models" :disabled="busy || refs.length >= 8"
+            @local="file.click()" @canvas="emit('start-canvas-pick')" @skills="emit('open-skills')" />
+        </template>
         <span class="spacer" />
-        <button title="发送" class="solid" :disabled="busy || (!text.trim() && !refs.length)" @click="send()"><ArrowUp /></button>
+        <div v-if="active" class="run-controls" role="group" aria-label="任务控制">
+          <button v-if="active.status === 'paused'" title="继续" aria-label="继续" :disabled="busy" @click="control(active,'resume')"><Play /></button>
+          <button v-else title="暂停" aria-label="暂停" :disabled="busy || active.status === 'pausing'" @click="control(active,'pause')"><Pause /></button>
+          <button title="停止" aria-label="停止" :disabled="busy" @click="control(active,'cancel')"><Square /></button>
+        </div>
+        <select v-if="available && active && hasDraft" v-model="mode" aria-label="发送方式">
+          <option value="queue">排队</option><option value="steer">补充</option><option value="interrupt">打断并优先</option>
+        </select>
+        <button v-if="available && (!active || hasDraft)" title="发送" aria-label="发送" class="solid" :disabled="busy || !hasDraft" @click="send()"><ArrowUp /></button>
       </div>
-      </template>
     </footer>
     <footer v-else-if="readOnly">历史记录只读 <button v-if="available" @click="open()">新建对话</button></footer>
   </aside>
@@ -284,6 +338,7 @@ header,nav{padding:10px 16px;border-bottom:1px solid var(--canvas-border-subtle)
 main{flex:1;min-height:0;overflow:auto;padding:16px}
 p{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
 .user{margin:14px 0 10px auto;padding:8px 12px;border-radius:12px;width:fit-content;max-width:90%;background:var(--canvas-bg-tertiary)}
+.user .prompt-media-inline[tabindex]{cursor:zoom-in}
 .hint,small{color:var(--canvas-text-secondary)}
 .hint{text-align:center;margin:25vh auto}
 footer,section{border:1px solid var(--canvas-border-subtle);border-radius:12px;margin:10px 0;padding:10px}
@@ -292,7 +347,15 @@ button,select,input,textarea{font:inherit;color:inherit;background:transparent;b
 textarea{resize:vertical;width:100%;min-height:68px;box-sizing:border-box}
 button,select{cursor:pointer}
 select,input,button:hover,button[aria-pressed=true]{background:var(--canvas-bg-tertiary)}
-footer select{max-width:30%}
+.feedback{display:inline-flex;align-items:center;gap:6px}
+.feedback button[aria-pressed=true]{background:var(--canvas-text-primary);color:var(--canvas-bg-secondary);opacity:1}
+.composer-actions{flex-wrap:nowrap;margin:4px 0 0}
+.composer-actions select{max-width:28%;min-width:0;padding-inline:3px}
+.run-controls{display:flex;align-items:center;flex:none;gap:2px;border:1px solid var(--canvas-border-subtle);border-radius:18px}
+.run-controls button,.composer-actions .solid{flex:none;justify-content:center;width:30px;height:30px;border-radius:50%}
+.run-controls svg{width:14px;height:14px;fill:currentColor}
+.run-controls button:last-child{background:var(--canvas-text-primary);color:var(--canvas-bg-secondary)}
+.run-controls button:last-child:hover:not(:disabled){opacity:.85}
 option{background:var(--canvas-bg-secondary)}
 button:disabled{cursor:default;opacity:.45}
 button.solid{background:var(--canvas-text-primary);color:var(--canvas-bg-secondary)}

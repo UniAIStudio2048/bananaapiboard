@@ -68,7 +68,7 @@ export function useCanvasRealtimeSync(options = {}) {
     try { store.applyIncrementalNode(node, { remote: true }) } catch (err) { lastError.value = err }
   }
 
-  async function resyncFromManifest(session = activeSession) {
+  async function resyncFromManifest(session = activeSession, agentOnly = false) {
     if (!isActiveSession(session)) return
     const wfId = session.workflowId
     try {
@@ -87,9 +87,10 @@ export function useCanvasRealtimeSync(options = {}) {
 
       const stale = []
       for (const entry of nodeIndex) {
+        if (agentOnly && !entry.id?.startsWith('agent-')) continue
         const local = localById.get(entry.id)
         if (!local) { stale.push(entry.id); continue }
-        const localVersion = (local.data && local.data.__version) || 0
+        const localVersion = local.version || local.data?.__version || 0
         if (entry.version && entry.version > localVersion) stale.push(entry.id)
       }
       // 分批拉，避免一次 500 个
@@ -104,6 +105,11 @@ export function useCanvasRealtimeSync(options = {}) {
           if (!isActiveSession(session)) return
           lastError.value = err
           if (typeof options.onError === 'function') options.onError(err)
+        }
+      }
+      for (const edge of manifest.edgeIndex || []) {
+        if (edge.id?.startsWith('agent-') && !store.edges?.some(item => item.id === edge.id)) {
+          store.addEdge?.(edge, { remote: true })
         }
       }
     } catch (err) {
@@ -177,8 +183,8 @@ export function useCanvasRealtimeSync(options = {}) {
           if (opId && seenOpIds.has(opId)) continue
           if (opId) seenOpIds.add(opId)
           if (Number.isFinite(Number(op.revision))) collabRevision = Math.max(collabRevision, Number(op.revision))
+          const payload = op.payload || {}
           if (op.target === 'node') {
-            const payload = op.payload || {}
             if (op.op === 'delete') {
               try { store.removeNode && store.removeNode(payload.nodeId || payload.id, { remote: true }) } catch {}
             } else if (payload && (payload.id || payload.nodeId)) {
@@ -264,6 +270,7 @@ export function useCanvasRealtimeSync(options = {}) {
     lastError,
     connect,
     disconnect,
+    syncAgentNodes: () => resyncFromManifest(activeSession, true),
     /** 测试钩子 */
     __test__: {
       get socket() { return socket },
