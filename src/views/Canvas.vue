@@ -43,6 +43,8 @@ import InplaceImageEditor from '@/components/canvas/InplaceImageEditor.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import OnboardingGuide from '@/components/canvas/OnboardingGuide.vue'
 import AIAssistantPanel from '@/components/canvas/AIAssistantPanel.vue'
+import AgentRuntimePanel from '@/components/canvas/AgentRuntimePanel.vue'
+import { agentRequest } from '@/api/canvas/agentRuntime.js'
 import SkillsPanel from '@/components/canvas/SkillsPanel.vue'
 import SkillsMarket from '@/components/canvas/SkillsMarket.vue'
 import CanvasNotification from '@/components/canvas/CanvasNotification.vue'
@@ -435,6 +437,19 @@ const showOnboarding = ref(false)
 
 // AI 灵感助手
 const showAIAssistant = ref(false)
+const runtimeEnabled = ref(true)
+const runtimeAvailable = ref(false)
+const runtimeHistory = ref(false)
+onMounted(async () => {
+  try {
+    const status = await agentRequest({}, 'runtime')
+    runtimeAvailable.value = status.enabled === true
+    runtimeHistory.value = status.history === true
+    runtimeEnabled.value = status.retired === true || runtimeAvailable.value
+  } catch (error) {
+    if (error.status === 404) runtimeEnabled.value = false
+  }
+})
 const aiPanelWidth = ref(0) // AI 面板宽度
 const aiAssistantRef = ref(null) // AI 面板组件引用
 const canvasPickMode = ref(false) // 画布选择模式（从AI助手触发）
@@ -4824,7 +4839,20 @@ onUnmounted(() => {
       />
 
       <!-- AI 灵感助手面板 -->
-        <AIAssistantPanel
+      <AgentRuntimePanel
+        v-if="runtimeEnabled"
+        :available="runtimeAvailable"
+        :has-history="runtimeHistory"
+        ref="aiAssistantRef"
+        :visible="showAIAssistant"
+        :canvas-context="agentCanvasContext"
+        @close="showAIAssistant = false"
+        @width-change="aiPanelWidth = $event"
+        @start-canvas-pick="startCanvasPick"
+        @open-skills="toggleSkillsMarket"
+      />
+      <AIAssistantPanel
+        v-else
         ref="aiAssistantRef"
         :visible="showAIAssistant"
         :canvas-context="agentCanvasContext"
