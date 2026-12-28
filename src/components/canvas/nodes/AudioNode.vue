@@ -798,12 +798,11 @@ watch(inheritedText, (newText, previousText) => {
 }, { immediate: true })
 
 // 监听音乐生成参数变化，保存到节点数据
-watch([selectedMusicModel, customMode, musicPrompt, title, tags, negativeTags, makeInstrumental, voiceDialect, voiceAgeGender, voiceTexture, voicePace, voiceMood, voiceArticulation, voiceDelivery, voiceIntensity, voiceCustomDescription, voiceDesignStyle, savedVoiceStyles],
-  ([model, mode, prompt, t, tgs, ntgs, inst, dialect, ageGender, texture, pace, mood, articulation, delivery, intensity, customDescription, style, savedStyles]) => {
+watch([selectedMusicModel, customMode, title, tags, negativeTags, makeInstrumental, voiceDialect, voiceAgeGender, voiceTexture, voicePace, voiceMood, voiceArticulation, voiceDelivery, voiceIntensity, voiceCustomDescription, voiceDesignStyle, savedVoiceStyles],
+  ([model, mode, t, tgs, ntgs, inst, dialect, ageGender, texture, pace, mood, articulation, delivery, intensity, customDescription, style, savedStyles]) => {
     canvasStore.updateNodeData(props.id, {
       musicModel: model,
       customMode: mode,
-      musicPrompt: prompt,
       title: t,
       tags: tgs,
       negativeTags: ntgs,
@@ -1754,7 +1753,11 @@ function markPromptTextareaResizeIntent(event) {
 }
 
 // 监听 musicPrompt 变化，自动调整高度
+watch(() => props.data.musicPrompt, value => {
+  if (typeof value === 'string') musicPrompt.value = value
+})
 watch(musicPrompt, () => {
+  if (musicPrompt.value !== props.data.musicPrompt) canvasStore.updateNodeData(props.id, { musicPrompt: musicPrompt.value })
   nextTick(() => {
     autoResizeTextarea()
   })

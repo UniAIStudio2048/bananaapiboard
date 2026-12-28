@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { applyEvent, timeline } from './agentTimeline.js'
+import { runNotice } from './agentThread.js'
 import { compile, createSSRApp } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 
@@ -46,7 +47,7 @@ test('画布助手按回复显示评价、保存进度和失败提示，恢复�
   const render = compile(panel.match(/<div v-if="run.id" class="row">[\s\S]*?<\/div>/)[0], { isCustomElement: tag => /^[A-Z]/.test(tag) })
   const row = (fields = {}) => renderToString(createSSRApp({
     render,
-    data: () => ({ labels: { completed: '已完成' }, run: { id: 'r', status: 'completed', ...fields } })
+    data: () => ({ labels: { completed: '已完成' }, replies: [], slots: [], run: { id: 'r', status: 'completed', ...fields } })
   }))
   assert.doesNotMatch(await row(), /已反馈|保存中|保存失败/)
   assert.doesNotMatch(await row({ status: 'running' }), /有帮助|没帮助/)
@@ -65,32 +66,49 @@ test('画布助手按回复显示评价、保存进度和失败提示，恢复�
   assert.doesNotMatch(failed, /title="没帮助"[^>]*disabled/)
 })
 
-test('画布助手在发送位置切换图标，保留运行中追加消息和停用后的控制', async () => {
+test('输入框右下角仅一个主按钮，输入后可发送，运行时暂停，暂停后继续', async () => {
   const panel = readFileSync(new URL('../components/canvas/AgentRuntimePanel.vue', import.meta.url), 'utf8')
   const render = compile(panel.match(/<footer v-if=[\s\S]*?<\/footer>/)[0], { isCustomElement: tag => /^[A-Z]/.test(tag) })
   const footer = (status, hasDraft = false, available = true) => renderToString(createSSRApp({
     render,
     data: () => ({ active: status && { status }, hasDraft, available, readOnly: false, busy: false,
-      text: hasDraft ? '继续' : '', mode: 'queue', refs: [], skill: null, mediaModels: {}, models: {}, upload() {} })
+      question: status === 'waiting_input' ? { id: 'q' } : null, text: hasDraft ? '继续' : '',
+      refs: [], skill: null, mediaModels: {}, models: {}, upload() {} })
   }))
-  const idle = await footer(null)
-  assert.match(idle, /title="发送"[^>]*disabled/)
-  assert.doesNotMatch(idle, /暂停|停止|发送方式/)
+  assert.match(await footer(null), /title="发送"[^>]*disabled/)
   for (const status of ['running', 'waiting_tools', 'waiting_input', 'paused', 'pausing']) {
     const html = await footer(status)
     const actions = html.slice(html.indexOf('composer-actions'))
-    assert.match(actions, /aria-label="停止"/)
+    assert.equal(actions.match(/<button/g)?.length, 1)
     assert.match(actions, status === 'paused' ? /<Play/ : /<Pause/)
     if (status === 'pausing') assert.match(actions, /disabled[^>]*><Pause/)
-    assert.doesNotMatch(html, /title="发送"|发送方式|>\s*(暂停|继续|停止)\s*</)
+    assert.doesNotMatch(html, /任务控制|停止|发送方式|打断并优先|排队/)
   }
-  const draft = await footer('running', true)
-  assert.match(draft, /发送方式[\s\S]*排队[\s\S]*补充[\s\S]*打断并优先/)
-  assert.match(draft, /title="发送"/)
-  assert.match(draft, /aria-label="停止"/)
+  for (const status of ['running', 'waiting_input']) {
+    const html = await footer(status, true)
+    assert.match(html, /<ArrowUp/)
+    assert.doesNotMatch(html, /<Pause|<Square|发送方式|排队/)
+    if (status === 'waiting_input') assert.match(html, /回答/)
+  }
   const disabled = await footer('paused', false, false)
   assert.match(disabled, /aria-label="继续"/)
   assert.doesNotMatch(disabled, /title="发送"|textarea|AgentComposerTools/)
+})
+
+test('待发消息引导、删除和活动任务切换时保持队列与正文互斥', async () => {
+  const { agentTurns } = await import('./agentThread.js')
+  const state = timeline('chat', { activeRunId: 'first', runs: [
+    { id: 'first', status: 'running' }, { id: 'next', status: 'queued' }, { id: 'removed', status: 'queued' }
+  ] })
+  const emit = (run_id, type) => applyEvent(state, { conversation_id: 'chat', seq: state.cursor + 1, run_id, type, data: {} })
+  assert.deepEqual(agentTurns(state).filter(t => t.queued).map(t => t.key), ['next', 'removed'])
+  emit('removed', 'run.cancelled')
+  emit('first', 'run.cancelled')
+  emit('next', 'run.promoted')
+  assert.equal(state.activeRunId, 'next')
+  assert.deepEqual(agentTurns(state).map(t => [t.key, t.queued]), [['first', false], ['next', false]])
+  emit('next', 'run.started')
+  assert.equal(agentTurns(state).at(-1).run.status, 'running')
 })
 
 test('画布助手标明图片模型自动选择和超预算未提交', () => {
@@ -106,7 +124,7 @@ test('画布助手标明图片模型自动选择和超预算未提交', () => {
   assert.match(tools, /@keydown\.esc="onEscape"/)
   assert.match(tools, /if \(!menu\.value\) return\s+event\.stopPropagation\(\)/)
   assert.match(tools, /mediaModels\.value\[kind\.value\]/)
-  assert.match(panel, /超出本轮预算/)
+  assert.match(runNotice({ error: 'cost_limit' }, []), /超出本轮预算/)
   assert.match(panel, /slot\.points/)
   assert.match(panel, /await props\.prepareCanvas\(/)
   assert.match(panel, /nodeId: slot\.nodeId/)
@@ -148,4 +166,15 @@ test('模型变更暂停显示原因，恢复后清除', () => {
   assert.equal(state.runs[0].error, 'model_revision_unavailable')
   send('run.resumed', { status: 'queued' })
   assert.equal(state.runs[0].error, null)
+})
+
+test('原文查询实时显示输入框文本，保留 Markdown 符号与换行', async () => {
+  const state = timeline('chat')
+  applyEvent(state, { conversation_id: 'chat', seq: 1, type: 'run.queued', run_id: 'q', data: { promptLookup: true } })
+  assert.equal(state.runs[0].promptLookup, true)
+  const source = readFileSync(new URL('../components/canvas/AgentReply.vue', import.meta.url), 'utf8')
+  const render = compile(source.split('<template>')[1].split('</template>')[0])
+  const text = '  **标题**\n<灯光> @图片1'
+  const html = await renderToString(createSSRApp({ render, data: () => ({ text, plain: true, html: '错误格式' }) }))
+  assert.ok(html.includes('  **标题**\n&lt;灯光&gt; @图片1'))
 })

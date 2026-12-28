@@ -2682,10 +2682,23 @@ async function prepareAgentCanvas() {
   const id = tab.workflowId
   const lease = canvasEditLease.getState(id)
   const owner = lease?.mode === 'editor' || lease?.mode === 'readonly' ? lease : await canvasEditLease.acquire(id)
+  // 只读端可随消息提交节点引用，不同步其他设备正在编辑的画布。
+  if (owner?.mode === 'readonly') {
+    if (canvasStore.getCurrentTab()?.id !== tab.id || tab.workflowId !== id) throw new Error('画布已切换')
+    return id
+  }
   if (owner?.mode !== 'editor') throw new Error('请先获得画布编辑权')
   const result = await collaborationWriter.flush(id)
-  if (canvasStore.getCurrentTab()?.id !== tab.id || result?.offline || result?.paused || result?.ok === false || tab.collabStale) {
-    throw new Error('画布未同步，请检查编辑状态后重试')
+  if (canvasStore.getCurrentTab()?.id !== tab.id || tab.workflowId !== id) throw new Error('画布已切换')
+  // 旧冲突标记不代表本轮同步失败；实际还有未确认写入时，仍可用本地引用提问。
+  const readOnly = { workflowId: id, readOnly: true }
+  if (result?.offline || result?.pending || collaborationWriter.hasUnconfirmedWrites(id)) return readOnly
+  if (result?.paused || result?.ok === false) {
+    // 个人画布增量冲突时沿用自动保存机制。团队画布不能用整份快照覆盖其他成员的修改。
+    if (tab.workflowSpaceType === 'team' || !tab.hasChanges || canvasEditLease.getState(id)?.mode !== 'editor') return readOnly
+    const saved = await autoSaveWorkflow({ force: true, reason: 'agent-sync' })
+    if (canvasStore.getCurrentTab()?.id !== tab.id || tab.workflowId !== id) throw new Error('画布已切换')
+    if (!saved || collaborationWriter.hasUnconfirmedWrites(id)) return readOnly
   }
   saveCurrentWorkflowSession()
   return id
@@ -2988,7 +3001,7 @@ async function handleSendToAssistant({ url, type, nodeId, text }) {
   await nextTick()
   // 再等一帧确保 AIAssistantPanel 已完全挂载
   await nextTick()
-  if (type === 'text') return aiAssistantRef.value?.addText(text)
+  if (type === 'text') return aiAssistantRef.value?.addText(text, nodeId)
   return aiAssistantRef.value?.addAttachmentFromUrl(url, type, undefined, nodeId)
 }
 
@@ -3010,7 +3023,7 @@ function handlePickNode(nodeId) {
   const nodeType = node.type
   if (runtimeEnabled.value && (nodeType === 'text-input' || nodeType === 'text')) {
     canvasPickMode.value = false
-    aiAssistantRef.value?.addText(node.data.llmResponse || node.data.text)
+    aiAssistantRef.value?.addText(node.data.llmResponse || node.data.output?.content || node.data.text, nodeId)
     return
   }
 
@@ -3026,7 +3039,10 @@ function handlePickNode(nodeId) {
   const audioTypes = ['audio', 'audio-input']
 
   if (imageTypes.includes(nodeType)) {
-    url = node.data.sourceImages?.[0] || node.data.output?.urls?.[0] || node.data.output?.url || node.data.images?.[0]
+    const source = node.data.sourceImages?.[0]
+    const output = node.data.output?.urls?.[0] || node.data.output?.url
+    const preferOutput = runtimeEnabled.value && node.data.nodeRole !== 'source'
+    url = (preferOutput ? output || source : source || output) || node.data.images?.[0]
     type = 'image'
   } else if (videoTypes.includes(nodeType)) {
     url = node.data.output?.url || node.data.sourceVideo
@@ -3051,6 +3067,9 @@ function handlePickNode(nodeId) {
     }
   }
 
+  if (!url && runtimeEnabled.value && type && node.data.prompt?.trim()) {
+    return handleSendToAssistant({ type: 'text', nodeId, text: node.data.prompt })
+  }
   if (!url) {
     console.warn('[CanvasPick] 该节点没有可引用的媒体文件', nodeType, node.data)
     return
@@ -3625,6 +3644,15 @@ async function handleDirectorySelectLocate(nodeId) {
 async function handleDirectoryLocate(nodeId) {
   if (!getActiveDirectoryNode(nodeId)) return
   await canvasBoardRef.value?.focusCanvasNode?.(nodeId, { select: false })
+}
+
+function handleAgentLocate(nodeId) {
+  if (!getActiveDirectoryNode(nodeId)) return
+  // 窄屏下助手覆盖画布，先让出查看节点的空间。
+  if (window.innerWidth - aiPanelWidth.value < 280) showAIAssistant.value = false
+  canvasBoardRef.value?.focusCanvasNode?.(nodeId, {
+    agentPanelWidth: showAIAssistant.value ? aiPanelWidth.value : 0
+  })
 }
 
 function handleDirectoryRename({ nodeId, name, isGroup }) {
@@ -4904,7 +4932,9 @@ onUnmounted(() => {
         :available="runtimeAvailable"
         :has-history="runtimeHistory"
         :prepare-canvas="prepareAgentCanvas"
+        :canvas="canvasStore"
         @canvas-slot="syncAgentSlot"
+        @locate="handleAgentLocate"
         ref="aiAssistantRef"
         :visible="showAIAssistant"
         :canvas-context="agentCanvasContext"
@@ -5754,6 +5784,15 @@ onUnmounted(() => {
   opacity: 1;
   visibility: visible;
   transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+}
+
+@media (min-width: 901px) {
+  .canvas-container:has(> .runtime.canvas-panel) .canvas-top-right-content {
+    max-width: calc(100vw - 2 * var(--ai-panel-offset) - 138px);
+    height: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 .canvas-top-right-controls.is-collapsed .canvas-top-right-content {

@@ -4325,6 +4325,25 @@ async function focusCanvasNode(nodeId, options = {}) {
   const node = canvasStore.nodes.find(candidate => candidate.id === nodeId)
   if (!node) return false
 
+  if (options.agentPanelWidth != null) {
+    const { width, height } = canvasBoardSize.value
+    const visibleWidth = width - options.agentPanelWidth
+    const size = getOrganizationNodeSize(findNode(nodeId) || node)
+    const zoom = clampCanvasZoom(Math.min(
+      Math.max(1.5, getViewport().zoom),
+      (visibleWidth - Math.min(160, visibleWidth * 0.25)) / size.width,
+      (height - Math.min(160, height * 0.25)) / size.height
+    ))
+    // 一次写入目标视口，避免远距离定位时中途缩小到全景。
+    canvasStore.updateViewport({
+      x: visibleWidth / 2 - (node.position.x + size.width / 2) * zoom,
+      y: height / 2 - (node.position.y + size.height / 2) * zoom,
+      zoom
+    })
+    markViewportMoving()
+    return true
+  }
+
   if (options.select) {
     selectSingleNodeFromTouch(nodeId)
   }

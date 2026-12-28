@@ -16,6 +16,11 @@ export function persistNodePromptDraft(store, nodeId, field, value) {
   const key = `${nodeId}:${field}`
   const normalizedValue = value ?? ''
 
+  // 实时补丁已落库，不把相同值当成本地编辑再次提交。
+  if (store.nodesById?.get(nodeId)?.data?.[field] === normalizedValue) {
+    cache.set(key, normalizedValue)
+    return false
+  }
   if (cache.get(key) === normalizedValue) {
     return false
   }

@@ -577,6 +577,9 @@ const llmInputRenderKey = ref(0)
 const promptMentionBindings = ref(props.data.promptMentionBindings || {})
 
 // 监听 llmInputText 变化，自动调整输入框高度
+watch(() => props.data.llmInputText, value => {
+  if (typeof value === 'string') llmInputText.value = value
+})
 watch(llmInputText, (newVal) => {
   persistNodePromptDraft(canvasStore, props.id, 'llmInputText', newVal)
   if (!newVal || !newVal.trim()) {

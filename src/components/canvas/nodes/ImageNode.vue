@@ -5058,14 +5058,13 @@ const quickActions = [
 ]
 
 // 监听参数变化，保存到store
-watch([selectedModel, selectedResolution, selectedAspectRatio, selectedCount, promptText, imageSize, selectedQuality, selectedOutputFormat, botType],
-  ([model, resolution, aspectRatio, count, prompt, size, quality, outputFormat, bot]) => {
+watch([selectedModel, selectedResolution, selectedAspectRatio, selectedCount, imageSize, selectedQuality, selectedOutputFormat, botType],
+  ([model, resolution, aspectRatio, count, size, quality, outputFormat, bot]) => {
     canvasStore.updateNodeData(props.id, {
       model,
       resolution,
       aspectRatio,
       count,
-      prompt,
       imageSize: size,
       quality,
       outputFormat,

@@ -10,7 +10,7 @@ export async function agentRequest(context, path, body, signal, onEvent) {
   const response = await fetch(getApiUrl(url), {
     method: body ? 'POST' : 'GET', signal, credentials: 'include',
     headers: { ...getTenantHeaders(), ...(token && { Authorization: 'Bearer ' + token }),
-      ...(body && { 'Content-Type': 'application/json', ...canvasEditLease.getLeaseHeaders(context.workflow_id) }) },
+      ...(body && { 'Content-Type': 'application/json', ...canvasEditLease.getLeaseHeaders(body.canvasReadOnly ? null : context.workflow_id) }) },
     body: body ? JSON.stringify(body) : undefined
   })
   if (!response.ok) throw Object.assign(new Error((await response.json().catch(() => ({}))).error || '请求失败'), { status: response.status })

@@ -4980,15 +4980,14 @@ function handleMotionImitation() {
 }
 
 // 监听参数变化，保存到store
-watch([selectedModel, selectedAspectRatio, selectedDuration, selectedKlingOfficialQuality, selectedCount, promptText, generationMode, viduMode, viduOffPeak, viduResolution, vectorengineResolution, veoMode, veoResolution, klingCameraEnabled, klingCameraType, klingCameraConfig, klingCameraValue, klingVoiceList, klingMotionVideoUrl, klingMotionMode, seedanceSoundEnabled, klingSoundEnabled, selectedSeedance2Mode, seedanceResolution, selectedKlingO1Mode, omniKeepSound, selectedKlingV3OmniMode, selectedWanMode, selectedWanAnimateMode, minimaxHailuoResolution, minimaxH3Resolution, selectedMinimaxH3Mode],
-  ([model, aspectRatio, duration, klingOfficialQuality, count, prompt, mode, viduMd, offPeak, resolution, veResolution, veoMd, veoRes, klingCamEnabled, klingCamType, klingCamConfig, klingCamValue, klingVoices, motionVideoUrl, motionMode, seedanceSndEnabled, klingSndEnabled, sd2Mode, seedanceRes, klingO1Mode, keepSound, klingV3OmniMode, wanMode, wanAnimateMode, minimaxHailuoRes, minimaxH3Res, minimaxH3Mode]) => {
+watch([selectedModel, selectedAspectRatio, selectedDuration, selectedKlingOfficialQuality, selectedCount, generationMode, viduMode, viduOffPeak, viduResolution, vectorengineResolution, veoMode, veoResolution, klingCameraEnabled, klingCameraType, klingCameraConfig, klingCameraValue, klingVoiceList, klingMotionVideoUrl, klingMotionMode, seedanceSoundEnabled, klingSoundEnabled, selectedSeedance2Mode, seedanceResolution, selectedKlingO1Mode, omniKeepSound, selectedKlingV3OmniMode, selectedWanMode, selectedWanAnimateMode, minimaxHailuoResolution, minimaxH3Resolution, selectedMinimaxH3Mode],
+  ([model, aspectRatio, duration, klingOfficialQuality, count, mode, viduMd, offPeak, resolution, veResolution, veoMd, veoRes, klingCamEnabled, klingCamType, klingCamConfig, klingCamValue, klingVoices, motionVideoUrl, motionMode, seedanceSndEnabled, klingSndEnabled, sd2Mode, seedanceRes, klingO1Mode, keepSound, klingV3OmniMode, wanMode, wanAnimateMode, minimaxHailuoRes, minimaxH3Res, minimaxH3Mode]) => {
     canvasStore.updateNodeData(props.id, {
       model,
       aspectRatio,
       duration,
       klingOfficialQuality: klingOfficialQuality,
       count,
-      prompt,
       generationMode: mode,
       viduMode: viduMd,
       viduOffPeak: offPeak,

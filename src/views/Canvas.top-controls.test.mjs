@@ -18,3 +18,9 @@ test('顶部组件共享顶边基线并保持垂直居中', () => {
   assert.match(canvasSource, /\.mode-switch-wrapper\s*\{[\s\S]*?top:\s*16px;/)
   assert.match(canvasSource, /\.canvas-top-right-controls\s*\{[\s\S]*?top:\s*16px;[\s\S]*?align-items:\s*center;/)
 })
+
+test('画布助手加宽后顶部工具在剩余空间内换行', () => {
+  const layout = canvasSource.match(/\.canvas-container:has\(> \.runtime\.canvas-panel\) \.canvas-top-right-content\s*\{([^}]+)\}/)?.[1] || ''
+  assert.match(layout, /max-width:.*var\(--ai-panel-offset\)/)
+  assert.match(layout, /flex-wrap: wrap/)
+})

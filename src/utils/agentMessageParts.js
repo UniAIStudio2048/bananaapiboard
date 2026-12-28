@@ -11,7 +11,7 @@ export function agentMessageParts({ text = '', attachments = [] }, slots) {
   const labels = { image: '图片', video: '视频', audio: '音频' }
   const references = new Map(attachments.map((item, i) => {
     const label = '@' + labels[item.type] + (i + 1)
-    return [label, { text: label, mention: true, media: referenceMedia(item, slots) }]
+    return [label, { text: label, mention: true, nodeId: item.nodeId, media: referenceMedia(item, slots) }]
   }))
   const parts = []
   const used = new Set()
@@ -25,6 +25,6 @@ export function agentMessageParts({ text = '', attachments = [] }, slots) {
     start = match.index + tag.text.length
   }
   if (start < text.length) parts.push({ text: text.slice(start) })
-  for (const tag of references.values()) if (!used.has(tag)) parts.push(tag)
+  for (const tag of references.values()) if (!used.has(tag)) parts.push({ ...tag, appended: true })
   return parts
 }
