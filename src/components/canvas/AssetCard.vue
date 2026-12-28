@@ -2,6 +2,7 @@
 import { t as translateUi } from '@/i18n'
 
 import { computed, ref } from 'vue'
+import { listPreview } from '@/utils/listPreview'
 import CachedImage from '@/components/CachedImage.vue'
 import { getMediaUrl } from '@/config/tenant'
 
@@ -50,7 +51,12 @@ function isImageThumbnailUrl(url) {
 
 const typeIcon = computed(() => props.fileTypes.find(f => f.key === props.asset.type)?.icon || '◇')
 const isCharacter = computed(() => ['sora-character', 'seedance-character', 'bytefor-character', 'digital-human'].includes(props.asset.type))
+const failedPreview = ref('')
 const previewUrl = computed(() => {
+  if (props.asset.type === 'image') {
+    const src = props.asset.thumbnail_url || props.asset.url
+    return failedPreview.value === src ? props.asset.url : listPreview(src)
+  }
   if (props.asset.type === 'video') {
     return props.asset.thumbnail_url || (isImageThumbnailUrl(props.videoThumbnail) ? props.videoThumbnail : '')
   }
@@ -169,7 +175,8 @@ function handleFavorite(event) {
           :alt="asset.name"
           img-class="asset-card-media"
           wrapper-class="asset-card-media-wrap"
-          loading="eager"
+          loading="lazy"
+          @error="failedPreview = asset.thumbnail_url || asset.url"
           @load="handleMediaImageLoad"
         />
       </template>

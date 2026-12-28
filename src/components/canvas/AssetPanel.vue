@@ -13,6 +13,7 @@ import { deleteDigitalHuman } from '@/api/canvas/digital-humans'
 import { getCachedAssets, cacheAssets, invalidateAssetCache } from '@/utils/assetCache'
 import { getAssetPanelStats, getAssetPanelTagCounts, getAssetPanelUserTags, getVisibleAssetPanelAssets } from '@/utils/assetPanelVisibility'
 import { preloadImages } from '@/utils/imageCache'
+import { listPreview } from '@/utils/listPreview'
 import { toSameOriginUrl } from '@/utils/canvasThumbnail'
 import { getAssetReviewProviders, listAssetGroups, listAssets as listSeedanceAssets, deleteAssetGroup } from '@/api/canvas/volcengine-assets'
 import { getApiUrl, getMediaUrl, getTenantHeaders, isSeedanceFeaturesEnabled, getSeedanceCharacterLibraryName, isSoraCharacterLibraryEnabled, isByteforCharacterLibraryEnabled, isDigitalHumanLibraryEnabled } from '@/config/tenant'
@@ -476,7 +477,7 @@ async function _fetchAssetsFromServer(spaceParams, spaceType, teamId, page = 1) 
   const preloadUrls = freshData
     .filter(item => item.type === 'image' && item.url)
     .slice(0, 8)
-    .map(item => item.thumbnail_url || item.url)
+    .map(item => listPreview(item.thumbnail_url || item.url))
   if (preloadUrls.length > 0) {
     preloadImages(preloadUrls)
   }

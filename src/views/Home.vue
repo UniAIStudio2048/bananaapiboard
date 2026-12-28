@@ -3,6 +3,7 @@ import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
+import { listPreview } from '@/utils/listPreview'
 import { generateImage, buildDownloadUrl, uploadImages, getMe, redeemVoucher, isQiniuCdnUrl, getQiniuThumbnailUrl, downloadWithAuth } from '@/api/client'
 import ImageAnnotator from '@/components/ImageAnnotator.vue'
 import MentionDropdown from '@/components/MentionDropdown.vue'
@@ -30,6 +31,7 @@ import {
 } from '@/utils/canvasImageResolutionOptions'
 import VirtualList from 'vue3-virtual-scroll-list'
 
+const failedListPreviews = ref(new Set())
 const prompt = ref('')
 const model = ref('') // 默认为空，会在 onMounted 中设置为模型列表第一个
 const aspectRatio = ref('auto') // 默认使用 Auto
@@ -3157,12 +3159,12 @@ onUnmounted(() => {
                 >
                   <!-- 🔧 历史列表使用 IndexedDB 缓存，加速二次加载 -->
                   <CachedImage 
-                    :src="getQiniuThumbnailUrl(h.url) || h.url" 
+                    :src="failedListPreviews.has(h.url) ? h.url : listPreview(getQiniuThumbnailUrl(h.url) || h.url)"
                     :placeholder="makePlaceholderImage(h)"
                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     loading="lazy"
                     :alt="h.prompt || translateUi('uiMessages.m8e0a6fa69dca')"
-                    @error="(e) => { e.target.src = makePlaceholderImage(h) }"
+                    @error="failedListPreviews.add(h.url)"
                   />
                   
                   <!-- 悬停遮罩 - 点击预览 -->
