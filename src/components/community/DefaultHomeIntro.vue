@@ -3,6 +3,7 @@
     <h1 id="default-home-heading" class="sr-only">{{ content.heading }}</h1>
     <nav aria-label="创作指南" class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-neutral-300">
       <a href="/guide/ai-4k-image">4K 高清生图</a>
+      <a href="/guide/image-layer-separation">{{ layerFree ? '图像分层限时免费' : '图像分层' }}</a>
       <a href="/guide/ai-product-image">商品图制作</a>
       <a href="/guide/ai-comic">漫剧制作</a>
       <a href="/guide/nano-banana-pro-4k-price">4K 图片价格</a>
@@ -41,6 +42,8 @@
 
 <script setup>
 import { defaultHomeContent as content } from '@/utils/defaultHomeContent'
+
+const layerFree = document.querySelector('meta[name="keywords"]')?.content.split(',').includes('图像分层限时免费')
 </script>
 
 <style scoped>

@@ -32,3 +32,10 @@ test('默认首页突出 4K 生图，提供真实可点击的指南入口', asyn
   assert.doesNotMatch(intro, /<section hidden/)
   assert.match(intro, /\/guide\/ai-4k-image/)
 })
+
+test('首页图像分层入口跟随服务端活动标记', async () => {
+  const { readFileSync } = await import('node:fs')
+  const intro = readFileSync(new URL('../components/community/DefaultHomeIntro.vue', import.meta.url), 'utf8')
+  assert.match(intro, /href="\/guide\/image-layer-separation"/)
+  assert.match(intro, /图像分层限时免费/)
+})
