@@ -1159,22 +1159,13 @@ async function doCheckin() {
       return
     }
     
-    // 更新签到状态
     checkinStatus.value.hasCheckedInToday = true
-    checkinStatus.value.totalDays = (checkinStatus.value.totalDays || 0) + 1
-    checkinStatus.value.consecutiveDays = data.consecutiveDays || 1
-    
-    // 更新积分显示
-    if (me.value) {
-      me.value.points = data.currentPoints
+    invalidateMeCache()
+    window.dispatchEvent(new CustomEvent('user-info-updated'))
+    if (data.already_checked_in) {
+      showToast(data.message, 'info')
+      return
     }
-    
-    // 重新加载积分流水
-    const ledgerRes = await fetch(getApiUrl('/api/user/points'), { headers: { ...getTenantHeaders(), Authorization: `Bearer ${token}` } })
-    if (ledgerRes.ok) {
-      ledger.value = (await ledgerRes.json()).ledger
-    }
-    
     showToast(data.message || translateUi('uiMessages.m836071e94f09'), 'success')
   } catch (e) {
     showToast(translateUi('uiMessages.m673cb6100e6f'), 'error')
@@ -2464,8 +2455,8 @@ onUnmounted(() => {
             </div>
             <div>
               <p class="text-sm font-medium text-slate-600 dark:text-slate-400">{{ translateUi('imageGen.packagePoints') }}</p>
-              <p v-if="me.package_points_expires_at && me.package_points_expires_at > Date.now()" class="text-xs text-amber-600 dark:text-amber-400">
-                {{ translateUi('uiMessages.m0661973a2ebb', { value1: (formatExpireTime(me.package_points_expires_at)) }) }}
+              <p v-if="(me.paid_package_points ?? me.package_points) > 0 && me.package_points_expires_at > Date.now()" class="text-xs text-amber-600 dark:text-amber-400">
+                <span v-if="me.checkin_packages?.length">{{ formatPoints(me.paid_package_points) }} {{ translateUi('user.points') }} · </span>{{ translateUi('uiMessages.m0661973a2ebb', { value1: (formatExpireTime(me.package_points_expires_at)) }) }}
               </p>
             </div>
           </div>
@@ -2484,6 +2475,7 @@ onUnmounted(() => {
                 <span class="text-base font-semibold text-purple-700 dark:text-purple-300 flex-shrink-0">{{ translateUi('uiMessages.m32cdac4f29d7') }}</span>
                 <span class="text-3xl font-bold text-purple-600 dark:text-purple-400 truncate min-w-0 ml-2 text-right" :title="formatPoints(getDisplayedPackagePoints(me))">{{ formatPoints(getDisplayedPackagePoints(me)) }}</span>
               </div>
+              <p v-if="me.checkin_packages?.length" class="text-xs text-slate-500 dark:text-slate-400">{{ translateUi('user.checkinExpiry', { points: formatPoints(me.checkin_packages[0].points), date: new Date(me.checkin_packages[0].expiresAt).toLocaleString(uiLanguage) }) }}</p>
               <p v-if="me.subuser_package_points > 0" class="text-xs text-slate-500 dark:text-slate-400">{{ translateUi('uiMessages.m11df74d8a241', { value1: formatPoints(me.subuser_package_points) }) }}<span v-if="me.subuser_package_expires_at"> · {{ translateUi('subuserList.nextExpiry', { date: new Date(me.subuser_package_expires_at).toLocaleString(uiLanguage) }) }}</span></p>
             </div>
           </div>
@@ -2707,7 +2699,7 @@ onUnmounted(() => {
           >
             <span v-if="checkinLoading">{{ translateUi('uiMessages.m8b95ce78c489') }}</span>
             <span v-else-if="checkinStatus.hasCheckedInToday">{{ translateUi('uiMessages.m143e7826da46') }}</span>
-            <span v-else>{{ translateUi('uiMessages.m4925bd061bf7') }}</span>
+            <span v-else>{{ translateUi('uiMessages.m4925bd061bf7', { points: checkinStatus.reward ?? 1 }) }}</span>
           </button>
         </div>
 
@@ -3550,6 +3542,7 @@ onUnmounted(() => {
                   <span class="text-sm text-purple-700 dark:text-purple-300 flex-shrink-0">{{ translateUi('uiMessages.m25f61f0a8d4c') }}</span>
                   <span class="text-2xl font-bold text-purple-900 dark:text-purple-100 truncate min-w-0 text-right" :title="formatPoints(getDisplayedPackagePoints(me))">{{ formatPoints(getDisplayedPackagePoints(me)) }}</span>
                 </div>
+                <p v-if="me.checkin_packages?.length" class="text-xs text-slate-500 dark:text-slate-400">{{ translateUi('user.checkinExpiry', { points: formatPoints(me.checkin_packages[0].points), date: new Date(me.checkin_packages[0].expiresAt).toLocaleString(uiLanguage) }) }}</p>
                 <p v-if="me.subuser_package_points > 0" class="text-xs text-slate-500 dark:text-slate-400">{{ translateUi('uiMessages.m11df74d8a241', { value1: formatPoints(me.subuser_package_points) }) }}<span v-if="me.subuser_package_expires_at"> · {{ translateUi('subuserList.nextExpiry', { date: new Date(me.subuser_package_expires_at).toLocaleString(uiLanguage) }) }}</span></p>
                 <div class="flex justify-between items-center gap-2 min-w-0">
                   <span class="text-sm text-purple-700 dark:text-purple-300 flex-shrink-0">{{ translateUi('uiMessages.m3a1841c28ae2') }}</span>
@@ -3559,9 +3552,9 @@ onUnmounted(() => {
                   <span class="text-sm text-purple-700 dark:text-purple-300 flex-shrink-0">{{ translateUi('uiMessages.m597ee20cfe3c') }}</span>
                   <span class="text-lg font-semibold text-red-600 dark:text-red-400 truncate min-w-0 text-right" :title="'-' + formatPoints(toPointsNumber(pointsStats.package.spent))">-{{ formatPoints(toPointsNumber(pointsStats.package.spent)) }}</span>
                 </div>
-                <div v-if="me?.package_points_expires_at && me.package_points_expires_at > Date.now()" class="pt-2 border-t border-purple-200 dark:border-purple-700">
+                <div v-if="(me.paid_package_points ?? me.package_points) > 0 && me.package_points_expires_at > Date.now()" class="pt-2 border-t border-purple-200 dark:border-purple-700">
                   <span class="text-xs text-purple-600 dark:text-purple-400">
-                    {{ translateUi('uiMessages.m36f7e21b06bb', { value1: (new Date(me.package_points_expires_at).toLocaleString(uiLanguage)) }) }}
+                    <span v-if="me.checkin_packages?.length">{{ formatPoints(me.paid_package_points) }} {{ translateUi('user.points') }} · </span>{{ translateUi('uiMessages.m36f7e21b06bb', { value1: (new Date(me.package_points_expires_at).toLocaleString(uiLanguage)) }) }}
                   </span>
                 </div>
               </div>

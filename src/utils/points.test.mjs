@@ -45,3 +45,12 @@ test('allocated plan credits appear only in the package balance and outlive an u
   assert.equal(points.getDisplayedPackagePoints(user), 100)
   assert.equal(getTotalUserPoints(user), 140)
 })
+
+test('签到套餐余额独立过期，不重复累加接口返回的套餐总额', () => {
+  const user = { points: 3, package_points: 9, paid_package_points: 6, package_points_expires_at: Date.now() - 1,
+    checkin_packages: [{ points: 1, expiresAt: Date.now() - 1 }, { points: 2, expiresAt: Date.now() + 60000 }] }
+  assert.equal(points.getDisplayedPackagePoints(user), 2)
+  assert.equal(points.getTotalUserPoints(user), 5)
+  user.package_points_expires_at = Date.now() + 60000
+  assert.equal(points.getDisplayedPackagePoints(user), 8)
+})

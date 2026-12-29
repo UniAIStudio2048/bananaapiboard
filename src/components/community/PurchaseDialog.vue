@@ -7,6 +7,7 @@ import { t as translateUi } from '@/i18n'
 import { ref, computed, watch } from 'vue'
 import { purchaseWork, getPlatformFeeRate } from '@/api/community'
 import { getMe } from '@/api/client'
+import { getEffectivePackagePoints } from '@/utils/points'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -45,9 +46,7 @@ async function loadUserPoints() {
   try {
     const user = await getMe(true)
     if (user) {
-      const expAt = user.package_points_expires_at || 0
-      const expired = expAt > 0 && expAt < Date.now()
-      packagePoints.value = expired ? 0 : (user.package_points || 0)
+      packagePoints.value = getEffectivePackagePoints(user)
       permanentPoints.value = user.points || 0
     }
   } catch (e) {

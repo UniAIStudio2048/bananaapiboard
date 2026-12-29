@@ -846,9 +846,11 @@ async function performCheckin() {
     if (res.ok) {
       const data = await res.json()
       checkinStatus.value.hasCheckedInToday = true
-      checkinStatus.value.consecutiveDays++
+      invalidateMeCache()
       emit('update')
-      showAlert(t('user.checkinSuccessMsg', { points: data.reward }), `🎉 ${t('user.checkinSuccess')}`)
+      if (data.already_checked_in) return
+      checkinStatus.value.consecutiveDays = data.consecutiveDays
+      showAlert(data.reward > 0 ? t('user.checkinSuccessMsg', { points: data.reward }) : t('user.checkedIn'), `🎉 ${t('user.checkinSuccess')}`)
     }
   } catch (e) {
     showAlert(t('user.checkinFailed'))
@@ -1716,10 +1718,11 @@ const ledgerDisplayItems = computed(() => (Array.isArray(ledger.value) ? ledger.
 
               <!-- 套餐状态 -->
               <div v-if="userInfo?.package_points > 0" class="package-status">
-                <div class="package-badge">VIP</div>
+                <div v-if="(userInfo.paid_package_points ?? userInfo.package_points) > 0" class="package-badge">VIP</div>
                 <div class="package-info">
                   <span>{{ t('user.packagePoints') }} {{ formatPoints(userInfo.package_points) }}</span>
-                  <span class="expire-hint">{{ formatExpireTime(userInfo.package_points_expires_at) }}</span>
+                  <span v-if="(userInfo.paid_package_points ?? userInfo.package_points) > 0 && userInfo.package_points_expires_at > Date.now()" class="expire-hint"><span v-if="userInfo.checkin_packages?.length">{{ formatPoints(userInfo.paid_package_points) }} {{ t('user.points') }} · </span>{{ formatExpireTime(userInfo.package_points_expires_at) }}</span>
+                  <span v-if="userInfo.checkin_packages?.length" class="expire-hint">{{ t('user.checkinExpiry', { points: formatPoints(userInfo.checkin_packages[0].points), date: formatTime(userInfo.checkin_packages[0].expiresAt) }) }}</span>
                 </div>
               </div>
             </div>

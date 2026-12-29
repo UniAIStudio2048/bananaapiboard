@@ -6,8 +6,10 @@ export function toPointsNumber(value) {
 export function getEffectivePackagePoints(user) {
   if (!user) return 0
   const expiresAt = user.package_points_expires_at || 0
-  if (expiresAt > 0 && expiresAt <= Date.now()) return 0
-  return toPointsNumber(user.package_points)
+  const now = Date.now()
+  const paid = expiresAt > 0 && expiresAt <= now ? 0 : toPointsNumber(user.paid_package_points ?? user.package_points)
+  const total = (user.checkin_packages || []).reduce((sum, b) => b.expiresAt > now ? sum + toPointsNumber(b.points) : sum, paid)
+  return Math.round(total * 100) / 100
 }
 
 // 分配余额已包含套餐批次。仅在展示时拆分，个人套餐的到期日不影响分配批次。
