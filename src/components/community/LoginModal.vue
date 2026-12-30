@@ -183,7 +183,7 @@ async function sendVerificationCode() {
   try {
     const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, type: 'register' })
     })
     if (!r.ok) {
@@ -267,7 +267,7 @@ async function submit() {
     const r = await fetch(url, {
       method: 'POST',
       priority: 'high',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
 
@@ -307,7 +307,7 @@ async function sendResetCode() {
   try {
     const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: resetEmail.value, type: 'reset_password' })
     })
     if (!r.ok) {
@@ -358,7 +358,7 @@ async function resetPassword() {
   try {
     const r = await fetch(getApiUrl('/api/auth/reset-password'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: resetEmail.value,
         code: resetEmailCode.value,
@@ -391,6 +391,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
   <Teleport to="body">
     <div
       v-if="modelValue"
+      role="dialog" :class="{ 'ft-dialog-screen': $frameTango }" aria-modal="true" aria-labelledby="ft-login-title"
       class="fixed inset-0 z-[9999] flex items-center justify-center"
       @click.self="close"
     >
@@ -398,7 +399,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
       <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
       <!-- 弹窗 -->
-      <div class="relative w-full max-w-md max-h-[calc(100dvh_-_2rem)] overflow-y-auto mx-4 bg-gray-900 text-white rounded-2xl border border-white/10 shadow-2xl animate-[slideUp_0.3s_ease]">
+      <div :class="{ 'ft-dialog': $frameTango }" class="relative w-full max-w-md max-h-[calc(100dvh_-_2rem)] overflow-y-auto mx-4 bg-gray-900 text-white rounded-2xl border border-white/10 shadow-2xl animate-[slideUp_0.3s_ease]">
         <!-- 头部 -->
         <div class="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div class="flex items-center gap-2">
@@ -410,7 +411,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
             >
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
             </button>
-            <h2 class="text-lg font-semibold text-white">
+            <h2 id="ft-login-title" class="text-lg font-semibold text-white">
               {{ resetMode ? translateUi('uiMessages.m06eb15b75f01') : (mode === 'login' ? translateUi('nav.login') : translateUi('nav.register')) }}
             </h2>
           </div>
@@ -423,9 +424,10 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
           </button>
         </div>
 
-        <div class="px-6 py-5">
+        <div :class="$frameTango ? 'ft-login px-5 py-4' : 'px-6 py-5'">
+          <div v-if="$frameTango" class="mb-4 text-center"><FrameLanguage /></div>
           <!-- Tab 切换（重置密码模式下隐藏） -->
-          <div v-if="!resetMode" class="flex space-x-1 mb-6 bg-white/5 rounded-lg p-1">
+          <div v-if="!resetMode && (!$frameTango || policy.registration_enabled)" class="flex space-x-1 mb-6 bg-white/5 rounded-lg p-1">
             <button
               class="flex-1 py-2 rounded-md text-sm font-medium transition"
               :class="mode === 'login' ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white/80'"
@@ -682,6 +684,8 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
 </template>
 
 <style scoped>
+.ft-dialog { width: min(28rem, calc(100vw - 2rem)); min-width: 0; }
+.ft-dialog-screen { width: 100vw; height: 100dvh; }
 @keyframes slideUp {
   from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }

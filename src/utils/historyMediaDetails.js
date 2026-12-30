@@ -1,4 +1,4 @@
-import { t as translateUi } from '../i18n/index.js'
+import { currentLanguage, t as translateUi } from '../i18n/index.js'
 function firstValue(...values) {
   return values.find(value => value !== undefined && value !== null && value !== '')
 }
@@ -27,7 +27,7 @@ export function formatHistoryTimestamp(value) {
   }
 
   if (Number.isNaN(date.getTime())) return translateUi('uiMessages.m4d8c1c5b4283')
-  return date.toLocaleString('zh-CN', {
+  return date.toLocaleString(import.meta.env?.VITE_FRAMETANGO === '1' ? currentLanguage.value : 'zh-CN', {
     hour12: false,
     year: 'numeric',
     month: 'numeric',

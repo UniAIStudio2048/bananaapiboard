@@ -26,6 +26,7 @@ onMounted(async () => {
 <template>
   <main class="min-h-screen flex items-center justify-center px-6">
     <div class="text-center max-w-md" role="status" aria-live="polite">
+      <div v-if="$frameTango" class="mb-4"><FrameLanguage /></div>
       <h1 class="text-xl font-semibold mb-3">{{ error ? translateUi('uiMessages.m1012d93617f9') : translateUi('uiMessages.m3c4925d1043c') }}</h1>
       <p class="text-sm text-gray-500 dark:text-gray-400">{{ error || translateUi('uiMessages.mc380dfbdf3c6') }}</p>
       <p v-if="error" class="mt-4 text-sm text-gray-500 dark:text-gray-400">{{ translateUi('uiMessages.m692bacb7124c') }}</p>

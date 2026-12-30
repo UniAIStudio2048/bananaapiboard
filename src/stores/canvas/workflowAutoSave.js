@@ -1,4 +1,4 @@
-import { t as translateUi } from '../../i18n/index.js'
+import { currentLanguage, t as translateUi } from '../../i18n/index.js'
 /**
  * workflowAutoSave.js - 工作流自动保存服务
  * 
@@ -889,7 +889,7 @@ export function formatSaveTime(timestamp) {
   if (diff < 86400000) return translateUi('uiMessages.m3b4c666b9dc5', { value1: (Math.floor(diff / 3600000)) })
   
   const date = new Date(timestamp)
-  return date.toLocaleString('zh-CN', {
+  return date.toLocaleString(import.meta.env?.VITE_FRAMETANGO === '1' ? currentLanguage.value : 'zh-CN', {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',

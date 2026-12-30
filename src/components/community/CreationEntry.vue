@@ -11,10 +11,10 @@
       </button>
     </div>
 
-    <div class="flex items-stretch gap-3 min-w-0">
+    <div class="flex items-stretch gap-3 min-w-0" :class="{ 'flex-col sm:flex-row': $frameTango }">
       <!-- 创建新项目 -->
       <button
-        class="w-56 sm:w-64 shrink-0 rounded-2xl bg-gradient-to-br from-indigo-600/60 via-blue-500/45 to-sky-400/25 border border-blue-400/25 p-5 flex flex-col justify-between text-left cursor-pointer hover:border-blue-300/40 hover:shadow-lg hover:shadow-blue-500/20 transition-all group"
+        :class="$frameTango ? 'w-full' : 'w-56'" class="sm:w-64 shrink-0 rounded-2xl bg-gradient-to-br from-indigo-600/60 via-blue-500/45 to-sky-400/25 border border-blue-400/25 p-5 flex flex-col justify-between text-left cursor-pointer hover:border-blue-300/40 hover:shadow-lg hover:shadow-blue-500/20 transition-all group"
         type="button"
         @click="goCreate"
       >
@@ -33,7 +33,7 @@
       <!-- 最近项目横向滚动区 -->
       <div
         ref="projectScroller"
-        class="flex-1 min-w-0 flex gap-3 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]"
+        :class="$frameTango ? 'sm:flex-1' : 'flex-1'" class="min-w-0 flex gap-3 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]"
         tabindex="0"
         role="list"
         :aria-label="translateUi('uiMessages.m5f44117bf297')"

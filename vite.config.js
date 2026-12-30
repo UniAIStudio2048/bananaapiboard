@@ -1,3 +1,4 @@
+import { frameTango } from './scripts/frameTango.mjs'
 import { fileURLToPath, URL } from 'node:url'
 import { statSync } from 'node:fs'
 import path from 'node:path'
@@ -16,6 +17,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      env.VITE_FRAMETANGO === '1' && frameTango('bananaapiboard'),
       vue(),
       env.VITE_LOCAL_SEED_GENERATION === '1' && {
         name: 'local-seed-generation',
@@ -129,6 +131,7 @@ export default defineConfig(({ mode }) => {
     
     resolve: {
       alias: {
+        '@brand-language': fileURLToPath(new URL(env.VITE_FRAMETANGO === '1' ? './src/frameTango/install.js' : './src/frameTango/disabled.js', import.meta.url)),
         '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },

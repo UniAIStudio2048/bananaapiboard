@@ -248,7 +248,7 @@
 </template>
 
 <script setup>
-import { t as translateUi } from '@/i18n'
+import { currentLanguage, t as translateUi } from '@/i18n'
 
 import { computed, defineComponent, h, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -562,6 +562,138 @@ async function generateFromLocalImage(pathname) {
   return pollTask(task.task_id || task.taskId || task.id)
 }`
 
+const englishExamples = {
+  quickStartPrompt: `Please install Banana Canvas Skills.
+
+For Codex, Claude Code, WorkBuddy, OpenClaw, Hermes and other agents that support skills.
+
+Configuration
+- Base URL: ${baseUrl}
+- Authorization: Bearer bsk_your_key
+- Only call ${baseUrl}/api/skills/*.
+
+After installation, call GET ${baseUrl}/api/skills/models to verify the key and list available models.
+For local images, video or audio, POST to ${baseUrl}/api/skills/uploads/presign, PUT the file to upload_url and pass asset_url to the generation endpoint. Uploading a file does not approve it for use.
+Use POST ${baseUrl}/api/skills/audio/generate for voice design, cloning and text to speech. Choose an audio[] model by capability. Billing and canvas writeback require a completed audio file.
+For video, POST to ${baseUrl}/api/skills/videos/generate. The server selects the mode and checks images using the tenant and channel tied to this key. There is no channel failover. Failed or timed-out reviews stop submission.
+Check video[].imageInputReview from GET ${baseUrl}/api/skills/models first. Port 9000 is for configuration only. Never infer review rules from ports or model names. Images are reviewed only when the selected video channel matches the tenant review channel. Do not reuse approvals across channels or contact the provider directly.`,
+  modelsExample: `GET ${baseUrl}/api/skills/models
+
+Use these response fields:
+- image_models[].name or image_models[].id
+- video_models[].name or video_models[].id
+- audio[].name or audio[].id with capability voice_design, voice_clone or tts
+- Check usable, disabled and accessMessage for availability.`,
+  presignUploadExample: `POST ${baseUrl}/api/skills/uploads/presign
+Authorization: Bearer bsk_your_key
+Content-Type: application/json
+
+{
+  "filename": "reference.png",
+  "content_type": "image/png",
+  "size": 348112,
+  "media_type": "image"
+}
+
+Response:
+{
+  "upload": {
+    "method": "PUT",
+    "upload_url": "https://cos-upload.example.com/...",
+    "headers": { "Content-Type": "image/png" },
+    "asset_url": "https://cdn.example.com/skills/asset.png"
+  }
+}
+
+Next:
+PUT upload_url
+headers = upload.headers
+body = file bytes
+
+After upload, pass asset_url in input, source_assets or reference_assets.`,
+  audioExample: `# Audio generation: voice design, cloning and TTS
+POST ${baseUrl}/api/skills/audio/generate
+Authorization: Bearer bsk_your_key
+Content-Type: application/json
+
+# Voice design: prompt + style
+{
+  "model": "voice-design-model-from-audio",
+  "capability": "voice_design",
+  "prompt": "Read aloud: Welcome to FrameTango",
+  "style": "Warm young female voice, moderate pace, speaking English"
+}
+
+# Voice cloning: upload reference audio via uploads/presign, then pass asset_url
+{
+  "model": "voice-clone-model-from-audio",
+  "capability": "voice_clone",
+  "prompt": "Read in the reference voice: Welcome to FrameTango",
+  "reference_audio_url": "https://cdn.example.com/skills/reference.mp3"
+}
+
+# TTS: use a voice_id or provide reference audio and its transcript
+{
+  "model": "tts-model-from-audio",
+  "capability": "tts",
+  "prompt": "Welcome to FrameTango",
+  "voice_id": "voice-id-from-provider",
+  "canvas_writeback": {
+    "workflow_id": "existing-workflow-id",
+    "node_id": "audio-node-id",
+    "mode": "replace_output"
+  }
+}
+
+The server polls the provider. Charges apply only after the audio is downloaded and stored. Failed tasks and 30-minute timeouts incur no charge.
+Poll /api/skills/tasks/:taskId. Play or download the MP3 or WAV from response.task.result_urls[0].`,
+  imageExample: `POST ${baseUrl}/api/skills/generate
+Authorization: Bearer bsk_your_key
+Content-Type: application/json
+
+{
+  "model": "model-key-from-models",
+  "prompt": "Create a clean product photo while preserving the shape of the subject",
+  "ratio": "1:1",
+  "size": "2K",
+  "n": 1,
+  "input": [
+    "https://cdn.example.com/skills/reference.png"
+  ]
+}`,
+  writebackExample: `POST ${baseUrl}/api/skills/generate
+Authorization: Bearer bsk_your_key
+Content-Type: application/json
+
+{
+  "model": "model-key-from-models",
+  "prompt": "Generate and replace the output of this canvas node",
+  "canvas_writeback": {
+    "workflow_id": "existing-workflow-id",
+    "node_id": "existing-node-id",
+    "mode": "replace_output"
+  }
+}`,
+  errorExample: `function explainSkillError(error) {
+  const code = error.code || error.error || String(error.status || '')
+  if (code === 'invalid_skill_key' || code === 'skill_key_revoked') {
+    return 'Copy or reset your API key in the canvas Skills panel.'
+  }
+  if (code === 'model_package_required') {
+    return 'Refresh the model list and choose an available model.'
+  }
+  if (code === 'skills_image_review_failed' || code === 'skills_image_review_timeout') {
+    return 'Image review is incomplete. Change the asset or try again later.'
+  }
+  if (code === 'insufficient_points' || code === '402') {
+    return 'Insufficient credits. Add funds or switch workspaces.'
+  }
+  if (code === '403') return 'Check access to the model, workspace and node.'
+  if (code === '404') return 'Check the task, workflow or node ID.'
+  return error.message || 'Skills request failed.'
+}`
+}
+
 const codeBlocks = computed(() => ({
   quickStartPrompt,
   envExample,
@@ -575,7 +707,8 @@ const codeBlocks = computed(() => ({
   writebackExample,
   spaceExample,
   errorExample,
-  completeAgentExample
+  completeAgentExample,
+  ...(import.meta.env?.VITE_FRAMETANGO === '1' && currentLanguage.value === 'en' ? englishExamples : {})
 }))
 
 async function copyCode(key) {

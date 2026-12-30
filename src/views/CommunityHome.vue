@@ -2,11 +2,12 @@
   <div class="min-h-screen bg-black text-white">
     <!-- 顶部导航栏 -->
     <nav class="sticky top-0 z-50 bg-black/90 backdrop-blur-md">
-      <div class="max-w-[1400px] mx-auto px-6 h-14 flex items-center justify-between">
+      <div class="max-w-[1400px] mx-auto flex items-center justify-between" :class="$frameTango ? 'px-3 sm:px-6 min-h-16 flex-wrap gap-2' : 'px-6 h-14'">
         <router-link to="/" class="flex items-center gap-2">
           <img v-if="brandLogo" :src="brandLogo" alt="Logo" class="h-8 w-auto" />
           <span class="text-lg font-semibold text-white">{{ brandName }}</span>
         </router-link>
+        <div v-if="$frameTango" class="ml-auto"><FrameLanguage /></div>
         <div v-if="isLoggedIn" class="relative" ref="userMenuRef">
           <button
             class="flex items-center gap-2 hover:opacity-80 transition-opacity"
@@ -69,7 +70,7 @@
         </div>
         <button
           v-else
-          class="px-5 py-1.5 rounded-full border border-neutral-600 bg-neutral-900 hover:bg-neutral-800 text-sm text-neutral-300 hover:text-white font-medium transition-all"
+          :class="$frameTango ? 'px-3 py-2.5' : 'px-5 py-1.5'" class="rounded-full border border-neutral-600 bg-neutral-900 hover:bg-neutral-800 text-sm text-neutral-300 hover:text-white font-medium transition-all"
           @click="communityStore.showLoginModal = true"
         >
           {{ translateUi('nav.login') }}
@@ -119,7 +120,7 @@
           </button>
         </div>
 
-        <div class="flex items-center gap-2 flex-shrink-0">
+        <div class="flex items-center gap-2" :class="$frameTango ? 'flex-wrap max-w-full' : 'flex-shrink-0'">
           <div class="relative">
             <input
               v-model="searchKeyword"
@@ -276,7 +277,7 @@ function generateMockWorks(count, orientationFilter = null) {
 // 品牌信息（响应式，从租户端配置获取）
 const brand = ref(getBrand())
 const brandLogo = computed(() => brand.value?.logo || '/logo.png')
-const brandName = computed(() => brand.value?.name || 'Nano Banana AI')
+const brandName = computed(() => brand.value?.name || (import.meta.env?.VITE_FRAMETANGO === '1' ? 'FrameTango' : 'Nano Banana AI'))
 
 // 用户状态（全部响应式，登录后立即更新）
 const userToken = ref(localStorage.getItem('token') || '')

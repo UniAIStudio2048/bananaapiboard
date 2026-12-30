@@ -2149,7 +2149,7 @@ export const refreshBrandConfig = async () => {
 }
 
 // 生成带租户标识的请求头
-export const getTenantHeaders = () => {
+export const getTenantHeaders = (options) => {
   // 构建时 .env 中的租户凭证优先，避免 localStorage 残留导致远程租户请求错租户配置
   let tenantId = envConfig.tenantId || config.tenantId
   let tenantKey = envConfig.tenantKey || config.tenantKey
@@ -2166,6 +2166,8 @@ export const getTenantHeaders = () => {
   }
 
   return {
+    ...(import.meta.env?.VITE_FRAMETANGO === '1' && options?.includeLanguage
+      ? { 'Accept-Language': document.documentElement.lang } : {}),
     'X-Tenant-ID': tenantId,
     'X-Tenant-Key': tenantKey
   }

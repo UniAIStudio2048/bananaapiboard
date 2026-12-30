@@ -166,7 +166,7 @@ function monitorPageUnload() {
     }
   })
   
-  window.addEventListener('unload', () => {
+  if (document.featurePolicy?.allowsFeature?.('unload') !== false) window.addEventListener('unload', () => {
     logDiagnostic('UNLOAD', '页面已卸载')
   })
   

@@ -1,0 +1,5 @@
+{
+  "packages.purchaseConfirmMsg": "确定购买 {name} 套餐吗？\n价格：USD {price}\n将获得：{points} 积分",
+  "packages.insufficientBalance": "余额不足，当前余额 USD {current}，需要 USD {required}",
+  "voucher.balanceReceived": "获得 USD {0}"
+}

@@ -66,7 +66,7 @@ const queued = computed(() => thread.value.filter(turn => turn.queued).map(({ ru
   run, preview: users[0]?.text?.trim() || users[0]?.chips.map(chip => chip.text).join(' ') || '附件'
 })))
 const title = computed(() => history.value.find(h => h.id === selected.value)?.title ||
-  legacy.value.find(h => 'old:' + h.thread_id === selected.value)?.summary || (selected.value ? '图片对话' : '画布助手'))
+  legacy.value.find(h => 'old:' + h.thread_id === selected.value)?.summary)
 const mediaLabels = { image: '图片', video: '视频', audio: '音频', processing: '视频处理' }
 const input = ref()
 const atBottom = ref(true)
@@ -318,7 +318,7 @@ defineExpose({
       @keydown.home.stop.prevent="setWidth(minWidth)" @keydown.end.stop.prevent="setWidth(maxWidth)" />
     <header>
       <label class="thread-title" title="历史会话">
-        <span>{{ title }}</span><ChevronDown />
+        <span>{{ title || (selected ? '图片对话' : '画布助手') }}</span><ChevronDown />
         <select aria-label="历史会话" :value="selected" :disabled="busy" @change="open($event.target.value)">
           <option value="">新对话</option>
           <option v-for="h in history" :key="h.id" :value="h.id">{{ h.title || '图片对话' }}</option>

@@ -458,7 +458,7 @@ function collectDirectorStudioCanvasImageAssets(nodes) {
     <div class="director-header">
       <div class="director-title-block">
         <span class="director-kicker">{{ kickerLabel }}</span>
-        <h3>{{ title }}</h3>
+        <h3>{{ $frameTango && title === '3D导演台' ? kickerLabel : title }}</h3>
       </div>
       <span class="director-status">{{ statusLabel }}</span>
     </div>

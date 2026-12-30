@@ -2629,7 +2629,7 @@ onUnmounted(() => {
             </span>
             <span v-else class="inline-flex items-center justify-center w-full">
               <span class="mr-2">✨</span>
-              <span :class="{'hidden xl:inline': layoutMode === 'widescreen'}">{{ translateUi('uiMessages.m6912269df2ed') }}</span>
+              <span v-if="!$frameTango || uiLanguage !== 'en'" :class="{'hidden xl:inline': layoutMode === 'widescreen'}">{{ translateUi('uiMessages.m6912269df2ed') }}</span>
               <span>{{ translateUi('nav.generate') }}</span>
               <span class="ml-2 text-sm opacity-90">{{ translateUi('uiMessages.m181800f750b7', { value1: (formatPoints(totalPointsCost)) }) }}</span>
             </span>

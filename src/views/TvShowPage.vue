@@ -84,7 +84,7 @@
             @click="setCategory(tab.id)"
           >{{ tab.name }}</button>
         </div>
-        <div class="flex items-center gap-2 flex-shrink-0">
+        <div class="flex items-center gap-2" :class="$frameTango ? 'flex-wrap max-w-full' : 'flex-shrink-0'">
           <div class="relative">
             <input
               v-model="searchKeyword" type="text" :placeholder="translateUi('uiMessages.m52408b1748ed')"

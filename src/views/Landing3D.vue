@@ -138,6 +138,7 @@
           </button>
           
           <div class="modal-header">
+            <FrameLanguage v-if="$frameTango" />
             <div class="modal-logo-ring">
               <span class="logo-text">AI</span>
             </div>
@@ -529,7 +530,7 @@ async function sendVerificationCode() {
   try {
     const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, type: 'register' })
     })
     
@@ -578,7 +579,7 @@ async function sendResetVerificationCode() {
   try {
     const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, type: 'reset_password' })
     })
     
@@ -630,7 +631,7 @@ async function resetPassword() {
   try {
     const r = await fetch(getApiUrl('/api/auth/reset-password'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: account.value,
         code: resetEmailCode.value,
@@ -748,7 +749,7 @@ const submitAuth = async () => {
           signup_attribution: getSignupAttribution()
         }
       : { username: account.value, email: account.value, password: password.value, country: loginCountry.value }
-    const r = await fetch(url, { method: 'POST', headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const r = await fetch(url, { method: 'POST', headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     if (!r.ok) {
       const data = await r.json()
       authError.value = data.error === 'disabled' ? t('auth.accountDisabled') 

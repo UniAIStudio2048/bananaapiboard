@@ -1,3 +1,4 @@
+import { installFrameTango } from '@brand-language'
 import './assets/tailwind.css'
 import './assets/themes.css'
 
@@ -112,6 +113,7 @@ initSystemConfig()
 const app = createApp(App)
 const pinia = createPinia()
 app.use(pinia)
+installFrameTango(app, router)
 app.use(router)
 
 // 访客统计埋点（租户后台「访客统计」）：keepalive 保证关页前的最后一次上报也能发出

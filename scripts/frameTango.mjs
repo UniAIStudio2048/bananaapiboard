@@ -1,0 +1,239 @@
+import { parse } from '@vue/compiler-sfc'
+import { parse as javascript, parseExpression } from '@babel/parser'
+
+const han = /\p{Script=Han}/u
+const attr =
+  /^(?:data-tooltip|data-title|data-placeholder|empty|a-label|b-label|title|aria-label|aria-description|aria-placeholder|alt|label|placeholder|hint|help|empty-text|loading-text|confirm-text|cancel-text|description|tooltip|text|subtitle|message|error|button-text)$/
+const label =
+  /^(?:\w+\??\.(?:label|labelText|displayName|statusText|hint|placeholder|tooltip|unit)|(?:m|option|opt|plan|pkg|model|selectedModel|selectedPackage|hoveredPackage|memberLevel|activePackage|currentPackage|presetModel|videoModel|audioModel|modelGroup|category|tab|nav|menu|section|mod|tool|groupOption|provider)\??\.(?:name|title|description|package_name|desc)|(?:\w+[Mm]odel(?:Label|DisplayName|Description|Name)|modelLabel|modelDescription|error|errorMsg|errorMessage|loadError|submitError|saveError|loginError|successMessage|statusText|loadingText|titleText|buttonText|messageText|placeholderText|errors\.\w+|toast\.(?:message|text)|\w+\.package_name))$/
+const data =
+  /^(?:user|me|team|work|asset|project|file|workflow|msg|post|comment|song|record|session|conversation|invite|attachment|node|author|student|teacher|ticket|prompt|reply|history|role|chapter|shot)\b/i
+const fn =
+  /^(?:alert|confirm|window\.alert|window\.confirm|showToast|showMessage|showSuccess|showError|toast\.(?:error|info|success))$/
+const quote = (s) =>
+  "'" +
+  s
+    .replaceAll('\\', '\\\\')
+    .replaceAll("'", "\\'")
+    .replaceAll('\n', '\\n')
+    .replaceAll('\r', '\\r')
+    .replaceAll('"', '\\x22')
+    .replaceAll('<', '\\x3c')
+    .replaceAll('&', '\\x26') +
+  "'"
+// The compiler runs only in the three standalone FrameTango builds.
+// Only render expressions and explicit notification arguments are transformed.
+// Never rewrite v-model, option values, condition tests, event handlers or request objects.
+export function localizeComponent(src, file) {
+  const { descriptor: v } = parse(src, { filename: file }),
+    edits = []
+  const edit = (start, end, value) => edits.push({ start, end, value })
+  const put = (loc, value) => edit(loc.start.offset, loc.end.offset, value)
+  const board = file.startsWith('bananaapiboard')
+  let helpers = new Set()
+  function localize(x, code, base, js = false) {
+    if (!x) return
+    const raw = code.slice(x.start, x.end)
+    const replace = (value) => edit(base + x.start, base + x.end, value)
+    const call = (kind, ...args) => {
+      if (js) helpers.add(kind)
+      return (js ? 'ft' + kind : kind === 'Ui' ? '$ft' : '$ftFormat') + '(' + args.join(', ') + ')'
+    }
+    if (
+      (file.endsWith('/WorkflowTabs.vue') && raw === 'tab.name') ||
+      (/SpaceSwitcher|TeamSwitcher/.test(file) && raw.endsWith('.label'))
+    )
+      return
+    if (!js && file.endsWith('/VideoNode.vue')) {
+      if (raw === 'selectedModelIcon')
+        return replace('$ftIcon(selectedModelIcon, models.find(m => m.value === selectedModel)?.label)')
+      if (raw === 'm.icon') return replace('$ftIcon(m.icon, m.label)')
+      if (raw === 'group.name.charAt(0)') return replace('$ft(group.name).charAt(0)')
+      if (raw === 'selectedVendor?.charAt(0)') return replace('$ft(selectedVendor)?.charAt(0)')
+    }
+    if (!js && raw === "t('imageGen.points')") {
+      const amount = {
+        ImageNode: 'formatPoints(currentPointsCost)',
+        VideoNode: 'formatVideoNodePoints(pointsCost * selectedCount)',
+        TextNode: 'formattedModelCost',
+      }[file.split('/').pop().split('.')[0]]
+      if (amount) return replace('$ftCredits(' + amount + ', ' + raw + ')')
+    }
+    if (!js && file.endsWith('/AudioNode.vue') && raw === "translateUi('user.points')")
+      return replace('$ftCredits(musicPointsCost, ' + raw + ')')
+    if (!js && /(?:ScriptNode|ScriptEditor)\.vue$/.test(file) && raw === 'name') replace(call('Ui', raw))
+    else if (
+      !js &&
+      /^(?:models|activeVideoModeSelector\.options|activeVideoSubmodeSelector\.options)\.find\(.+\)\?\.label$/.test(
+        raw,
+      )
+    )
+      replace(call('Ui', raw))
+    else if (!js && /^(?:new Date\(.+\)|[\w.]+)\.toLocale(?:Date|Time)?String\(['"]zh-CN['"]/.test(raw)) {
+      replace(raw.replace(/['"]zh-CN['"]/, () => '$ftLanguage.value'))
+    } else if (
+      !js &&
+      ((/BingSeoPanel.vue$/.test(file) && ['name', 'label', 'submission'].includes(raw)) ||
+        (/SearchAttributionPanel.vue$/.test(file) && ['label', 'name'].includes(raw)) ||
+        (/SiteAnalytics.vue$/.test(file) && raw === 'group.title') ||
+        /^communityStore\.sectionNames\.\w+$/.test(raw) ||
+        /^(?:connectionStatusText|connectionStatusDesc|pageTitle|cycle\.discount|subscription\.plan_name|getRemainingDays\(\)|getOperationType\(\)|card\.rate|activeProviderLabel|block\.title|block\.shortLabel|block\.hint|block\.placeholder|templateTabs\.find.*desc)$/.test(
+          raw,
+        ) ||
+        (/AgentCenter.vue/.test(file) && /^(?:name|status|riskLabels\[.+\]|toolLabels\[.+\])$/.test(raw)) ||
+        (/BankTransferSettings.vue/.test(file) && raw === 'title') ||
+        (/(SmsSettings|StorageGovernance).vue/.test(file) && raw === 'label') ||
+        (/BankTransferReviews.vue/.test(file) && raw === 'labels[row.status]'))
+    )
+      replace(call('Ui', raw))
+    else if (x.type === 'StringLiteral' && han.test(x.value)) replace(call('Ui', quote(x.value)))
+    else if (x.type === 'TemplateLiteral' && x.quasis.some((q) => han.test(q.value.cooked))) {
+      const key = x.quasis.map((q) => q.value.cooked).join('@@')
+      replace(
+        call(
+          'Format',
+          quote(key),
+          ...x.expressions.map((e) => {
+            const value = code.slice(e.start, e.end)
+            return !js && (value === 'block.shortLabel' || value === "edgesHidden ? '显示' : '隐藏'")
+              ? call('Ui', value)
+              : value
+          }),
+        ),
+      )
+    } else if (x.type === 'ConditionalExpression') {
+      localize(x.consequent, code, base, js)
+      localize(x.alternate, code, base, js)
+    } else if (x.type === 'LogicalExpression' || (x.type === 'BinaryExpression' && x.operator === '+')) {
+      localize(x.left, code, base, js)
+      localize(x.right, code, base, js)
+    } else if (
+      !data.test(raw) &&
+      (label.test(raw) ||
+        /^(?:get|format|resolve)\w*(?:Label|StatusText|TypeName|Status|TypeText|ModelName|DisplayName|ModeText|TimeAgo|TimeLeft)\(/.test(
+          raw,
+        ) ||
+        (file.endsWith('/DefaultHomeIntro.vue') &&
+          /^(content\.(heading|description)|step|question|answer)$/.test(raw)) ||
+        (/\/(Auth|Login|LoginModal|Register|PhoneAuthForm|UserCanvasLogin)\.vue$/.test(file) &&
+          /^(?:message|error|success|errorText)$/.test(raw)) ||
+        (!board &&
+          /^(?:\w+\.(?:error|errorMessage|statusLabel)|message|\w+(?:Error|Message)|\w+\.message|alertText|noticeText)$/.test(
+            raw,
+          )) ||
+        (js && /^(e|err|error)\.message$/.test(raw)))
+    )
+      replace(call('Ui', raw))
+  }
+  function expression(exp) {
+    try {
+      localize(parseExpression(exp.content, { plugins: ['typescript'] }), exp.content, exp.loc.start.offset)
+    } catch (err) {
+      throw Error(file + ':' + exp.loc.start.line + ' ' + err.message)
+    }
+  }
+  function visit(n) {
+    if (n.type === 2 && han.test(n.content)) {
+      const s = n.content.trim()
+      if (s)
+        put(
+          n.loc,
+          n.loc.source.replace(n.loc.source.trim(), () => '{{ $ft(' + quote(s) + ') }}'),
+        )
+    }
+    if (n.type === 5) expression(n.content)
+    if (n.type === 1 && ['pre', 'script', 'style'].includes(n.tag)) return
+    if (n.tag === 'ModelIcon' && file.endsWith('/ImageNode.vue')) {
+      const bind = (name) => n.props.find((a) => a.name === 'bind' && a.arg?.content === name)?.exp
+      const icon = bind('icon'),
+        label = bind('label')
+      if (icon && label) put(icon.loc, '$ftIcon(' + icon.content + ', ' + label.content + ')')
+    }
+    for (let a of n.props || []) {
+      if (a.type === 6 && a.value && attr.test(a.name) && han.test(a.value.content))
+        put(a.loc, ':' + a.name + '="$ft(' + quote(a.value.content) + ')"')
+      if (a.type === 7 && a.exp && ((a.name === 'bind' && attr.test(a.arg?.content)) || a.name === 'text'))
+        expression(a.exp)
+    }
+    for (let c of n.children || []) visit(c)
+  }
+  if (v.template?.ast) visit(v.template.ast)
+  if (!board)
+    for (const block of [v.script, v.scriptSetup].filter(Boolean)) {
+      const s = block.content,
+        b = block.loc.start.offset
+      function inspect(x) {
+        if (!x || typeof x !== 'object') return
+        if (x.type === 'CallExpression') {
+          const c = s.slice(x.callee.start, x.callee.end)
+          const a = x.arguments[0]
+          if (c === 'th' && /SiteAnalytics.vue$/.test(file) && a) localize(a, s, b, true)
+          if (c === 'h' && /SiteAnalytics.vue$/.test(file) && x.arguments[2])
+            localize(x.arguments[2], s, b, true)
+          if (fn.test(c) && a) {
+            localize(a, s, b, true)
+            return
+          }
+          if (/\.toLocale(?:Date|Time)?String$/.test(c) && a?.value === 'zh-CN') {
+            helpers.add('Language')
+            edit(b + a.start, b + a.end, 'ftLanguage.value')
+          }
+        }
+        for (let [k, n] of Object.entries(x)) if (!['loc', 'comments', 'extra'].includes(k)) inspect(n)
+      }
+      inspect(javascript(s, { sourceType: 'module', plugins: ['typescript'] }))
+      if (helpers.size) {
+        const imports = [...helpers]
+          .filter((k) => k !== 'Language')
+          .map((k) => (k === 'Ui' ? 'ui' : 'formatLabel') + ' as ft' + k)
+        edit(
+          b,
+          b,
+          '\n' +
+            (imports.length ? 'import { ' + imports.join(', ') + " } from '@/frameTango/ui.js'\n" : '') +
+            (helpers.has('Language')
+              ? "import { language as ftLanguage } from '@/frameTango/language.js'\n"
+              : ''),
+        )
+        helpers.clear()
+      }
+    }
+  let result = src,
+    last = src.length
+  for (const { start, end, value } of edits.sort((a, b) => b.start - a.start)) {
+    if (end > last) throw Error('overlapping edits ' + file)
+    last = start
+    result = result.slice(0, start) + value + result.slice(end)
+  }
+  return { code: result, count: edits.length }
+}
+
+export function frameTango(app) {
+  return {
+    name: 'frametango-localized-views',
+    enforce: 'pre',
+    transformIndexHtml(html) {
+      const title = {
+        bananaapiboard: 'FrameTango',
+        bananatenantadmin: 'Platform administration - FrameTango',
+        bananatenantmanager: 'Tenant console - FrameTango',
+      }[app]
+      return html
+        .replace('<html lang="zh-CN">', '<html lang="en">')
+        .replace(/<title>[^<]*<\/title>/, '<title>' + title + '</title>')
+        .replace('AI 图片/视频生成平台', 'Create AI images and video with FrameTango')
+        .replace("content: '加载中...'", "content: 'Loading…'")
+    },
+    transform(src, id) {
+      if (
+        !id.endsWith('.vue') ||
+        !id.includes('/src/') ||
+        id.includes('/node_modules/') ||
+        id.includes('/frameTango/')
+      )
+        return
+      const { code, count } = localizeComponent(src, app + '/src/' + id.split('/src/').at(-1))
+      if (count) return { code, map: null }
+    },
+  }
+}

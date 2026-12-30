@@ -165,7 +165,7 @@ async function sendVerificationCode() {
     const type = resetMode.value ? 'reset_password' : 'register'
     const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, type })
     })
     
@@ -219,7 +219,7 @@ async function resetPassword() {
   try {
     const r = await fetch(getApiUrl('/api/auth/reset-password'), {
       method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: account.value,
         code: emailCode.value,
@@ -304,7 +304,7 @@ async function submit() {
           signup_attribution: getSignupAttribution()
         }
       : { username: account.value, email: account.value, password: password.value, country: loginCountry.value }
-    const r = await fetch(url, { method: 'POST', headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const r = await fetch(url, { method: 'POST', headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
     if (!r.ok) {
       const data = await r.json()
       // 根据错误类型显示不同的提示
@@ -343,9 +343,7 @@ async function submit() {
     }
     
     message.value = mode.value === 'register' ? translateUi('uiMessages.mf2a38ddf1a00') : translateUi('uiMessages.m645b934deb86')
-    const params = new URLSearchParams(location.search)
-    const redirect = params.get('redirect') || ''
-    setTimeout(() => { location.href = redirect || '/' }, 600)
+    setTimeout(handleSmsAuthenticated, 600)
   } catch (e) {
     if (!error.value) error.value = translateUi('uiMessages.m1440c7e23865')
   } finally {
@@ -356,19 +354,20 @@ const { policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMo
 watch(policy, current => { emailConfig.value.require_email_verification = current.registration_mode === 'email' })
 function handleSmsAuthenticated() {
   const redirect = new URLSearchParams(location.search).get('redirect') || '/'
-  location.href = redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/'
+  location.href = /^\/(?![\/\\])/.test(redirect) && !/[\r\n\t]/.test(redirect) ? redirect : '/'
 }
 </script>
 
 <template>
   <div class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-md w-full">
+    <div class="max-w-md w-full ft-login">
+      <div v-if="$frameTango" class="mb-4 text-center"><FrameLanguage /></div>
       <!-- Logo -->
       <div class="text-center mb-8">
         <div class="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-primary-500 to-primary-600 rounded-2xl flex items-center justify-center shadow-lg">
-          <span class="text-white font-bold text-2xl">AI</span>
+          <span class="text-slate-900 font-bold text-xl">{{ $frameTango ? 'FT' : 'AI' }}</span>
         </div>
-        <h2 class="text-3xl font-bold gradient-text">
+        <h2 class="text-3xl font-bold text-slate-900 dark:text-white">
           {{ mode === 'register' ? translateUi('uiMessages.m733dee6d8897') : translateUi('auth.welcomeBack') }}
         </h2>
         <p class="mt-2 text-slate-600 dark:text-slate-400">
@@ -379,7 +378,7 @@ function handleSmsAuthenticated() {
       <!-- 登录/注册卡片 -->
       <div class="card p-8">
         <!-- 模式切换 -->
-        <div v-if="!resetMode" class="flex space-x-2 mb-8 bg-slate-100 dark:bg-dark-600 rounded-lg p-1">
+        <div v-if="!resetMode && (!$frameTango || policy.registration_enabled)" class="flex space-x-2 mb-8 bg-slate-100 dark:bg-dark-600 rounded-lg p-1">
           <button 
             @click="mode = 'login'"
             class="flex-1 py-2 px-4 rounded-md font-medium transition-all duration-200"
@@ -387,7 +386,7 @@ function handleSmsAuthenticated() {
               ? 'bg-white dark:bg-dark-700 text-primary-600 dark:text-primary-400 shadow-sm' 
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
           >
-            {{ translateUi('uiMessages.m75dfd450503c') }}
+            {{ translateUi('nav.login') }}
           </button>
           <button 
             v-if="policy.registration_enabled" @click="mode = 'register'"
@@ -396,7 +395,7 @@ function handleSmsAuthenticated() {
               ? 'bg-white dark:bg-dark-700 text-primary-600 dark:text-primary-400 shadow-sm' 
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'"
           >
-            {{ translateUi('uiMessages.mee49e426a537') }}
+            {{ translateUi('nav.register') }}
           </button>
         </div>
         

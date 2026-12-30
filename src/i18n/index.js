@@ -27,7 +27,8 @@ export const LANGUAGES = {
 export const LANGUAGE_CODES = Object.keys(LANGUAGES)
 
 // 默认语言
-const DEFAULT_LANGUAGE = 'zh-CN'
+const isFrameTango = import.meta.env?.VITE_FRAMETANGO === '1'
+const DEFAULT_LANGUAGE = isFrameTango ? 'en' : 'zh-CN'
 
 // 当前语言
 const currentLanguage = ref(getInitialLanguage())
@@ -45,8 +46,24 @@ const loadedLanguages = new Set()
 translations['zh-CN'] = zhCN
 loadedLanguages.add('zh-CN')
 
+// Register before mounting. The default build keeps its lazy English chunk.
+let frameTangoLabels
+export function registerFrameTangoMessages(en, englishLabels, chineseLabels) {
+  translations.en = en
+  loadedLanguages.add('en')
+  frameTangoLabels = { en: englishLabels, 'zh-CN': chineseLabels }
+  translationVersion.value++
+}
+
 // 获取初始语言
 function getInitialLanguage() {
+  if (isFrameTango) {
+    try {
+      const saved = typeof localStorage !== 'undefined' && localStorage.getItem('language')
+      if (LANGUAGE_CODES.includes(saved)) return saved
+    } catch { /* Storage is optional. */ }
+    return DEFAULT_LANGUAGE
+  }
   // 1. 优先从 localStorage 获取用户选择的语言
   const savedLang = typeof localStorage !== 'undefined' ? localStorage.getItem('language') : null
   if (savedLang && LANGUAGE_CODES.includes(savedLang)) {
@@ -122,7 +139,7 @@ async function setLanguage(lang) {
   
   await loadLanguageModule(lang)
   currentLanguage.value = lang
-  localStorage.setItem('language', lang)
+  try { localStorage.setItem('language', lang) } catch { /* Retain the in-memory choice. */ }
   
   // 设置 HTML lang 属性
   document.documentElement.lang = lang
@@ -145,7 +162,7 @@ function t(key, params = {}) {
   const fallbackLang = DEFAULT_LANGUAGE
   
   // 获取翻译
-  let text = getNestedValue(translations[lang], key)
+  let text = frameTangoLabels?.[lang]?.[key] ?? getNestedValue(translations[lang], key)
   
   // 如果当前语言没有该翻译，使用默认语言
   if (text === undefined && lang !== fallbackLang) {
@@ -158,6 +175,12 @@ function t(key, params = {}) {
     return key
   }
   
+  // Only pluralize catalog text, never interpolated names or prompts.
+  if (isFrameTango && lang === 'en' && typeof text === 'string') {
+    text = text.replace(/\{(\w+)\} (concurrent tasks|days|hours|minutes|seconds|credits|layers|runs|images|videos|files|tasks|nodes|users)\b/g,
+      (match, key) => Number(params[key]) === 1 ? match.slice(0, -1) : match)
+  }
+
   // 替换参数 {0}, {1}, {name} 等
   if (typeof text === 'string' && Object.keys(params).length > 0) {
     text = text.replace(/\{(\w+)\}/g, (match, paramKey) => {

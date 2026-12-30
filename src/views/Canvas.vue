@@ -4155,7 +4155,7 @@ onMounted(async () => {
   window.addEventListener('popstate', handlePopState)
   
   // 🔧 防止页面意外刷新：监听 unload 事件，记录异常退出
-  window.addEventListener('unload', handleUnload)
+  if (document.featurePolicy?.allowsFeature?.('unload') !== false) window.addEventListener('unload', handleUnload)
   
   const loadWorkflowId = route.query.load
   const projectId = route.query.projectId ? String(route.query.projectId) : ''

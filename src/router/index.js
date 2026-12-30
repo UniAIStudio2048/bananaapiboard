@@ -92,11 +92,12 @@ const router = createRouter({
       component: TextGeneration,
       meta: { get title() { return translateUi('nav.textGenerate') }, requiresAuth: true }
     },
-    // /auth 路由已移除，登录统一从落地页进入
-    { 
-      path: '/auth', 
-      redirect: '/'
-    },
+    import.meta.env?.VITE_FRAMETANGO === '1' ? {
+      path: '/auth',
+      name: 'auth',
+      component: () => import('@/views/Auth.vue'),
+      meta: { get title() { return translateUi('nav.login') }, requiresAuth: false, noindex: true }
+    } : { path: '/auth', redirect: '/' },
     { 
       path: '/user', 
       name: 'user',

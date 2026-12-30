@@ -61,6 +61,7 @@ onMounted(async () => {
 <template>
   <main class="min-h-screen flex items-center justify-center bg-white px-6 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
     <section class="w-full max-w-md rounded-xl border border-gray-200 p-6 text-center shadow-sm dark:border-gray-800">
+      <div v-if="$frameTango" class="mb-4"><FrameLanguage /></div>
       <h1 class="mb-3 text-xl font-semibold">{{ bindingToken ? translateUi('uiMessages.md89c222324de') : translateUi('uiMessages.m9e0181f35fc5') }}</h1>
       <p v-if="loading" role="status" class="text-sm text-gray-500">{{ translateUi('uiMessages.m950eaa8c9f09') }}</p>
       <p v-if="error" role="alert" class="mb-4 text-sm text-red-500">{{ error }}</p>

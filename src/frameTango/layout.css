@@ -1,0 +1,25 @@
+html[lang="en"] .ft-login input::placeholder { font-size: 13px; }
+html[lang="en"] .ft-console :is(.btn, .label, th, aside a) {
+  white-space: normal;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+html[lang="en"] .ft-console .btn { min-height: 2.5rem; height: auto; padding-block: .55rem; }
+html[lang="en"] .ft-console aside a svg { flex-shrink: 0; }
+.ft-console main { min-width: 0; }
+.ft-console .card { min-width: 0; }
+.ft-console .card-body { overflow-x: auto; }
+@media (max-width: 600px) {
+  .ft-login .card-body, .ft-login.card { padding: 1rem; }
+  .ft-console main { padding: .75rem; overflow-x: auto; }
+  .ft-console .card-body { padding: .875rem; }
+}
+
+@media (max-width: 600px) {
+  .workflow-share-topbar .workflow-share-top-actions { min-width: 0; flex-wrap: wrap; }
+  .workflow-share-top-actions .workflow-share-clone-disabled { white-space: normal; overflow-wrap: anywhere; }
+}
+
+.ft-login .btn-primary { color: #171717; }
+.ft-login button.text-primary-600 { color: #854d0e; }
+.dark .ft-login button.text-primary-600 { color: #facc15; }
