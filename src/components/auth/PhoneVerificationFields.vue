@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { getCountryCallingCode } from 'libphonenumber-js/min'
+import { trackSignup } from '@/utils/siteAnalytics'
 import { smsRequest } from '@/api/sms'
 import { useSmsCopy } from '@/composables/useSmsAuth'
 import { smsErrorText } from '@/utils/smsCopy'
@@ -14,7 +15,7 @@ const remaining = ref(0)
 let until = 0, timer
 const countryOptions = computed(() => props.countries.map(country => ({country,code:getCountryCallingCode(country)})))
 function update(patch) { emit('update:modelValue',{...props.modelValue,...patch}) }
-function invalidate() { update({request_id:'',code:''}); sent.value=false; error.value='' }
+function invalidate() { clearInterval(timer); remaining.value=0; update({request_id:'',code:''}); sent.value=false; error.value='' }
 watch([() => props.modelValue.phone, () => props.modelValue.country, () => props.purpose], invalidate)
 watch(() => props.countries, list => { if (list.length && !list.includes(props.modelValue.country)) update({country:list[0]}) },{immediate:true})
 function startCountdown(seconds) {
@@ -27,11 +28,19 @@ async function send() {
   if(sending.value||remaining.value||props.busy)return
   sending.value=true;error.value=''
   const snapshot={phone:props.modelValue.phone,country:props.modelValue.country,purpose:props.purpose}
+  const registration = snapshot.purpose === 'register'
+  if (registration) trackSignup('code_request')
   try {
     const result=await smsRequest('/api/sms/send-code',snapshot,props.authenticated)
     if(snapshot.phone!==props.modelValue.phone||snapshot.country!==props.modelValue.country||snapshot.purpose!==props.purpose)return
+    if (registration) trackSignup('code_sent')
     update({request_id:result.request_id,code:''});sent.value=true;startCountdown(result.retry_after||60)
-  } catch(e) { error.value=smsErrorText(e,copy.value);if(e.retryAfter)startCountdown(e.retryAfter) }
+  } catch(e) {
+    if (snapshot.purpose !== props.purpose) return
+    if (registration) trackSignup(e.code === 'sms_rate_limited' ? 'send_limited' : 'send_failed')
+    error.value=smsErrorText(e,copy.value)
+    if(e.retryAfter)startCountdown(e.retryAfter)
+  }
   finally { sending.value=false }
 }
 onUnmounted(()=>clearInterval(timer))

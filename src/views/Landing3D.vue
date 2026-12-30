@@ -149,7 +149,7 @@
           <!-- 登录/注册切换 -->
           <div v-if="!resetMode" class="auth-toggle">
             <button :class="['toggle-btn', { active: authMode === 'login' }]" @click="authMode = 'login'">{{ t('auth.login') }}</button>
-            <button :class="['toggle-btn', { active: authMode === 'register' }]" v-if="policy.registration_enabled" @click="authMode = 'register'">{{ t('auth.register') }}</button>
+            <button :class="['toggle-btn', { active: authMode === 'register' }]" v-if="policy.registration_enabled" @click="trackSignup('register_click'); authMode = 'register'">{{ t('auth.register') }}</button>
             <div class="toggle-indicator" :style="{ transform: authMode === 'register' ? 'translateX(100%)' : 'translateX(0)' }"></div>
           </div>
 
@@ -201,7 +201,7 @@
               <input v-model="confirmPassword" type="password" class="form-input" :placeholder="translateUi('user.enterConfirmPassword')" required />
             </div>
 
-            <div v-if="authError" class="error-message">{{ authError }}</div>
+            <div v-if="authError" role="alert" class="error-message">{{ authError }}</div>
 
             <button type="submit" class="submit-btn" :disabled="authLoading">
               <span v-if="authLoading" class="loading-spinner"></span>
@@ -249,7 +249,7 @@
             <div v-if="authMode === 'register' && emailConfig.require_email_verification" class="form-group">
               <div class="code-input-group">
                 <input 
-                  v-model="emailCode" 
+                  v-model.trim="emailCode" inputmode="numeric" autocomplete="one-time-code"
                   type="text" 
                   class="form-input code-input" 
                   :placeholder="t('auth.emailCode')"
@@ -265,12 +265,13 @@
                   {{ sendingCode ? t('auth.sending') : codeSent ? `${countdown}${t('auth.secondsLater')}` : t('auth.sendCode') }}
                 </button>
               </div>
+              <p v-if="sent && !authError" class="mt-1 text-xs opacity-80" role="status">{{ sentHint }}</p>
             </div>
 
             <div v-if="authMode === 'register'" class="form-group">
               <input v-model="inviteCode" type="text" class="form-input" :placeholder="t('auth.inviteCode')" />
             </div>
-            <div v-if="authError" class="error-message">{{ authError }}</div>
+            <div v-if="authError" role="alert" class="error-message">{{ authError }}</div>
             <button type="submit" class="submit-btn" :disabled="authLoading">
               <span v-if="authLoading" class="loading-spinner"></span>
               <span v-else>{{ authMode === 'login' ? t('auth.login') : t('auth.register') }}</span>
@@ -279,7 +280,7 @@
 
           <div class="modal-footer">
             <span v-if="authMode === 'register' || policy.registration_enabled" class="footer-text">{{ authMode === 'login' ? t('auth.noAccount') : t('auth.hasAccount') }}</span>
-            <button v-if="authMode === 'register' || policy.registration_enabled" class="link-btn" @click="authMode = authMode === 'login' ? 'register' : 'login'">
+            <button v-if="authMode === 'register' || policy.registration_enabled" class="link-btn" @click="authMode === 'login' && trackSignup('register_click'); authMode = authMode === 'login' ? 'register' : 'login'">
               {{ authMode === 'login' ? t('auth.registerNow') : t('auth.loginNow') }}
             </button>
             <div v-if="authMode === 'login'" class="forgot-password">
@@ -373,6 +374,9 @@ import { getMe } from '@/api/client'
 import { useI18n } from '@/i18n'
 import { clearWorkflowSession } from '@/stores/canvas/workflowAutoSave'
 import { normalizeEmailWhitelist } from '@/utils/emailWhitelist'
+import { useSignupCode } from '@/composables/useSignupCode'
+import { trackSignup } from '@/utils/siteAnalytics'
+import { submitSignup } from '@/utils/signupJourney'
 import { getSignupAttribution } from '@/utils/signupSource'
 import { completeSignupSurvey } from '@/utils/signupSurvey'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
@@ -433,9 +437,6 @@ const icpConfig = ref({
 })
 const hasIcpFooterLinks = computed(() => Boolean(icpConfig.value.icp_number || icpConfig.value.icp_license_number || icpConfig.value.network_culture_license || icpConfig.value.broadcast_license))
 const emailCode = ref('')
-const sendingCode = ref(false)
-const codeSent = ref(false)
-const countdown = ref(0)
 const emailPrefix = ref('') // 邮箱前缀
 const emailSuffix = ref('qq.com') // 邮箱后缀，默认为qq.com
 
@@ -479,7 +480,7 @@ async function loadEmailConfig() {
     if (r.ok) {
       const data = await r.json()
       const emailWhitelist = normalizeEmailWhitelist(data.email_whitelist)
-      emailConfig.value = { ...data, has_whitelist: emailWhitelist.length > 0, email_whitelist: emailWhitelist }
+      emailConfig.value = { ...data, require_email_verification: policy.value.registration_mode === 'email', has_whitelist: emailWhitelist.length > 0, email_whitelist: emailWhitelist }
       emailSuffix.value = emailWhitelist[0] || ''
       console.log('[Landing3D] 邮箱配置已加载:', data)
     }
@@ -510,53 +511,9 @@ async function loadIcpConfig() {
 }
 
 // 发送验证码
-async function sendVerificationCode() {
-  const email = fullEmail.value
-  if (!email) {
-    authError.value = t('auth.pleaseEnterEmail')
-    return
-  }
-
-  // 验证邮箱格式
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(email)) {
-    authError.value = t('auth.invalidEmail')
-    return
-  }
-
-  sendingCode.value = true
-  authError.value = ''
-  
-  try {
-    const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
-      method: 'POST',
-      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, type: 'register' })
-    })
-    
-    if (!r.ok) {
-      const data = await r.json()
-      throw new Error(data.message || translateUi('uiMessages.mac77953a1e06'))
-    }
-    
-    codeSent.value = true
-    
-    // 开始倒计时
-    countdown.value = 60
-    const timer = setInterval(() => {
-      countdown.value--
-      if (countdown.value <= 0) {
-        clearInterval(timer)
-        codeSent.value = false
-      }
-    }, 1000)
-    
-  } catch (e) {
-    authError.value = e.message || translateUi('uiMessages.m0a7b29f34fae')
-  } finally {
-    sendingCode.value = false
-  }
-}
+const { sendVerificationCode, sendingCode, codeSent, countdown, sent, sentHint, showCodeError } = useSignupCode(
+  fullEmail, emailCode, authError, authMode, resetMode, () => showLoginModal.value
+)
 
 // 发送密码重置验证码
 async function sendResetVerificationCode() {
@@ -679,6 +636,7 @@ function exitResetMode() {
 }
 
 const handleCTAClick = async () => {
+  trackSignup('create_click')
   const token = localStorage.getItem('token')
   if (token) {
     const user = await getMe()
@@ -693,7 +651,7 @@ const handleCTAClick = async () => {
     }
   }
   // 打开登录弹窗时加载邮箱配置
-  await loadEmailConfig()
+  void loadEmailConfig()
   showLoginModal.value = true
 }
 
@@ -705,7 +663,7 @@ onMounted(async () => {
     if (inviteFromUrl) {
       inviteCode.value = inviteFromUrl
       authMode.value = 'register'
-      await loadEmailConfig()
+      void loadEmailConfig()
       showLoginModal.value = true
     }
   } catch (e) {
@@ -726,6 +684,10 @@ const submitAuth = async () => {
   
   // 注册邮箱始终必填；验证码仅在开启强制验证时必填。
   if (authMode.value === 'register') {
+    if (password.value.length < 6) {
+      authError.value = translateUi('uiMessages.m8eee17404155')
+      return
+    }
     if (!email) {
       authError.value = t('auth.pleaseSelectSuffix')
       return
@@ -749,13 +711,15 @@ const submitAuth = async () => {
           signup_attribution: getSignupAttribution()
         }
       : { username: account.value, email: account.value, password: password.value, country: loginCountry.value }
-    const r = await fetch(url, { method: 'POST', headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const registering = authMode.value === 'register'
+    const request = () => fetch(url, { method: 'POST', headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const r = registering ? await submitSignup(request, emailConfig.value.require_email_verification) : await request()
     if (!r.ok) {
       const data = await r.json()
+      if (registering && emailConfig.value.require_email_verification && showCodeError(data)) return
       authError.value = data.error === 'disabled' ? t('auth.accountDisabled') 
         : data.error === 'invalid_credentials' ? t('auth.invalidCredentials') 
         : data.error === 'not_found' ? t('auth.userNotFound')
-        : data.error === 'invalid_email_code' ? t('auth.invalidEmailCode')
         : data.error === 'email_code_required' ? t('auth.emailCodeRequired')
         : data.error === 'email_not_whitelisted' ? t('auth.emailNotWhitelisted')
         : data.error === 'too_many_requests' ? (data.message || translateUi('uiMessages.mdc52a1075134'))

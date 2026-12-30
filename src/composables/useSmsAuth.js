@@ -1,6 +1,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { smsRequest } from '@/api/sms'
 import { useI18n } from '@/i18n'
+import { trackSignup } from '@/utils/siteAnalytics'
 import { smsCopy } from '@/utils/smsCopy'
 
 export function useSmsCopy() {
@@ -32,6 +33,15 @@ export function useSmsAuth(mode, resetMode, visible = null) {
     finally { if (request === policyRequest) policyLoading.value = false }
   }
   function backToPassword() { smsLogin.value = false; resetMode.value = false; mode.value = 'login' }
+  const opened = computed(() => !visible || visible())
+  watch(opened, value => { if (value) trackSignup('auth_open') }, { immediate: true })
+  watch(() => opened.value && !policyLoading.value && policyError.value, failed => {
+    if (failed) trackSignup('policy_failed')
+  })
+  watch(() => opened.value && !policyLoading.value && !policyError.value &&
+    policy.value.registration_enabled && mode.value === 'register' && !resetMode.value, ready => {
+    if (ready) trackSignup('form_open')
+  }, { flush: 'post' })
   onMounted(loadAuthPolicy)
   if (visible) watch(visible, value => { if (value) { smsLogin.value = false; loadAuthPolicy() } })
   watch(mode, () => { smsLogin.value = false; loadAuthPolicy() })

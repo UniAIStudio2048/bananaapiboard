@@ -4,6 +4,7 @@ import PhoneVerificationFields from './PhoneVerificationFields.vue'
 import { smsRequest, completeSmsAuthentication } from '@/api/sms'
 import { useSmsCopy } from '@/composables/useSmsAuth'
 import { smsErrorText } from '@/utils/smsCopy'
+import { submitSignup } from '@/utils/signupJourney'
 import { getSignupAttribution } from '@/utils/signupSource'
 import { completeSignupSurvey } from '@/utils/signupSurvey'
 const props=defineProps({mode:{type:String,required:true},policy:{type:Object,required:true},inviteCode:{type:String,default:''},requireInviteCode:Boolean})
@@ -19,6 +20,10 @@ async function submit(){
   error.value=''
   if(!verification.value.request_id||!/^\d{6}$/.test(verification.value.code)){error.value=copy.value.requiredCode;return}
   if(props.mode!=='login'&&(password.value.length<6||password.value!==confirm.value)){error.value=password.value.length<6?copy.value.weak:copy.value.mismatch;return}
+  if (props.mode === 'register' && (props.requireInviteCode || invite.value.trim()) && !/^[a-z0-9]{6,12}$/i.test(invite.value.trim())) {
+    error.value = copy.value.inviteRequired
+    return
+  }
   busy.value=true
   try{
     const body={...verification.value}
@@ -27,14 +32,19 @@ async function submit(){
       Object.assign(body, { username: username.value, password: password.value, invite_code: invite.value, signup_attribution: getSignupAttribution() })
     }
     if(props.mode==='retrieve')body.new_password=password.value
-    const result=await smsRequest(path,body)
+    const result = props.mode === 'register'
+      ? await submitSignup(() => smsRequest(path, body), true)
+      : await smsRequest(path, body)
     if(props.mode==='retrieve'){done.value=true;password.value='';confirm.value=''}
     else {
       await completeSignupSurvey(result)
       completeSmsAuthentication(result)
       emit('authenticated', result)
     }
-  }catch(e){error.value=smsErrorText(e,copy.value)}finally{busy.value=false}
+  } catch(e) {
+    error.value=smsErrorText(e,copy.value)
+    if (e.code === 'invalid_sms_code') verification.value.code = ''
+  } finally { busy.value=false }
 }
 </script>
 <template>

@@ -11,6 +11,9 @@ import { getTenantHeaders, getApiUrl, useTenantConfigVersion, isInviteRewardAfte
 import { persistAuthSession } from '@/api/client'
 import { clearWorkflowSession } from '@/stores/canvas/workflowAutoSave'
 import { normalizeEmailWhitelist } from '@/utils/emailWhitelist'
+import { useSignupCode } from '@/composables/useSignupCode'
+import { trackSignup } from '@/utils/siteAnalytics'
+import { submitSignup } from '@/utils/signupJourney'
 import { getSignupAttribution } from '@/utils/signupSource'
 import { completeSignupSurvey } from '@/utils/signupSurvey'
 
@@ -44,9 +47,6 @@ const emailConfig = ref({
   email_whitelist: []
 })
 const emailCode = ref('')
-const sendingCode = ref(false)
-const codeSent = ref(false)
-const countdown = ref(0)
 const resetMode = ref(false) // 密码重置模式
 const newPassword = ref('')
 const confirmPassword = ref('')
@@ -99,7 +99,7 @@ async function loadEmailConfig() {
     if (r.ok) {
       const data = await r.json()
       const emailWhitelist = normalizeEmailWhitelist(data.email_whitelist)
-      emailConfig.value = { ...data, has_whitelist: emailWhitelist.length > 0, email_whitelist: emailWhitelist }
+      emailConfig.value = { ...data, require_email_verification: policy.value.registration_mode === 'email', has_whitelist: emailWhitelist.length > 0, email_whitelist: emailWhitelist }
       emailSuffix.value = emailWhitelist[0] || ''
       console.log('[Auth] 邮箱配置已加载:', data)
       
@@ -144,56 +144,9 @@ const fullEmail = computed(() => {
 })
 
 // 发送验证码
-async function sendVerificationCode() {
-  const email = fullEmail.value
-  if (!email) {
-    error.value = translateUi('auth.pleaseEnterEmail')
-    return
-  }
-
-  // 验证邮箱格式
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(email)) {
-    error.value = translateUi('auth.invalidEmail')
-    return
-  }
-
-  sendingCode.value = true
-  error.value = ''
-  
-  try {
-    const type = resetMode.value ? 'reset_password' : 'register'
-    const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
-      method: 'POST',
-      headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, type })
-    })
-    
-    if (!r.ok) {
-      const data = await r.json()
-      throw new Error(data.message || translateUi('uiMessages.mac77953a1e06'))
-    }
-    
-    codeSent.value = true
-    message.value = translateUi('uiMessages.m4d111e7693c1')
-    
-    // 开始倒计时
-    countdown.value = 60
-    const timer = setInterval(() => {
-      countdown.value--
-      if (countdown.value <= 0) {
-        clearInterval(timer)
-        codeSent.value = false
-      }
-    }, 1000)
-    
-    setTimeout(() => { message.value = '' }, 3000)
-  } catch (e) {
-    error.value = e.message || translateUi('uiMessages.m0a7b29f34fae')
-  } finally {
-    sendingCode.value = false
-  }
-}
+const { sendVerificationCode, sendingCode, codeSent, countdown, sent, sentHint, showCodeError } = useSignupCode(
+  fullEmail, emailCode, error, mode, resetMode
+)
 
 // 重置密码
 async function resetPassword() {
@@ -261,6 +214,10 @@ async function submit() {
 
   // 注册邮箱始终必填；验证码仅在开启强制验证时必填。
   if (mode.value === 'register') {
+    if (password.value.length < 6) {
+      error.value = translateUi('uiMessages.m8eee17404155')
+      return
+    }
     if (!email) {
       error.value = hasWhitelist.value ? translateUi('uiMessages.m26fbd001ac3c') : translateUi('uiMessages.m74db7d9f074a')
       return
@@ -304,9 +261,12 @@ async function submit() {
           signup_attribution: getSignupAttribution()
         }
       : { username: account.value, email: account.value, password: password.value, country: loginCountry.value }
-    const r = await fetch(url, { method: 'POST', headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const registering = mode.value === 'register'
+    const request = () => fetch(url, { method: 'POST', headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    const r = registering ? await submitSignup(request, emailConfig.value.require_email_verification) : await request()
     if (!r.ok) {
       const data = await r.json()
+      if (registering && emailConfig.value.require_email_verification && showCodeError(data)) return
       // 根据错误类型显示不同的提示
       if (data.error === 'disabled') {
         error.value = translateUi('auth.accountDisabled')
@@ -353,7 +313,7 @@ async function submit() {
 const { policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries } = useSmsAuth(mode, resetMode)
 watch(policy, current => { emailConfig.value.require_email_verification = current.registration_mode === 'email' })
 function handleSmsAuthenticated() {
-  const redirect = new URLSearchParams(location.search).get('redirect') || '/'
+  const redirect = new URLSearchParams(location.search).get('redirect') || (mode.value === 'register' ? '/canvas' : '/')
   location.href = /^\/(?![\/\\])/.test(redirect) && !/[\r\n\t]/.test(redirect) ? redirect : '/'
 }
 </script>
@@ -389,7 +349,7 @@ function handleSmsAuthenticated() {
             {{ translateUi('nav.login') }}
           </button>
           <button 
-            v-if="policy.registration_enabled" @click="mode = 'register'"
+            v-if="policy.registration_enabled" @click="trackSignup('register_click'); mode = 'register'"
             class="flex-1 py-2 px-4 rounded-md font-medium transition-all duration-200"
             :class="mode === 'register' 
               ? 'bg-white dark:bg-dark-700 text-primary-600 dark:text-primary-400 shadow-sm' 
@@ -511,7 +471,7 @@ function handleSmsAuthenticated() {
             </label>
             <div class="flex space-x-2">
               <input 
-                v-model="emailCode" 
+                v-model.trim="emailCode" inputmode="numeric" autocomplete="one-time-code"
                 type="text" 
                 class="input flex-1"
                 :placeholder="translateUi('uiMessages.m6bc8d6f5786b')"
@@ -527,6 +487,7 @@ function handleSmsAuthenticated() {
                 {{ sendingCode ? translateUi('auth.sending') : codeSent ? translateUi('uiMessages.med3a91ed4429', { value1: (countdown) }) : translateUi('auth.sendCode') }}
               </button>
             </div>
+              <p v-if="sent && !error" class="mt-1 text-xs opacity-80" role="status">{{ sentHint }}</p>
           </div>
 
           <!-- 新密码（密码重置时显示） -->
@@ -617,7 +578,7 @@ function handleSmsAuthenticated() {
         </form>
 
         <!-- 错误提示 -->
-        <div v-if="error" class="mt-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+        <div v-if="error" role="alert" class="mt-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
           <div class="flex items-center">
             <svg class="w-5 h-5 text-red-500 mr-2" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
