@@ -39,6 +39,16 @@ export function buildCollectHeaders(tenantHeaders, token) {
   }
 }
 
+let activeVisitor
+let sendStep
+export function signupVisitor(storage) {
+  return safeGet(storage, VISITOR_KEY) || activeVisitor
+}
+
+export function trackSignup(step) {
+  try { sendStep?.({ step, v: activeVisitor }) } catch { /* 上报失败不阻塞注册 */ }
+}
+
 export function installSiteAnalytics(router, {
   send,
   storage = globalThis.localStorage,
@@ -48,22 +58,21 @@ export function installSiteAnalytics(router, {
   defer = fn => setTimeout(fn, 0)
 } = {}) {
   if (typeof send !== 'function' || globalThis.navigator?.webdriver) return
+  const stored = safeGet(storage, VISITOR_KEY)
+  activeVisitor = stored || randomId('v')
+  if (!stored) safeSet(storage, VISITOR_KEY, activeVisitor)
+  sendStep = send
   let first = true
 
   router.afterEach((to, from, failure) => {
     if (failure) return
     if (!first && to.path === from?.path) return
+    const isNewVisitor = first && !stored
     first = false
 
     // 等页面标题在路由守卫/组件里更新后再取
     defer(() => {
       const t = now()
-      let visitorId = safeGet(storage, VISITOR_KEY)
-      const isNewVisitor = !visitorId
-      if (!visitorId) {
-        visitorId = randomId('v')
-        safeSet(storage, VISITOR_KEY, visitorId)
-      }
       const session = resolveSession(safeGet(storage, SESSION_KEY), t)
       const isEntry = session.isEntry
       safeSet(storage, SESSION_KEY, JSON.stringify({ id: session.id, lastAt: session.lastAt }))
@@ -71,7 +80,7 @@ export function installSiteAnalytics(router, {
 
       try {
         send({
-          v: visitorId,
+          v: activeVisitor,
           s: session.id,
           e: isEntry,
           n: isEntry && isNewVisitor,

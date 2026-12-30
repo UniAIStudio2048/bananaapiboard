@@ -14,6 +14,9 @@ import { getTenantHeaders, getApiUrl } from '@/config/tenant'
 import { persistAuthSession } from '@/api/client'
 import { clearWorkflowSession } from '@/stores/canvas/workflowAutoSave'
 import { normalizeEmailWhitelist } from '@/utils/emailWhitelist'
+import { useSignupCode } from '@/composables/useSignupCode'
+import { trackSignup } from '@/utils/siteAnalytics'
+import { submitSignup } from '@/utils/signupJourney'
 import { getSignupAttribution } from '@/utils/signupSource'
 import { completeSignupSurvey } from '@/utils/signupSurvey'
 
@@ -56,9 +59,6 @@ const emailConfig = ref({
 const emailPrefix = ref('')
 const emailSuffix = ref('')
 const emailCode = ref('')
-const sendingCode = ref(false)
-const codeSent = ref(false)
-const countdown = ref(0)
 const hasWhitelist = computed(() => emailConfig.value.email_whitelist.length > 0)
 
 // 构建完整邮箱
@@ -85,8 +85,6 @@ function resetForm() {
   resetMode.value = false
   emailPrefix.value = ''
   emailCode.value = ''
-  codeSent.value = false
-  countdown.value = 0
   resetEmail.value = ''
   resetEmailCode.value = ''
   newPassword.value = ''
@@ -163,7 +161,7 @@ async function loadEmailConfig() {
     if (r.ok) {
       const data = await r.json()
       const emailWhitelist = normalizeEmailWhitelist(data.email_whitelist)
-      emailConfig.value = { ...data, has_whitelist: emailWhitelist.length > 0, email_whitelist: emailWhitelist }
+      emailConfig.value = { ...data, require_email_verification: policy.value.registration_mode === 'email', has_whitelist: emailWhitelist.length > 0, email_whitelist: emailWhitelist }
       if (emailWhitelist.length > 0) {
         emailSuffix.value = emailWhitelist[0]
       }
@@ -175,36 +173,9 @@ function close() {
   emit('update:modelValue', false)
 }
 
-async function sendVerificationCode() {
-  const email = fullEmail.value
-  if (!email) return
-  sendingCode.value = true
-  error.value = ''
-  try {
-    const r = await fetch(getApiUrl('/api/email/send-verification-code'), {
-      method: 'POST',
-      headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, type: 'register' })
-    })
-    if (!r.ok) {
-      const data = await r.json()
-      throw new Error(data.message || translateUi('uiMessages.mac77953a1e06'))
-    }
-    codeSent.value = true
-    countdown.value = 60
-    const timer = setInterval(() => {
-      countdown.value--
-      if (countdown.value <= 0) {
-        clearInterval(timer)
-        codeSent.value = false
-      }
-    }, 1000)
-  } catch (e) {
-    error.value = e.message || translateUi('uiMessages.m0a7b29f34fae')
-  } finally {
-    sendingCode.value = false
-  }
-}
+const { sendVerificationCode, sendingCode, codeSent, countdown, sent, sentHint, showCodeError } = useSignupCode(
+  fullEmail, emailCode, error, mode, resetMode, () => props.modelValue
+)
 
 async function submit() {
   error.value = ''
@@ -238,6 +209,10 @@ async function submit() {
       error.value = translateUi('uiMessages.m884fcf3305da')
       return
     }
+    if (requireInviteCode.value && !/^[a-z0-9]{6,12}$/i.test(inviteCode.value.trim())) {
+      error.value = translateUi('uiMessages.m4ad4e7ead45a')
+      return
+    }
     if (hasWhitelist.value && !fullEmail.value) {
       error.value = translateUi('uiMessages.m5b484f8c6f19')
       return
@@ -264,15 +239,17 @@ async function submit() {
         }
       : { username: account.value, email: account.value, password: password.value, country: loginCountry.value }
 
-    const r = await fetch(url, {
+    const registering = mode.value === 'register'
+    const request = () => fetch(url, {
       method: 'POST',
       priority: 'high',
       headers: { ...getTenantHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     })
-
+    const r = registering ? await submitSignup(request, emailConfig.value.require_email_verification) : await request()
     if (!r.ok) {
       const data = await r.json()
+      if (registering && emailConfig.value.require_email_verification && showCodeError(data)) return
       if (data.error === 'disabled') error.value = translateUi('auth.accountDisabled')
       else if (data.error === 'invalid_credentials') error.value = translateUi('auth.invalidCredentials')
       else if (data.error === 'not_found') error.value = translateUi('auth.userNotFound')
@@ -288,7 +265,7 @@ async function submit() {
     clearWorkflowSession()
     localStorage.removeItem('canvas_background_tasks')
 
-    emit('login-success')
+    emit('login-success', registering)
     close()
   } catch (e) {
     if (!error.value) error.value = translateUi('auth.networkError')
@@ -384,7 +361,7 @@ async function resetPassword() {
 
 const { policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries } = useSmsAuth(mode, resetMode, () => props.modelValue)
 watch(policy, current => { emailConfig.value.require_email_verification = current.registration_mode === 'email' })
-function handleSmsAuthenticated() { emit('login-success'); close() }
+function handleSmsAuthenticated() { emit('login-success', mode.value === 'register'); close() }
 </script>
 
 <template>
@@ -434,7 +411,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
             <button
               class="flex-1 py-2 rounded-md text-sm font-medium transition"
               :class="mode === 'register' ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white/80'"
-              v-if="policy.registration_enabled" @click="mode = 'register'"
+              v-if="policy.registration_enabled" @click="trackSignup('register_click'); mode = 'register'"
             >{{ translateUi('nav.register') }}</button>
           </div>
 
@@ -469,7 +446,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
                   v-model="resetEmailCode"
                   type="text"
                   maxlength="6"
-                  class="flex-1 px-3.5 py-2.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-blue-500/50 transition"
+                  class="flex-1 min-w-0 px-3.5 py-2.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-blue-500/50 transition"
                   :placeholder="translateUi('uiMessages.m6bc8d6f5786b')"
                   required
                 />
@@ -507,7 +484,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
             </div>
 
             <!-- 错误 -->
-            <div v-if="error" class="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-400">
+            <div v-if="error" role="alert" class="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-400">
               {{ error }}
             </div>
 
@@ -622,10 +599,10 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
               <label class="block text-sm text-white/70 mb-1.5">{{ translateUi('uiMessages.m05a00a185d20') }}</label>
               <div class="flex gap-2">
                 <input
-                  v-model="emailCode"
+                  v-model.trim="emailCode" inputmode="numeric" autocomplete="one-time-code"
                   type="text"
                   maxlength="6"
-                  class="flex-1 px-3.5 py-2.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-blue-500/50 transition"
+                  class="flex-1 min-w-0 px-3.5 py-2.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-blue-500/50 transition"
                   :placeholder="translateUi('uiMessages.m6bc8d6f5786b')"
                   required
                 />
@@ -638,6 +615,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
                   {{ sendingCode ? translateUi('auth.sending') : codeSent ? `${countdown}s` : translateUi('auth.sendCode') }}
                 </button>
               </div>
+              <p v-if="sent && !error" class="mt-1 text-xs opacity-80" role="status">{{ sentHint }}</p>
             </div>
 
             <!-- 注册：邀请码 -->
@@ -654,7 +632,7 @@ function handleSmsAuthenticated() { emit('login-success'); close() }
             </div>
 
             <!-- 错误 -->
-            <div v-if="error" class="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-400">
+            <div v-if="error" role="alert" class="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-400">
               {{ error }}
             </div>
 

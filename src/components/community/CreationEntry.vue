@@ -118,6 +118,7 @@ import { t as translateUi } from '@/i18n'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCommunityStore } from '@/stores/community'
+import { trackSignup } from '@/utils/siteAnalytics'
 import { getProjectList } from '@/api/canvas/project'
 
 const props = defineProps({
@@ -179,8 +180,13 @@ function formatProjectDate(value) {
   return `${year}-${month}-${day} ${hours}:${minutes}`
 }
 
+const emit = defineEmits(['request-canvas'])
 function goCreate() {
-  if (!communityStore.requireLogin()) return
+  trackSignup('create_click')
+  if (!communityStore.requireLogin()) {
+    emit('request-canvas')
+    return
+  }
   router.push('/canvas')
 }
 

@@ -7,13 +7,13 @@ const zh = {
   newPassword:'新密码', reset:'重置密码', resetDone:'密码已重置，请重新登录',
   back:'返回登录', unavailable:'当前尚未开通此短信功能', closed:'当前已关闭注册',
   loadError:'无法读取注册设置，请重试', retry:'重试', mismatch:'两次密码输入不一致',
-  weak:'密码至少 6 位', failed:'操作失败，请稍后重试', invalidCode:'验证码无效、已过期或已使用',
+  weak:'密码至少 6 位', failed:'操作失败，请稍后重试', invalidCode:'请核对最新短信中的 6 位验证码。若已过期，请在倒计时结束后重新发送。',
   rate:'发送过于频繁，请倒计时结束后重试', invalidPhone:'请输入有效的手机号并选择正确的国家或地区',
   unsupported:'当前国家或地区不支持此短信功能', bound:'已绑定手机号', unbound:'未绑定手机号',
   bind:'绑定手机号', unbind:'解绑手机号', bindDone:'手机号已绑定', unbindDone:'手机号已解绑',
   unbindHint:'解绑验证码将发送到当前绑定的手机号，解绑后可使用用户名和密码登录。',
-  passwordRequired:'请先设置可用的登录密码再解绑', occupied:'手机号或用户名已被使用', account:'账号不存在或不可用',
-  requiredCode:'请先获取并填写短信验证码', submitting:'提交中…', sent:'验证码已发送', inviteRequired:'请输入有效的邀请码'
+  passwordRequired:'请先设置可用的登录密码再解绑', occupied:'手机号或用户名已被使用。可更换用户名或返回登录。', account:'账号不存在或不可用',
+  requiredCode:'请先获取并填写短信验证码', submitting:'提交中…', sent:'验证码已发送。若未收到，请检查拦截短信，倒计时结束后可重发。', inviteRequired:'请输入有效的邀请码'
 }
 const en = {
   usernamePlaceholder:'Enter username or nickname', phonePlaceholder:'Enter phone number', codePlaceholder:'Enter the 6-digit SMS code', passwordPlaceholder:'Enter password (at least 6 characters)', confirmPlaceholder:'Enter password again', invitePlaceholder:'Invitation code (optional)',

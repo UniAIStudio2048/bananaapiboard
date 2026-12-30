@@ -72,7 +72,7 @@
           class="px-5 py-1.5 rounded-full border border-neutral-600 bg-neutral-900 hover:bg-neutral-800 text-sm text-neutral-300 hover:text-white font-medium transition-all"
           @click="communityStore.showLoginModal = true"
         >
-          {{ translateUi('nav.login') }}
+          {{ translateUi(isDefaultHomepage(route.path, getTenantId()) ? 'nav.loginOrRegister' : 'nav.login') }}
         </button>
       </div>
     </nav>
@@ -86,7 +86,7 @@
 
     <!-- 开始创作 -->
     <section class="max-w-[1400px] mx-auto px-6 pt-8">
-      <CreationEntry :is-logged-in="isLoggedIn" />
+      <CreationEntry :is-logged-in="isLoggedIn" @request-canvas="pendingCanvas = true" />
     </section>
 
     <!-- 模板库 -->
@@ -212,9 +212,11 @@ const route = useRoute()
 const communityStore = useCommunityStore()
 
 // 登录弹窗首次打开后才挂载，之后保持挂载（所有入口均通过 communityStore.showLoginModal 打开）
+const pendingCanvas = ref(false)
 const loginModalMounted = ref(communityStore.showLoginModal)
 watch(() => communityStore.showLoginModal, (visible) => {
   if (visible) loginModalMounted.value = true
+  else pendingCanvas.value = false
 })
 
 // 模拟数据生成
@@ -477,7 +479,8 @@ function handleSearch() {
   reloadWorks()
 }
 
-function onLoginSuccess() {
+function onLoginSuccess(registered) {
+  if (pendingCanvas.value || registered === true) goToCanvas()
   userToken.value = localStorage.getItem('token') || ''
   userName.value = localStorage.getItem('username') || ''
   userAvatar.value = localStorage.getItem('avatar') || ''
@@ -517,6 +520,10 @@ function setupObserver() {
 }
 
 onMounted(async () => {
+  if (!isLoggedIn.value && (route.query.redirect === '/canvas' || route.query.invite)) {
+    pendingCanvas.value = route.query.redirect === '/canvas'
+    communityStore.showLoginModal = true
+  }
   document.addEventListener('click', onClickOutsideMenu)
 
   await initLoad()

@@ -41,6 +41,8 @@ import HistoryPanel from '@/components/canvas/HistoryPanel.vue'
 import ImageEditMode from '@/components/canvas/ImageEditMode.vue'
 import InplaceImageEditor from '@/components/canvas/InplaceImageEditor.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { eligibleForGuide } from '@/utils/signupJourney'
+import FirstCreationGuide from '@/components/FirstCreationGuide.vue'
 import OnboardingGuide from '@/components/canvas/OnboardingGuide.vue'
 import AIAssistantPanel from '@/components/canvas/AIAssistantPanel.vue'
 import AgentRuntimePanel from '@/components/canvas/AgentRuntimePanel.vue'
@@ -2581,6 +2583,29 @@ function closeOnboarding() {
   showOnboarding.value = false
 }
 
+const guideImage = computed(() => canvasStore.nodes.find(node =>
+  node.type === 'image-input' && node.data?.nodeRole === 'generator' && node.data?.status !== 'running'
+))
+
+async function prepareFirstImage(prompt) {
+  if (isEditReadonly.value || canvasStore.triggerNodeId || canvasStore.getCurrentTab()?.workflowSpaceType === 'team') return
+  let node = guideImage.value
+  if (!node) {
+    node = canvasStore.addNode({
+      type: 'image-input',
+      position: findCanvasFreePosition(),
+      data: { nodeRole: 'generator', sourceImages: [], status: 'idle', prompt }
+    })
+    await nextTick()
+  }
+  if (node) {
+    // 给节点下方的提示词和生成按钮留出空间。
+    await canvasBoardRef.value?.focusCanvasNode?.(node.id, {
+      select: true, zoom: Math.min(0.8, canvasStore.viewport.zoom || 1)
+    })
+  }
+}
+
 // 新手引导完成回调
 function handleOnboardingComplete({ skipped }) {
   console.log('[Canvas] 新手引导已完成', skipped ? '(跳过)' : '(完整)')
@@ -4915,6 +4940,14 @@ onUnmounted(() => {
         @reference="handleSkillReference"
       />
       
+      <FirstCreationGuide
+        v-if="canvasReady && eligibleForGuide(me) && !isEditReadonly && canvasStore.getCurrentTab()?.workflowSpaceType !== 'team'"
+        canvas :user="me" :has-draft="!!guideImage"
+        :paused="showOnboarding || cleanCanvasMode || !!canvasStore.triggerNodeId || showPackageModal"
+        :completed="canvasStore.nodes.filter(n => n.data?.status === 'success' || n.data?.status === 'completed').length"
+        @draft="prepareFirstImage" @plans="openPackageModal"
+      />
+
       <!-- 新手引导 -->
       <OnboardingGuide
         :visible="showOnboarding"

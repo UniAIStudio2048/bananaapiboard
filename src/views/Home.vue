@@ -7,6 +7,7 @@ import { listPreview } from '@/utils/listPreview'
 import { generateImage, buildDownloadUrl, uploadImages, getMe, redeemVoucher, isQiniuCdnUrl, getQiniuThumbnailUrl, downloadWithAuth } from '@/api/client'
 import ImageAnnotator from '@/components/ImageAnnotator.vue'
 import MentionDropdown from '@/components/MentionDropdown.vue'
+import FirstCreationGuide from '@/components/FirstCreationGuide.vue'
 import PromptInputWithTags from '@/components/PromptInputWithTags.vue'
 import CachedImage from '@/components/CachedImage.vue'
 import { labelToPromptText, indexToLabel } from '@/utils/imageAnnotation'
@@ -32,6 +33,12 @@ import {
 import VirtualList from 'vue3-virtual-scroll-list'
 
 const failedListPreviews = ref(new Set())
+async function prepareFirstPrompt(example) {
+  if (!prompt.value && example) prompt.value = example
+  await nextTick()
+  promptInputWithTagsRef.value?.focus()
+}
+
 const prompt = ref('')
 const model = ref('') // 默认为空，会在 onMounted 中设置为模型列表第一个
 const aspectRatio = ref('auto') // 默认使用 Auto
@@ -2402,6 +2409,11 @@ onUnmounted(() => {
               {{ selectedImagePreset.description }}
             </p>
           </div>
+
+          <FirstCreationGuide
+            :user="me" :has-draft="!!prompt" :completed="items.filter(item => item.status === 'completed').length"
+            @draft="prepareFirstPrompt" @plans="router.push('/packages')"
+          />
 
           <!-- 提示词 -->
           <div>

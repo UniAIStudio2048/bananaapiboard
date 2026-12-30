@@ -1,4 +1,4 @@
-import { VISITOR_KEY } from './siteAnalytics.js'
+import { signupVisitor } from './siteAnalytics.js'
 
 const STORAGE_KEY = 'nb_signup_attribution'
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
@@ -60,10 +60,9 @@ export function captureSignupSource({
 
 export function getSignupAttribution(storage = globalThis.localStorage, now = Date.now()) {
   const entry = readStored(storage, now)
-  if (!entry) return null
+  const visitorId = signupVisitor(storage) || null
+  if (!entry) return visitorId ? { visitorId } : null
   const { origin, referrer, source, medium, paidClick, campaign, landingPath } = entry
-  let visitorId = null
-  try { visitorId = storage?.getItem(VISITOR_KEY) || null } catch {}
   return {
     origin, referrer, source, medium, paidClick, visitorId,
     ...(campaign ? { campaign } : {}),
