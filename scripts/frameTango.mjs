@@ -56,11 +56,12 @@ export function localizeComponent(src, file) {
         ImageNode: 'formatPoints(currentPointsCost)',
         VideoNode: 'formatVideoNodePoints(pointsCost * selectedCount)',
         TextNode: 'formattedModelCost',
+        LLMNode: 'formattedPointsCost',
       }[file.split('/').pop().split('.')[0]]
       if (amount) return replace('$ftCredits(' + amount + ', ' + raw + ')')
     }
     if (!js && file.endsWith('/AudioNode.vue') && raw === "translateUi('user.points')")
-      return replace('$ftCredits(musicPointsCost, ' + raw + ')')
+      return replace("($ftLanguage.value === 'en' ? ' ' : '') + $ftCredits(musicPointsCost, " + raw + ')')
     if (!js && /(?:ScriptNode|ScriptEditor)\.vue$/.test(file) && raw === 'name') replace(call('Ui', raw))
     else if (
       !js &&

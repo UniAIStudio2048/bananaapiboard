@@ -32,3 +32,16 @@ test('login has an accessible language switch behind the brand flag', () => {
   assert.match(read('./FrameLanguage.vue'), /type="button" lang="en" :aria-pressed/)
   assert.match(read('./FrameLanguage.vue'), /type="button" lang="zh-CN" :aria-pressed/)
 })
+
+test('new secondary nodes use localized default labels without rewriting provided titles', () => {
+  const src = readFileSync(new URL('../stores/canvas/canvasStore.js', import.meta.url), 'utf8')
+  const start = src.indexOf('function getDefaultTitle(')
+  const end = src.indexOf('\n  }', start)
+  const code = src.slice(start, end + 4)
+  const getTitle = brand => new Function('t', code.replace("import.meta.env?.VITE_FRAMETANGO === '1'", String(brand)) + '\nreturn getDefaultTitle')(key => key)
+  assert.equal(getTitle(true)('preview-output'), 'canvas.nodeConfig.previewOutput.label')
+  assert.equal(getTitle(true)('llm'), 'canvas.templates.nodeTitle.promptOptimize')
+  assert.equal(getTitle(false)('preview-output'), '预览输出')
+  assert.equal(getTitle(false)('llm'), '节点')
+  assert.match(src, /title: node.title \|\| getDefaultTitle\(node.type\)/)
+})

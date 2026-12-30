@@ -2802,6 +2802,12 @@ export const useCanvasStore = defineStore('canvas', () => {
   }
   
   function getDefaultTitle(type) {
+    if (import.meta.env?.VITE_FRAMETANGO === '1') {
+      if (type === 'preview-output') return t('canvas.nodeConfig.previewOutput.label')
+      if (type === 'llm' || type === 'llm-prompt-enhance') return t('canvas.templates.nodeTitle.promptOptimize')
+      if (type === 'llm-image-describe') return t('canvas.templates.nodeTitle.imageDescription')
+      if (type === 'llm-content-expand') return t('canvas.nodeConfig.contentExpand.label')
+    }
     const titles = {
       'text-input': '文本输入',
       'image-input': '图片上传',
