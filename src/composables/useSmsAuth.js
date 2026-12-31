@@ -2,6 +2,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { smsRequest } from '@/api/sms'
 import { useI18n } from '@/i18n'
 import { trackSignup } from '@/utils/siteAnalytics'
+import { frameAuthOptions } from '../frameTango/authOptions.js'
 import { smsCopy } from '@/utils/smsCopy'
 
 export function useSmsCopy() {
@@ -12,6 +13,14 @@ export function useSmsAuth(mode, resetMode, visible = null) {
   const policy = ref({ registration_enabled: false, registration_mode: 'none', sms: {} })
   const policyError = ref(false)
   const policyLoading = ref(true)
+  const brand = import.meta.env?.VITE_FRAMETANGO === '1'
+  const options = computed(() => brand
+    ? frameAuthOptions(policy.value, policyLoading.value, policyError.value)
+    : { register: policy.value.registration_enabled, recover: true })
+  if (brand) watch(options, ({ register, recover }) => {
+    if (!recover && resetMode.value) backToPassword()
+    if (!policyLoading.value && !register && mode.value === 'register') mode.value = 'login'
+  })
   const smsLogin = ref(false)
   const loginCountry = ref('CN')
   const loginCountries = computed(() => [...new Set(['CN', ...Object.values(policy.value.sms || {}).flat()])])
@@ -45,5 +54,5 @@ export function useSmsAuth(mode, resetMode, visible = null) {
   onMounted(loadAuthPolicy)
   if (visible) watch(visible, value => { if (value) { smsLogin.value = false; loadAuthPolicy() } })
   watch(mode, () => { smsLogin.value = false; loadAuthPolicy() })
-  return { policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries }
+  return { options, policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries }
 }

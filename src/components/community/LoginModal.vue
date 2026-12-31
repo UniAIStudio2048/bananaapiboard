@@ -99,7 +99,7 @@ function applyInviteCodeFromUrl() {
     const inviteFromUrl = params.get('invite') || params.get('code') || ''
     if (inviteFromUrl) {
       inviteCode.value = inviteFromUrl
-      mode.value = 'register'
+      if (import.meta.env?.VITE_FRAMETANGO !== '1') mode.value = 'register'
     }
   } catch (e) {
     console.warn('[LoginModal] 解析邀请链接失败', e)
@@ -107,6 +107,7 @@ function applyInviteCodeFromUrl() {
 }
 
 function enterResetMode() {
+  if (import.meta.env?.VITE_FRAMETANGO === '1') smsLogin.value = true
   resetMode.value = true
   error.value = ''
   message.value = ''
@@ -136,7 +137,7 @@ watch(() => props.modelValue, (v) => {
 watch([() => props.modelValue, mode], ([visible, current]) => {
   if (visible && current === 'register') {
     loadSettings()
-    loadEmailConfig()
+    if (import.meta.env?.VITE_FRAMETANGO !== '1' || policy.value.registration_mode === 'email') loadEmailConfig()
   }
 }, { immediate: true })
 
@@ -359,7 +360,7 @@ async function resetPassword() {
   }
 }
 
-const { policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries } = useSmsAuth(mode, resetMode, () => props.modelValue)
+const { options: authOptions, policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries } = useSmsAuth(mode, resetMode, () => props.modelValue)
 watch(policy, current => { emailConfig.value.require_email_verification = current.registration_mode === 'email' })
 function handleSmsAuthenticated() { emit('login-success', mode.value === 'register'); close() }
 </script>
@@ -402,9 +403,12 @@ function handleSmsAuthenticated() { emit('login-success', mode.value === 'regist
         </div>
 
         <div :class="$frameTango ? 'ft-login px-5 py-4' : 'px-6 py-5'">
-          <div v-if="$frameTango" class="mb-4 text-center"><FrameLanguage /></div>
+          <div v-if="$frameTango" class="mb-4 text-center">
+            <FrameLanguage />
+            <p v-if="!policyLoading && !policyError && !authOptions.register" class="text-sm text-white/75 mt-3">{{ copy.closed }}</p>
+          </div>
           <!-- Tab 切换（重置密码模式下隐藏） -->
-          <div v-if="!resetMode && (!$frameTango || policy.registration_enabled)" class="flex space-x-1 mb-6 bg-white/5 rounded-lg p-1">
+          <div v-if="!resetMode && (!$frameTango || authOptions.register)" class="flex space-x-1 mb-6 bg-white/5 rounded-lg p-1">
             <button
               class="flex-1 py-2 rounded-md text-sm font-medium transition"
               :class="mode === 'login' ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white/80'"
@@ -413,12 +417,12 @@ function handleSmsAuthenticated() { emit('login-success', mode.value === 'regist
             <button
               class="flex-1 py-2 rounded-md text-sm font-medium transition"
               :class="mode === 'register' ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white/80'"
-              v-if="policy.registration_enabled" @click="trackSignup('register_click'); mode = 'register'"
+              v-if="authOptions.register" @click="trackSignup('register_click'); mode = 'register'"
             >{{ translateUi('nav.register') }}</button>
           </div>
 
-          <WechatLoginButton v-if="mode === 'login' && !resetMode" />
-          <div v-if="showSmsMethod" class="text-sm text-blue-400 mb-4">
+          <WechatLoginButton v-if="!$frameTango && mode === 'login' && !resetMode" />
+          <div v-if="showSmsMethod && (!$frameTango || !resetMode)" class="text-sm text-blue-400 mb-4">
             <button type="button" @click="smsLogin = !smsLogin">{{ smsLogin ? (resetMode ? copy.emailRetrieve : copy.passwordLogin) : (resetMode ? copy.retrieve : copy.login) }}</button>
           </div>
           <p v-if="policyError" role="alert" class="text-sm text-red-400">{{ copy.loadError }} <button type="button" @click="loadAuthPolicy">{{ copy.retry }}</button></p>
@@ -560,7 +564,7 @@ function handleSmsAuthenticated() { emit('login-success', mode.value === 'regist
                 v-model="account"
                 :type="mode === 'register' ? 'email' : 'text'"
                 class="w-full px-3.5 py-2.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-blue-500/50 transition"
-                :placeholder="mode === 'register' ? translateUi('uiMessages.m74db7d9f074a') : copy.loginAccountPlaceholder"
+                :placeholder="mode === 'register' ? translateUi('uiMessages.m74db7d9f074a') : ($frameTango ? translateUi('auth.emailOrUsername') : copy.loginAccountPlaceholder)"
                 required
               />
             </div>
@@ -569,7 +573,7 @@ function handleSmsAuthenticated() { emit('login-success', mode.value === 'regist
               <div class="flex items-center justify-between mb-1.5">
                 <label class="text-sm text-white/70">{{ translateUi('auth.password') }}</label>
                 <button
-                  v-if="mode === 'login'"
+                  v-if="authOptions.recover && mode === 'login'"
                   type="button"
                   class="text-xs text-blue-400 hover:text-blue-300 transition"
                   @click="enterResetMode"

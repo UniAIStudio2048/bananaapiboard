@@ -1,0 +1,734 @@
+{
+  "en": {
+    "seo": {
+      "title": "FrameTango | AI Image & Video Canvas",
+      "description": "Plan a storyboard, create AI images and direct the motion of a shot on one infinite canvas. Explore prompts for product films, night scenes and miniature worlds.",
+      "ogTitle": "FrameTango | From the first frame to the final shot",
+      "ogDescription": "Explore six creative briefs with editable prompts, from an amber perfume bottle to an observatory in orbit."
+    },
+    "nav": {
+      "work": "Showcase",
+      "templates": "Templates",
+      "features": "Canvas",
+      "steps": "How it works",
+      "faq": "FAQ",
+      "signIn": "Sign in",
+      "guide": "Visitor guide"
+    },
+    "hero": {
+      "eyebrow": "FrameTango · AI image & video studio",
+      "title": "Turn an idea into a sequence of shots on one infinite canvas.",
+      "subtitle": "Set the look with a still, lay out your storyboard and direct how each shot moves.",
+      "primaryCta": "Explore templates",
+      "secondaryCta": "See how it works",
+      "canvasCta": "Open canvas"
+    },
+    "featuresTitle": "Direct the details",
+    "features": [
+      {
+        "title": "Find the light",
+        "body": "Describe the subject, lens and lighting. Compare a soft reflection with a sharp rim of gold before you choose a frame."
+      },
+      {
+        "title": "Read the sequence",
+        "body": "Arrange stills in story order on the canvas. Check where the eye lands as you move from a wide shot to a close-up."
+      },
+      {
+        "title": "Give the shot motion",
+        "body": "Write a camera move and an ending for your video. Try a slow push toward the subject, then hold on the detail that matters."
+      }
+    ],
+    "stepsTitle": "From a brief to a moving shot",
+    "steps": [
+      {
+        "title": "Pick a scene",
+        "body": "Open a template and change a detail you can see, like the color of the glass or the weather outside a window."
+      },
+      {
+        "title": "Make a keyframe",
+        "body": "Sign in and create a canvas copy. Review the image node settings, generate a still and check the composition."
+      },
+      {
+        "title": "Direct the take",
+        "body": "Use the motion prompt in a video node. If the model accepts a starting frame, add your still. Check the clip against your storyboard."
+      }
+    ],
+    "gallery": {
+      "title": "Six scenes, six ways to use light",
+      "subtitle": "Follow a glint across a bottle, through a train window and out into orbit.",
+      "cta": "View template",
+      "label": "Concept study",
+      "aiLabel": "AI-generated visual",
+      "train": {
+        "id": "coast",
+        "title": "Along the Night Coast",
+        "category": "Night train · Exterior",
+        "alt": "A night train rounds a bend along a mountainous coast in deep blue light",
+        "caption": "A night train follows the mountainous coast. Its headlights trace the curve of the rails.",
+        "variables": [
+          {
+            "key": "light",
+            "label": "Time of day",
+            "value": "blue hour",
+            "example": "first light"
+          },
+          {
+            "key": "track",
+            "label": "Track",
+            "value": "a sweeping bend",
+            "example": "a long viaduct"
+          }
+        ],
+        "promptTemplate": "A wide exterior shot of a night train on {{track}} along a mountainous coast at {{light}}. Warm headlights on steel rails, dark water below, cinematic framing. No lettering.",
+        "motionPromptTemplate": "Track a night train from the coast at {{light}} as it enters {{track}}. Keep the mountain ridge steady while the headlights move across the rails. One continuous wide shot.",
+        "steps": [
+          "Frame the entire train against the coastline.",
+          "Keep the front of the train clear of the edge of the frame.",
+          "Use the motion prompt for a gentle tracking shot."
+        ],
+        "check": "Watch the rails and carriage spacing through the bend."
+      }
+    },
+    "templatesTitle": "Start with a shot",
+    "templatesIntro": "Edit a scene and copy its image and motion prompts. Sign in to save both as connected nodes on your canvas.",
+    "ui": {
+      "variables": "Scene details",
+      "prompt": "Image prompt",
+      "motionPrompt": "Motion prompt",
+      "steps": "On the canvas",
+      "copyPrompt": "Copy image prompt",
+      "copyMotion": "Copy motion prompt",
+      "copied": "Copied",
+      "copyError": "Select the prompt and copy it manually.",
+      "reset": "Restore defaults",
+      "close": "Close",
+      "check": "What to check",
+      "back": "All templates"
+    },
+    "guide": {
+      "title": "First time here?",
+      "body": "Start with Amber After Dark. Change the glass from amber to cobalt blue and compare the two prompts. Keep the lighting the same to see how the color changes the shot.",
+      "cta": "Explore the perfume template",
+      "access": "If the canvas asks you to sign in, use an existing account. You can keep reading the prompts here.",
+      "beforeRun": "Before you generate, check the selected model, settings and any credit cost. Use only references you have permission to use."
+    },
+    "faqTitle": "Questions before your first shot",
+    "faq": [
+      {
+        "q": "What do I get when I open a template?",
+        "a": "A creative brief, editable scene details, image and motion prompts, and a guide to placing the shots on the canvas. Opening the brief does not start a generation."
+      },
+      {
+        "q": "Can I start without a reference image?",
+        "a": "Yes. Begin with the image prompt. If you have your own reference, choose a model that accepts it and check that you have permission to use it."
+      },
+      {
+        "q": "How do I keep shots visually connected?",
+        "a": "Repeat the same subject description, light direction and palette in each prompt. Check shapes, reflections and screen direction between shots. Results can vary."
+      },
+      {
+        "q": "What if my video model has no starting-frame option?",
+        "a": "If it accepts text, use the motion prompt on its own. Otherwise choose a model that supports your input. Available options vary by model."
+      },
+      {
+        "q": "Can I use a shot in a campaign?",
+        "a": "Check the terms for the model and any source material. Review product details, trademarks and any required AI disclosures before publishing."
+      }
+    ],
+    "footer": {
+      "line": "FrameTango · AI image and video canvas",
+      "cta": "Browse templates",
+      "top": "Back to top"
+    },
+    "templates": {
+      "amber": {
+        "id": "amber",
+        "title": "Amber After Dark",
+        "category": "Fragrance film",
+        "caption": "A sliver of gold traces the shoulder of a perfume bottle. The rest of the studio falls away.",
+        "variables": [
+          {
+            "key": "glass",
+            "label": "Glass color",
+            "value": "amber",
+            "example": "cobalt blue"
+          },
+          {
+            "key": "cap",
+            "label": "Cap material",
+            "value": "brushed brass",
+            "example": "black ceramic"
+          },
+          {
+            "key": "base",
+            "label": "Surface",
+            "value": "a dark mirror of water",
+            "example": "smoked glass"
+          }
+        ],
+        "prompt": "Photograph a single rectangular amber glass perfume bottle with a brushed brass cap on a dark mirror of water. Low three-quarter view, 85 mm lens, black studio backdrop. A narrow gold strip light behind the left edge reveals the thick glass base. Leave the right third dark. No label or lettering.",
+        "motionPrompt": "One continuous product shot of a rectangular amber glass perfume bottle with a brushed brass cap on a dark mirror of water in a dark studio. Lock the camera. Sweep a narrow golden reflection from the left shoulder across the front edge. Let it fade to a fine rim. Keep the bottle and cap still.",
+        "promptTemplate": "Photograph a single rectangular {{glass}} glass perfume bottle with a {{cap}} cap on {{base}}. Low three-quarter view, 85 mm lens, black studio backdrop. A narrow gold strip light behind the left edge reveals the thick glass base. Leave the right third dark. No label or lettering.",
+        "motionPromptTemplate": "One continuous product shot of a rectangular {{glass}} glass perfume bottle with a {{cap}} cap on {{base}} in a dark studio. Lock the camera. Sweep a narrow golden reflection from the left shoulder across the front edge. Let it fade to a fine rim. Keep the bottle and cap still.",
+        "steps": [
+          "Place a product still on the left of the canvas. Check the outline against the dark backdrop.",
+          "Try a second image with a different glass color. Keep the cap, surface and light unchanged.",
+          "Place a video node beside the chosen still. Use the sweep of light as the only movement."
+        ],
+        "check": "Watch the cap and the base. Their outlines should hold as the highlight travels.",
+        "alt": "Amber perfume bottle reflected in a dark surface"
+      },
+      "train": {
+        "id": "train",
+        "title": "The Last Platform",
+        "category": "Night train storyboard",
+        "caption": "Warm reading lamps pick out the empty blue seats beside a rain-streaked window.",
+        "variables": [
+          {
+            "key": "view",
+            "label": "Shot",
+            "value": "a wide view down the aisle",
+            "example": "a close-up of the reading lamp"
+          },
+          {
+            "key": "seat",
+            "label": "Seat fabric",
+            "value": "midnight blue velvet",
+            "example": "moss green wool"
+          },
+          {
+            "key": "weather",
+            "label": "Window detail",
+            "value": "rain streaks",
+            "example": "a thin veil of frost"
+          }
+        ],
+        "prompt": "Single storyboard frame, a wide view down the aisle inside a night train. Empty seats in midnight blue velvet beside a window with rain streaks. A brass reading lamp lights the wood table. A moonlit lake and mountains outside, cool shadows and fine film grain. No text.",
+        "motionPrompt": "Begin with a wide view down the aisle inside a night train. Frame the midnight blue velvet seats beside a window with rain streaks. Move with the carriage as warm light sweeps across the wooden table from right to left. Hold in the glow of the reading lamp. No cut.",
+        "promptTemplate": "Single storyboard frame, {{view}} inside a night train. Empty seats in {{seat}} beside a window with {{weather}}. A brass reading lamp lights the wood table. A moonlit lake and mountains outside, cool shadows and fine film grain. No text.",
+        "motionPromptTemplate": "Begin with {{view}} inside a night train. Frame the {{seat}} seats beside a window with {{weather}}. Move with the carriage as warm light sweeps across the wooden table from right to left. Hold in the glow of the reading lamp. No cut.",
+        "steps": [
+          "Make separate images for the aisle, the seat and the reading lamp. Change only the shot field.",
+          "Arrange the stills from left to right, keeping the window on the same side.",
+          "Use the motion prompt to sweep a reflection across the table."
+        ],
+        "check": "Check that the light travels in the same direction in every take.",
+        "alt": "Empty train carriage with blue seats and golden lamps"
+      },
+      "paper": {
+        "id": "paper",
+        "title": "Valley in Layers",
+        "category": "Paper miniature",
+        "caption": "A folded river disappears between cut-paper ridges. The shadows give away the distance between the layers.",
+        "variables": [
+          {
+            "key": "paper",
+            "label": "Paper stock",
+            "value": "ivory and umber cotton paper",
+            "example": "charcoal kraft paper"
+          },
+          {
+            "key": "landmark",
+            "label": "Landmark",
+            "value": "a folded arch bridge",
+            "example": "a small paper arch"
+          },
+          {
+            "key": "river",
+            "label": "River finish",
+            "value": "gold foil",
+            "example": "copper leaf"
+          }
+        ],
+        "prompt": "Tabletop miniature of a valley cut from ivory and umber cotton paper, with a folded arch bridge over a winding river of gold foil. Shallow overhead angle, visible fibers and hand-cut edges, warm sidelight from the right, deep shadows between layers. Frame the foreground with dark paper pines. No lettering.",
+        "motionPrompt": "Glide slowly to the right past a miniature valley of ivory and umber cotton paper. Foreground paper pines slide left faster than the distant hills. Reveal a folded arch bridge over a river of gold foil and stop with the crossing in the center. Warm sidelight, rigid paper layers, one continuous take.",
+        "promptTemplate": "Tabletop miniature of a valley cut from {{paper}}, with {{landmark}} over a winding river of {{river}}. Shallow overhead angle, visible fibers and hand-cut edges, warm sidelight from the right, deep shadows between layers. Frame the foreground with dark paper pines. No lettering.",
+        "motionPromptTemplate": "Glide slowly to the right past a miniature valley of {{paper}}. Foreground paper pines slide left faster than the distant hills. Reveal {{landmark}} over a river of {{river}} and stop with the crossing in the center. Warm sidelight, rigid paper layers, one continuous take.",
+        "steps": [
+          "Place the valley still on the canvas. Look for gaps between the trees, landmark and far ridge.",
+          "Make a second composition with the landmark visible through the trees. Place it to the right as an end-frame guide.",
+          "In a video node, describe the sideways glide. Compare the last frame with your guide."
+        ],
+        "check": "Near trees should cross the frame faster than the hills. Watch for paper edges that bend or melt.",
+        "alt": "Folded paper bridge over a golden stream"
+      },
+      "sneaker": {
+        "id": "sneaker",
+        "title": "At the Starting Line",
+        "category": "Sneaker spot",
+        "caption": "A low angle turns the edge of a sole into a horizon. A streak of warm light brings the texture into focus.",
+        "variables": [
+          {
+            "key": "upper",
+            "label": "Upper",
+            "value": "graphite knit",
+            "example": "sand-colored suede"
+          },
+          {
+            "key": "accent",
+            "label": "Accent color",
+            "value": "charcoal",
+            "example": "electric blue"
+          },
+          {
+            "key": "surface",
+            "label": "Ground",
+            "value": "a black stone plinth",
+            "example": "dark brushed metal"
+          }
+        ],
+        "prompt": "One unbranded sneaker suspended above a black stone plinth, with a graphite knit upper, charcoal laces and a translucent amber cushioned sole. Toe angled up to the right, dark studio, warm backlight through the sole. Full side profile. No text.",
+        "motionPrompt": "Track from heel to toe along one stationary sneaker floating above a black stone plinth. Begin at the translucent amber sole, rise to the graphite knit upper and settle on the charcoal laces. A warm strip light grazes the texture.",
+        "promptTemplate": "One unbranded sneaker suspended above {{surface}}, with a {{upper}} upper, {{accent}} laces and a translucent amber cushioned sole. Toe angled up to the right, dark studio, warm backlight through the sole. Full side profile. No text.",
+        "motionPromptTemplate": "Track from heel to toe along one stationary sneaker floating above {{surface}}. Begin at the translucent amber sole, rise to the {{upper}} upper and settle on the {{accent}} laces. A warm strip light grazes the texture.",
+        "steps": [
+          "Generate the side profile first. Keep the whole sole visible in the image node.",
+          "Place a close-up beside it. Repeat the materials and lace color, then frame the stitching around the eyelets.",
+          "Use the motion prompt for the tracking shot. Compare the final lace detail with your close-up."
+        ],
+        "check": "Check the eyelets, stitching and sole against the actual product before using the shot in an ad.",
+        "alt": "Dark running shoe with a glowing amber sole"
+      },
+      "botanical": {
+        "id": "botanical",
+        "title": "A Drop Before Dawn",
+        "category": "Botanical macro",
+        "caption": "Dew catches the light between the copper petals of a dahlia.",
+        "variables": [
+          {
+            "key": "flower",
+            "label": "Flower",
+            "value": "a copper-brown dahlia",
+            "example": "an ivory peony"
+          },
+          {
+            "key": "drop",
+            "label": "Droplet",
+            "value": "a single round dewdrop",
+            "example": "a small oval raindrop"
+          },
+          {
+            "key": "light",
+            "label": "Backlight",
+            "value": "honey gold",
+            "example": "pale peach"
+          }
+        ],
+        "prompt": "Macro photograph of a copper-brown dahlia against a black backdrop. Place a single round dewdrop on a foreground petal. Use honey gold backlight to outline the layers. Focus on the edge of the water and preserve the fine texture.",
+        "motionPrompt": "Locked macro shot of a copper-brown dahlia with a single round dewdrop on a petal. Under steady honey gold backlight, pull focus from the rim of the droplet to the texture of the petal. Hold still, without zooming.",
+        "promptTemplate": "Macro photograph of {{flower}} against a black backdrop. Place {{drop}} on a foreground petal. Use {{light}} backlight to outline the layers. Focus on the edge of the water and preserve the fine texture.",
+        "motionPromptTemplate": "Locked macro shot of {{flower}} with {{drop}} on a petal. Under steady {{light}} backlight, pull focus from the rim of the droplet to the texture of the petal. Hold still, without zooming.",
+        "steps": [
+          "Create a still focused on the bright edge of the water.",
+          "Create another still focused on the petal texture. Keep the droplet in place.",
+          "Use a video node to direct a focus pull between the two details. Compare the ending against the lower still."
+        ],
+        "check": "Only focus changes. Check the size of the droplet and the outline of the petals.",
+        "alt": "Dew on a copper-colored dahlia"
+      },
+      "orbital": {
+        "id": "orbital",
+        "title": "First Light in Orbit",
+        "category": "Science fiction concept",
+        "caption": "Sunlight picks out the rim of a fictional space station above a blue planet.",
+        "variables": [
+          {
+            "key": "form",
+            "label": "Station design",
+            "value": "a ring-shaped observatory",
+            "example": "a cylindrical observatory"
+          },
+          {
+            "key": "world",
+            "label": "Planet",
+            "value": "a blue planet",
+            "example": "a rust-colored planet"
+          },
+          {
+            "key": "detail",
+            "label": "Surface detail",
+            "value": "amber windows",
+            "example": "white ceramic panels"
+          }
+        ],
+        "prompt": "Wide cinematic view of a ring-shaped observatory in orbit above a blue planet. An open telescope points into black space. Amber sunlight glances off amber windows along the outer hull. Place the station in the upper left, the curved horizon low in frame and sparse stars beyond. Fictional spacecraft, no logos or text.",
+        "motionPrompt": "Slow forward drift toward a ring-shaped observatory above a blue planet. Keep the telescope aimed into deep space. Sunrise travels over amber windows and reaches the rim of the telescope. Hold as the planet slips lower in frame. The station stays rigid. One continuous wide shot, no sudden rotation.",
+        "promptTemplate": "Wide cinematic view of {{form}} in orbit above {{world}}. An open telescope points into black space. Amber sunlight glances off {{detail}} along the outer hull. Place the station in the upper left, the curved horizon low in frame and sparse stars beyond. Fictional spacecraft, no logos or text.",
+        "motionPromptTemplate": "Slow forward drift toward {{form}} above {{world}}. Keep the telescope aimed into deep space. Sunrise travels over {{detail}} and reaches the rim of the telescope. Hold as the planet slips lower in frame. The station stays rigid. One continuous wide shot, no sudden rotation.",
+        "steps": [
+          "Place a wide establishing image on the canvas. Separate the telescope silhouette from the planet.",
+          "Create a closer composition to the right. Repeat the station design and keep the sun on the same side.",
+          "Use the wide view to plan the start of the video. End the forward drift as light reaches the telescope rim."
+        ],
+        "check": "Check the station geometry and the direction of sunrise. Label realistic footage as a fictional AI visualization.",
+        "alt": "Fictional ring station above a blue planet"
+      }
+    }
+  },
+  "zh": {
+    "seo": {
+      "title": "FrameTango ｜ AI 图像与视频创作画布",
+      "description": "在同一张无限画布上编排分镜、生成 AI 图像，设计视频镜头的运动。探索产品短片、夜景叙事和微缩世界的创作提示词。",
+      "ogTitle": "FrameTango ｜ 从第一张画面到最后一个镜头",
+      "ogDescription": "从琥珀色香水瓶到轨道观测站，探索六个创意方案，改写提示词，试出自己的画面。"
+    },
+    "nav": {
+      "work": "作品",
+      "templates": "模板",
+      "features": "画布能力",
+      "steps": "操作步骤",
+      "faq": "常见问题",
+      "signIn": "登录",
+      "guide": "访客指南"
+    },
+    "hero": {
+      "eyebrow": "FrameTango · AI 图像与视频工作室",
+      "title": "从一个想法到一组镜头，都在同一张无限画布上。",
+      "subtitle": "用一张图定下影调，排出分镜，再设计每个镜头怎么动。",
+      "primaryCta": "浏览模板",
+      "secondaryCta": "查看操作步骤",
+      "canvasCta": "打开画布"
+    },
+    "featuresTitle": "镜头里的细节，由你来定",
+    "features": [
+      {
+        "title": "试出合适的光",
+        "body": "写下主体、镜头和布光。把柔和的反光和利落的金色轮廓光放在一起，看看哪种更衬主体。"
+      },
+      {
+        "title": "看分镜是否连贯",
+        "body": "在画布上按剧情排列画面。从全景切到特写，看看观众的视线会落在哪里。"
+      },
+      {
+        "title": "设计镜头运动",
+        "body": "给视频写一段运镜，再定好落点。试着缓慢推近，在最值得看的细节上停住。"
+      }
+    ],
+    "stepsTitle": "从创意到动态镜头",
+    "steps": [
+      {
+        "title": "选一个场景",
+        "body": "打开模板，先改一个看得见的细节，比如玻璃的颜色，或车窗外的天气。"
+      },
+      {
+        "title": "做出关键帧",
+        "body": "登录并创建画布副本。确认图片节点设置后生成静帧，检查画面构图。"
+      },
+      {
+        "title": "让画面动起来",
+        "body": "在视频节点使用动态提示词。若模型支持首帧，可加入选好的静帧。对照分镜检查生成的片段。"
+      }
+    ],
+    "gallery": {
+      "title": "六个场景，六种用光",
+      "subtitle": "跟着一束光，从香水瓶的边缘，穿过夜车的玻璃，一路看到太空。",
+      "cta": "查看模板",
+      "label": "创意习作",
+      "aiLabel": "AI 生成画面",
+      "train": {
+        "id": "coast",
+        "title": "夜行海岸线",
+        "category": "夜车分镜 · 外景",
+        "alt": "深蓝暮色中，一列夜车沿着山地海岸的弯道驶来",
+        "caption": "夜车沿山地海岸行驶，车灯勾勒出铁轨的弧线。",
+        "variables": [
+          {
+            "key": "light",
+            "label": "时段",
+            "value": "蓝调暮色",
+            "example": "黎明微光"
+          },
+          {
+            "key": "track",
+            "label": "铁轨走向",
+            "value": "一段大弯道",
+            "example": "一座狭长的高架桥"
+          }
+        ],
+        "promptTemplate": "{{light}}中，夜车沿山地海岸的{{track}}驶来。外景远景，暖色车灯照着钢轨，下方是幽暗的海面。电影构图，画面无文字。",
+        "motionPromptTemplate": "{{light}}中，从海岸一侧跟拍夜车驶入{{track}}。保持山脊稳定，让车灯扫过铁轨。远景一镜到底。",
+        "steps": [
+          "让海岸线衬托列车全貌。",
+          "在车头行进方向留出画面空间。",
+          "用视频提示词表现平稳跟拍。"
+        ],
+        "check": "检查转弯时铁轨走向与车厢间距是否连贯。"
+      }
+    },
+    "templatesTitle": "选一个镜头开始",
+    "templatesIntro": "修改场景细节，复制图像与视频提示词。登录后即可把两段提示词保存到相连的画布节点。",
+    "ui": {
+      "variables": "场景细节",
+      "prompt": "图片提示词",
+      "motionPrompt": "动态提示词",
+      "steps": "画布操作",
+      "copyPrompt": "复制图片提示词",
+      "copyMotion": "复制动态提示词",
+      "copied": "已复制",
+      "copyError": "请选中提示词，手动复制。",
+      "reset": "恢复默认值",
+      "close": "关闭",
+      "check": "检查重点",
+      "back": "全部模板"
+    },
+    "guide": {
+      "title": "第一次来？",
+      "body": "从《暗夜琥珀》开始。把玻璃从琥珀色换成钴蓝色，对照两版提示词。保持布光不变，看看瓶身颜色怎么影响画面。",
+      "cta": "查看香水模板",
+      "access": "如果打开画布时需要登录，请使用已有账号。你也可以留在这里继续查看提示词。",
+      "beforeRun": "生成前请核对模型、参数和可能消耗的积分。只使用已获授权的参考素材。"
+    },
+    "faqTitle": "开始创作前，你可能想知道",
+    "faq": [
+      {
+        "q": "打开模板能看到什么？",
+        "a": "你可以查看创意思路、可修改的场景细节、图片和动态提示词，以及分镜在画布上的摆放步骤。查看模板不会启动生成任务。"
+      },
+      {
+        "q": "没有参考图也能开始吗？",
+        "a": "可以从图片提示词开始。如果有自己的参考图，请确认有权使用，并选择支持参考图的模型。"
+      },
+      {
+        "q": "怎样让不同镜头看起来连贯？",
+        "a": "在各条提示词中沿用相同的主体描述、光线方向和配色。逐镜检查外形、反光和运动方向，生成结果可能有差异。"
+      },
+      {
+        "q": "视频模型没有首帧选项怎么办？",
+        "a": "如果模型支持文字生成视频，可以直接使用动态提示词。否则请选择支持所需输入方式的模型。各模型的可选项会有差异。"
+      },
+      {
+        "q": "生成的镜头能用于广告吗？",
+        "a": "请先核对所用模型和素材的授权条款。发布前检查产品细节、商标使用和适用的 AI 内容标识要求。"
+      }
+    ],
+    "footer": {
+      "line": "FrameTango · AI 图像与视频创作画布",
+      "cta": "浏览模板",
+      "top": "返回顶部"
+    },
+    "templates": {
+      "amber": {
+        "id": "amber",
+        "title": "暗夜琥珀",
+        "category": "香水短片",
+        "caption": "一线金光勾出香水瓶的肩部，影棚隐入黑暗。",
+        "variables": [
+          {
+            "key": "glass",
+            "label": "玻璃颜色",
+            "value": "琥珀色",
+            "example": "钴蓝色"
+          },
+          {
+            "key": "cap",
+            "label": "瓶盖材质",
+            "value": "拉丝黄铜",
+            "example": "黑陶瓷"
+          },
+          {
+            "key": "base",
+            "label": "台面",
+            "value": "黑色水镜",
+            "example": "烟灰色玻璃"
+          }
+        ],
+        "prompt": "拍摄一只长方形的琥珀色玻璃香水瓶，配拉丝黄铜瓶盖，放在黑色水镜台面上。低机位斜侧拍摄，85 毫米镜头，黑色影棚背景。从左后方打一条窄金光，照出厚实的玻璃瓶底。画面右侧三分之一留暗，不加标签和文字。",
+        "motionPrompt": "一镜到底的产品镜头。暗色影棚中，长方形的琥珀色玻璃香水瓶配拉丝黄铜瓶盖，立在黑色水镜台面上。固定机位，让一道窄金色反光从左侧瓶肩扫过正面边缘，最后收成一线轮廓光。瓶身和瓶盖保持静止。",
+        "promptTemplate": "拍摄一只长方形的{{glass}}玻璃香水瓶，配{{cap}}瓶盖，放在{{base}}台面上。低机位斜侧拍摄，85 毫米镜头，黑色影棚背景。从左后方打一条窄金光，照出厚实的玻璃瓶底。画面右侧三分之一留暗，不加标签和文字。",
+        "motionPromptTemplate": "一镜到底的产品镜头。暗色影棚中，长方形的{{glass}}玻璃香水瓶配{{cap}}瓶盖，立在{{base}}台面上。固定机位，让一道窄金色反光从左侧瓶肩扫过正面边缘，最后收成一线轮廓光。瓶身和瓶盖保持静止。",
+        "steps": [
+          "把产品静帧放在画布左侧，检查暗背景下的瓶身轮廓。",
+          "在旁边另做一张，只换玻璃颜色，保留瓶盖、台面和布光。",
+          "在选中的静帧旁放置视频节点，只让光线移动。"
+        ],
+        "check": "观察瓶盖和瓶底，反光扫过时外形应保持稳定。",
+        "alt": "暗色镜面上的琥珀色香水瓶"
+      },
+      "train": {
+        "id": "train",
+        "title": "末班站台",
+        "category": "夜车分镜",
+        "caption": "阅读灯照亮窗边空着的深蓝座椅，雨痕留在玻璃上。",
+        "variables": [
+          {
+            "key": "view",
+            "label": "景别",
+            "value": "沿过道望去的全景",
+            "example": "阅读灯特写"
+          },
+          {
+            "key": "seat",
+            "label": "座椅面料",
+            "value": "午夜蓝天鹅绒",
+            "example": "苔绿色羊毛"
+          },
+          {
+            "key": "weather",
+            "label": "车窗细节",
+            "value": "雨痕",
+            "example": "一层薄霜"
+          }
+        ],
+        "prompt": "夜车车厢内的单幅电影分镜，沿过道望去的全景。空着的午夜蓝天鹅绒座椅靠窗，车窗上有雨痕。黄铜阅读灯照亮木桌，窗外是月光下的湖泊和山脊。冷色暗部，细腻胶片颗粒，画面中不出现文字。",
+        "motionPrompt": "夜车镜头以沿过道望去的全景开场。前景是午夜蓝天鹅绒座椅，车窗上有雨痕。机位随车厢一起移动。暖光从右向左掠过木桌，逐渐退去。最后停在阅读灯的微光中，全程不切镜。",
+        "promptTemplate": "夜车车厢内的单幅电影分镜，{{view}}。空着的{{seat}}座椅靠窗，车窗上有{{weather}}。黄铜阅读灯照亮木桌，窗外是月光下的湖泊和山脊。冷色暗部，细腻胶片颗粒，画面中不出现文字。",
+        "motionPromptTemplate": "夜车镜头以{{view}}开场。前景是{{seat}}座椅，车窗上有{{weather}}。机位随车厢一起移动。暖光从右向左掠过木桌，逐渐退去。最后停在阅读灯的微光中，全程不切镜。",
+        "steps": [
+          "分别建立过道全景、座椅侧景和阅读灯特写三个图片节点，只改景别。",
+          "按顺序从左向右排列，注意保持车窗方向一致。",
+          "用视频节点表现灯光掠过桌面的过程。"
+        ],
+        "check": "逐镜核对窗外光线移动的方向。",
+        "alt": "金色灯光照亮深蓝座椅的空车厢"
+      },
+      "paper": {
+        "id": "paper",
+        "title": "层纸山谷",
+        "category": "纸艺微缩景观",
+        "caption": "一条折出的河流消失在剪纸山脊间，层层投影让纸片之间的距离清晰可见。",
+        "variables": [
+          {
+            "key": "paper",
+            "label": "纸材",
+            "value": "暖白色与深褐色棉纸",
+            "example": "炭黑色牛皮纸"
+          },
+          {
+            "key": "landmark",
+            "label": "地标",
+            "value": "一座折纸拱桥",
+            "example": "一扇纸拱门"
+          },
+          {
+            "key": "river",
+            "label": "河面材质",
+            "value": "金箔",
+            "example": "铜箔"
+          }
+        ],
+        "prompt": "桌面微缩山谷，用暖白色与深褐色棉纸逐层剪出，蜿蜒的金箔河面上方有一座折纸拱桥。小角度俯拍，保留纤维和手剪边缘。暖色侧光从右侧照入，纸层间投下深暗阴影。前景用深色纸松树框景，不加文字。",
+        "motionPrompt": "镜头沿暖白色与深褐色棉纸制成的微缩山谷缓慢向右横移。前景纸松树向左掠过，速度快于远山。金箔河面上方逐渐露出一座折纸拱桥，当它来到画面中央时停住。暖色侧光，纸层保持挺括，一镜到底。",
+        "promptTemplate": "桌面微缩山谷，用{{paper}}逐层剪出，蜿蜒的{{river}}河面上方有{{landmark}}。小角度俯拍，保留纤维和手剪边缘。暖色侧光从右侧照入，纸层间投下深暗阴影。前景用深色纸松树框景，不加文字。",
+        "motionPromptTemplate": "镜头沿{{paper}}制成的微缩山谷缓慢向右横移。前景纸松树向左掠过，速度快于远山。{{river}}河面上方逐渐露出{{landmark}}，当它来到画面中央时停住。暖色侧光，纸层保持挺括，一镜到底。",
+        "steps": [
+          "把山谷静帧放上画布，检查树木、地标和远山之间是否留出空间。",
+          "另做一张透过树木能看到地标的构图，放在右侧作为尾帧参考。",
+          "在视频节点中描述横移镜头，将片尾画面与右侧参考图对照。"
+        ],
+        "check": "近处树木应比远山移动得快，注意纸边是否弯曲或融化。",
+        "alt": "金色溪流上方的折纸桥"
+      },
+      "sneaker": {
+        "id": "sneaker",
+        "title": "起跑线",
+        "category": "运动鞋广告",
+        "caption": "低机位下，鞋底边缘像一道地平线。暖光掠过，鞋面的纹理逐渐清晰。",
+        "variables": [
+          {
+            "key": "upper",
+            "label": "鞋面",
+            "value": "石墨灰针织",
+            "example": "沙色麂皮"
+          },
+          {
+            "key": "accent",
+            "label": "点缀色",
+            "value": "炭黑色",
+            "example": "电光蓝色"
+          },
+          {
+            "key": "surface",
+            "label": "地面",
+            "value": "黑色石台",
+            "example": "深色拉丝金属"
+          }
+        ],
+        "prompt": "单只无品牌运动鞋悬浮在黑色石台上方，石墨灰针织鞋面、炭黑色鞋带、半透明琥珀色缓震鞋底，鞋头朝右上方。暗色影棚，暖色逆光照出鞋底纹路，展示完整侧面，不加文字。",
+        "motionPrompt": "单只运动鞋悬浮在黑色石台上方。沿着半透明琥珀色鞋底从鞋跟向鞋头移动，抬升至石墨灰针织鞋面，停在炭黑色鞋带处。条形灯光掠过鞋面纹理，鞋子保持静止。",
+        "promptTemplate": "单只无品牌运动鞋悬浮在{{surface}}上方，{{upper}}鞋面、{{accent}}鞋带、半透明琥珀色缓震鞋底，鞋头朝右上方。暗色影棚，暖色逆光照出鞋底纹路，展示完整侧面，不加文字。",
+        "motionPromptTemplate": "单只运动鞋悬浮在{{surface}}上方。沿着半透明琥珀色鞋底从鞋跟向鞋头移动，抬升至{{upper}}鞋面，停在{{accent}}鞋带处。条形灯光掠过鞋面纹理，鞋子保持静止。",
+        "steps": [
+          "先在图片节点生成鞋的侧面全貌，让整条鞋底入画。",
+          "在旁边放一张特写，沿用材质和鞋带颜色，聚焦鞋带孔周围的缝线。",
+          "用动态提示词生成跟拍镜头，对照特写核对片尾的鞋带细节。"
+        ],
+        "check": "用于广告前，请对照实物核对鞋带孔、缝线和鞋底。",
+        "alt": "琥珀色鞋底发光的深色跑鞋"
+      },
+      "botanical": {
+        "id": "botanical",
+        "title": "破晓露珠",
+        "category": "植物微距",
+        "caption": "水珠在层叠的铜棕色大丽花花瓣上闪光。",
+        "variables": [
+          {
+            "key": "flower",
+            "label": "花朵",
+            "value": "一朵铜棕色大丽花",
+            "example": "一朵象牙色牡丹"
+          },
+          {
+            "key": "drop",
+            "label": "水珠",
+            "value": "一颗浑圆的露珠",
+            "example": "一颗椭圆的小雨滴"
+          },
+          {
+            "key": "light",
+            "label": "逆光颜色",
+            "value": "蜜金色",
+            "example": "浅桃色"
+          }
+        ],
+        "prompt": "微距拍摄一朵铜棕色大丽花，深黑影棚背景。前景花瓣上有一颗浑圆的露珠。用蜜金色逆光勾勒层叠的花瓣，焦点落在水珠边缘，保留细腻花纹。",
+        "motionPrompt": "固定机位微距拍摄一朵铜棕色大丽花。花瓣上有一颗浑圆的露珠，保持蜜金色逆光，焦点从水珠边缘移向花瓣纹理，随后停住。花朵与水珠保持静止。",
+        "promptTemplate": "微距拍摄{{flower}}，深黑影棚背景。前景花瓣上有{{drop}}。用{{light}}逆光勾勒层叠的花瓣，焦点落在水珠边缘，保留细腻花纹。",
+        "motionPromptTemplate": "固定机位微距拍摄{{flower}}。花瓣上有{{drop}}，保持{{light}}逆光，焦点从水珠边缘移向花瓣纹理，随后停住。花朵与水珠保持静止。",
+        "steps": [
+          "先做一张对焦在水珠亮边的静帧。",
+          "保持水珠位置不变，另做一张对焦花瓣纹理的静帧。",
+          "在视频节点中写明焦点移动的起点和终点，对照下方静帧检查收尾。"
+        ],
+        "check": "只有焦点移动，检查水珠大小和花瓣位置。",
+        "alt": "铜色大丽花上的露珠"
+      },
+      "orbital": {
+        "id": "orbital",
+        "title": "轨道初光",
+        "category": "科幻概念镜头",
+        "caption": "日光勾勒出蓝色行星上空虚构空间站的边缘。",
+        "variables": [
+          {
+            "key": "form",
+            "label": "观测站造型",
+            "value": "一座环形观测站",
+            "example": "一座圆柱形观测站"
+          },
+          {
+            "key": "world",
+            "label": "行星",
+            "value": "一颗蓝色行星",
+            "example": "一颗铁锈色行星"
+          },
+          {
+            "key": "detail",
+            "label": "表面细节",
+            "value": "琥珀色舷窗",
+            "example": "白色陶瓷面板"
+          }
+        ],
+        "prompt": "电影感远景，一颗蓝色行星上空的轨道上有一座环形观测站。敞开的望远镜指向深空，外壳上的琥珀色舷窗映出琥珀色阳光。观测站位于左上方，弧形地平线压低，远处星光稀疏。虚构航天器，不加标志和文字。",
+        "motionPrompt": "镜头在一颗蓝色行星上空缓慢向前漂移，逐渐靠近一座环形观测站。望远镜始终指向深空。初升的日光扫过琥珀色舷窗，照亮镜筒边沿。行星在画面中缓缓下移，镜头停住。观测站结构保持稳定，连续远景，不突然旋转。",
+        "promptTemplate": "电影感远景，{{world}}上空的轨道上有{{form}}。敞开的望远镜指向深空，外壳上的{{detail}}映出琥珀色阳光。观测站位于左上方，弧形地平线压低，远处星光稀疏。虚构航天器，不加标志和文字。",
+        "motionPromptTemplate": "镜头在{{world}}上空缓慢向前漂移，逐渐靠近{{form}}。望远镜始终指向深空。初升的日光扫过{{detail}}，照亮镜筒边沿。行星在画面中缓缓下移，镜头停住。观测站结构保持稳定，连续远景，不突然旋转。",
+        "steps": [
+          "先把交代环境的远景放在画布上，让望远镜的剪影与行星分开。",
+          "在右侧做一张更近的构图，沿用观测站造型和太阳方位。",
+          "以远景规划视频开场，让镜头在阳光照到镜筒边缘时停止前移。"
+        ],
+        "check": "核对观测站结构和日出方向。拟真画面请标明为 AI 生成的虚构场景。",
+        "alt": "蓝色行星上空的虚构环形空间站"
+      }
+    }
+  }
+}

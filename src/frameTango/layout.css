@@ -23,3 +23,27 @@ html[lang="en"] .ft-console aside a svg { flex-shrink: 0; }
 .ft-login .btn-primary { color: #171717; }
 .ft-login button.text-primary-600 { color: #854d0e; }
 .dark .ft-login button.text-primary-600 { color: #facc15; }
+
+.ft-studio, .ft-entry {
+  --gold: #f9c272;
+  --rule: #ffffff24;
+  --muted: #b8b5b0;
+  background: #0c0c0b;
+  color: #fcf9f3;
+  font: 15px/1.55 system-ui, sans-serif;
+  min-height: 100vh;
+  color-scheme: dark;
+}
+.ft-entry .ft-login .card { background: #191917; border: 1px solid var(--rule); border-radius: 20px; }
+.ft-entry .ft-login :is(h2,label,.input) { color: white; }
+.ft-entry .ft-login .input { background: #0c0c0b; border: 1px solid #555; font-size: 16px; }
+.ft-entry .ft-login p { color: var(--muted); }
+.ft-entry .ft-login .btn-primary { background: var(--gold); color: #14120d; }
+.ft-entry .ft-login a { color: var(--gold); }
+
+.ft-entry .ft-login [role="alert"] button { color: var(--gold); text-decoration: underline; }
+@media (max-width: 400px) {
+  .ft-entry { padding-block: 18px; }
+  .ft-entry .ft-login .card { padding: 20px; }
+  .ft-entry .ft-login input::placeholder { font-size: 14px; }
+}

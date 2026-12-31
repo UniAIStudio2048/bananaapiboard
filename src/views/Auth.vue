@@ -1,5 +1,5 @@
 <script setup>
-import { t as translateUi } from '@/i18n'
+import { currentLanguage, t as translateUi } from '@/i18n'
 
 import { watch, ref, onMounted, computed } from 'vue'
 import PhoneAuthForm from '@/components/auth/PhoneAuthForm.vue'
@@ -21,7 +21,10 @@ const router = useRouter()
 const params = new URLSearchParams(location.search)
 const inviteCodeFromUrl = params.get('invite') || params.get('code') || ''
 // 如果 URL 中有邀请码，默认显示注册页面
-const mode = ref(inviteCodeFromUrl ? 'register' : 'login')
+const frameSite = import.meta.env?.VITE_FRAMETANGO === '1'
+const fromPreview = frameSite && history.state?.ftPreview === true
+const guestReturn = /^\/\?scene=[a-z]+$/.test(params.get('redirect')) ? params.get('redirect') : '/#templates'
+const mode = ref(!frameSite && inviteCodeFromUrl ? 'register' : 'login')
 const inviteCode = ref(inviteCodeFromUrl) // 改为响应式，可以手动输入
 const tenantConfigVersion = useTenantConfigVersion()
 const inviteRewardAfterFirstPayment = computed(() => { void tenantConfigVersion.value; return isInviteRewardAfterFirstPayment() })
@@ -201,6 +204,7 @@ async function resetPassword() {
 }
 
 onMounted(() => {
+  if (frameSite) return
   loadInviteRewards()
   loadEmailConfig()
 })
@@ -310,22 +314,35 @@ async function submit() {
     loading.value = false
   }
 }
-const { policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries } = useSmsAuth(mode, resetMode)
+const { options: authOptions, policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries } = useSmsAuth(mode, resetMode)
 watch(policy, current => { emailConfig.value.require_email_verification = current.registration_mode === 'email' })
+if (frameSite) watch(policy, current => {
+  if (!current.registration_enabled) {
+    mode.value = 'login'
+    return
+  }
+  if (inviteCodeFromUrl) mode.value = 'register'
+  loadInviteRewards()
+  if (current.registration_mode === 'email') loadEmailConfig()
+}, { once: true })
 function handleSmsAuthenticated() {
   const redirect = new URLSearchParams(location.search).get('redirect') || (mode.value === 'register' ? '/canvas' : '/')
+  if (fromPreview) return location.replace(guestReturn)
   location.href = /^\/(?![\/\\])/.test(redirect) && !/[\r\n\t]/.test(redirect) ? redirect : '/'
 }
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+  <div :class="{ 'ft-entry': $frameTango }" class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
     <div class="max-w-md w-full ft-login">
-      <div v-if="$frameTango" class="mb-4 text-center"><FrameLanguage /></div>
+      <div v-if="$frameTango" class="mb-6 flex items-center justify-between">
+        <RouterLink to="/" class="font-semibold">← FrameTango</RouterLink>
+        <FrameLanguage />
+      </div>
       <!-- Logo -->
       <div class="text-center mb-8">
-        <div class="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-primary-500 to-primary-600 rounded-2xl flex items-center justify-center shadow-lg">
-          <span class="text-slate-900 font-bold text-xl">{{ $frameTango ? 'FT' : 'AI' }}</span>
+        <div v-if="!$frameTango" class="w-16 h-16 mx-auto mb-4 bg-gradient-to-br from-primary-500 to-primary-600 rounded-2xl flex items-center justify-center shadow-lg">
+          <span class="text-slate-900 font-bold text-xl">AI</span>
         </div>
         <h2 class="text-3xl font-bold text-slate-900 dark:text-white">
           {{ mode === 'register' ? translateUi('uiMessages.m733dee6d8897') : translateUi('auth.welcomeBack') }}
@@ -338,7 +355,7 @@ function handleSmsAuthenticated() {
       <!-- 登录/注册卡片 -->
       <div class="card p-8">
         <!-- 模式切换 -->
-        <div v-if="!resetMode && (!$frameTango || policy.registration_enabled)" class="flex space-x-2 mb-8 bg-slate-100 dark:bg-dark-600 rounded-lg p-1">
+        <div v-if="!resetMode && (!$frameTango || authOptions.register)" class="flex space-x-2 mb-8 bg-slate-100 dark:bg-dark-600 rounded-lg p-1">
           <button 
             @click="mode = 'login'"
             class="flex-1 py-2 px-4 rounded-md font-medium transition-all duration-200"
@@ -349,7 +366,7 @@ function handleSmsAuthenticated() {
             {{ translateUi('nav.login') }}
           </button>
           <button 
-            v-if="policy.registration_enabled" @click="trackSignup('register_click'); mode = 'register'"
+            v-if="authOptions.register" @click="trackSignup('register_click'); mode = 'register'"
             class="flex-1 py-2 px-4 rounded-md font-medium transition-all duration-200"
             :class="mode === 'register' 
               ? 'bg-white dark:bg-dark-700 text-primary-600 dark:text-primary-400 shadow-sm' 
@@ -367,9 +384,9 @@ function handleSmsAuthenticated() {
           </p>
         </div>
 
-        <WechatLoginButton v-if="mode === 'login' && !resetMode" />
-        <div v-if="showSmsMethod" class="text-sm text-blue-500 mb-4"><button type="button" @click="smsLogin = !smsLogin">{{ smsLogin ? (resetMode ? copy.emailRetrieve : copy.passwordLogin) : (resetMode ? copy.retrieve : copy.login) }}</button></div>
-        <p v-if="policyError" role="alert">{{ copy.loadError }} <button type="button" @click="loadAuthPolicy">{{ copy.retry }}</button></p>
+        <WechatLoginButton v-if="!$frameTango && mode === 'login' && !resetMode" />
+        <div v-if="showSmsMethod && (!$frameTango || !resetMode)" class="text-sm text-blue-500 mb-4"><button type="button" @click="smsLogin = !smsLogin">{{ smsLogin ? (resetMode ? copy.emailRetrieve : copy.passwordLogin) : (resetMode ? copy.retrieve : copy.login) }}</button></div>
+        <p v-if="policyError" role="alert" :class="{ 'mb-5': $frameTango }">{{ copy.loadError }} <button type="button" @click="loadAuthPolicy">{{ copy.retry }}</button></p>
         <p v-if="policyLoading && mode === 'register'" role="status">{{ copy.loading }}</p>
         <template v-else-if="policyError && mode === 'register'"></template>
         <p v-else-if="mode === 'register' && !policy.registration_enabled" role="status">{{ copy.closed }}</p>
@@ -446,14 +463,14 @@ function handleSmsAuthenticated() {
               v-model="account" 
               type="text" 
               class="input"
-              :placeholder="mode === 'login' && !resetMode ? copy.loginAccountPlaceholder : translateUi('uiMessages.m28f9afcc275a')"
+              :placeholder="mode === 'login' && !resetMode ? ($frameTango ? translateUi('auth.emailOrUsername') : copy.loginAccountPlaceholder) : translateUi('uiMessages.m28f9afcc275a')"
               required
             />
           </div>
 
           <div v-if="!resetMode">
             <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              {{ translateUi('uiMessages.mdcb0e6666186') }}
+              {{ $frameTango ? copy.password : translateUi('uiMessages.mdcb0e6666186') }}
             </label>
             <input 
               v-model="password" 
@@ -559,9 +576,9 @@ function handleSmsAuthenticated() {
           <!-- 忘记密码/返回登录 -->
           <div class="text-center">
             <button
-              v-if="!resetMode && mode === 'login'"
+              v-if="authOptions.recover && !resetMode && mode === 'login'"
               type="button"
-              @click="resetMode = true"
+              @click="resetMode = true; smsLogin = $frameTango"
               class="text-sm text-primary-600 dark:text-primary-400 hover:underline"
             >
               {{ translateUi('uiMessages.m1d02d7f1c5c4') }}
@@ -612,7 +629,11 @@ function handleSmsAuthenticated() {
       </div>
 
       <!-- 功能介绍 -->
-      <div class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div v-if="$frameTango" class="text-center mt-6">
+        <p v-if="!policyLoading && !policyError && !policy.registration_enabled">{{ copy.closed }}</p>
+        <a :href="guestReturn" class="underline" @click.prevent="fromPreview ? router.back() : router.replace(guestReturn)">{{ currentLanguage === 'zh-CN' ? '访客预览模板' : 'Preview templates as a guest' }}</a>
+      </div>
+      <div v-else class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div class="text-center">
           <div class="w-12 h-12 mx-auto mb-3 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center">
             <span class="text-white text-xl">🎨</span>

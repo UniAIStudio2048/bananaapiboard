@@ -1,3 +1,5 @@
+import { guides } from '../src/frameTango/guides.js'
+import copy from '../src/frameTango/copy.json' with { type: 'json' }
 import { parse } from '@vue/compiler-sfc'
 import { parse as javascript, parseExpression } from '@babel/parser'
 
@@ -213,16 +215,37 @@ export function frameTango(app) {
   return {
     name: 'frametango-localized-views',
     enforce: 'pre',
+    generateBundle() {
+      if (app !== 'bananaapiboard') return
+      const origin = 'https://frametango.com'
+      const pages = ['/', '/docs', '/pricing', '/community/templates', '/community/tvshow', ...guides.map(g => '/guide/' + g.slug)]
+      this.emitFile({
+        type: 'asset', fileName: 'robots.txt',
+        source: 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth\nDisallow: /canvas\nDisallow: /user\nSitemap: ' + origin + '/sitemap.xml\n'
+      })
+      this.emitFile({
+        type: 'asset', fileName: 'sitemap.xml',
+        source: '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+          pages.map(path => '  <url><loc>' + origin + path + '</loc></url>').join('\n') + '\n</urlset>\n'
+      })
+    },
     transformIndexHtml(html) {
+      if (app === 'bananaapiboard') {
+        const { seo } = copy.en
+        html = html.replace('</head>', `<meta property="og:title" content="${seo.ogTitle}">
+    <meta property="og:description" content="${seo.ogDescription}">
+    <meta name="theme-color" content="#0c0c0b">
+  </head>`)
+      }
       const title = {
-        bananaapiboard: 'FrameTango',
+        bananaapiboard: copy.en.seo.title,
         bananatenantadmin: 'Platform administration - FrameTango',
         bananatenantmanager: 'Tenant console - FrameTango',
       }[app]
       return html
         .replace('<html lang="zh-CN">', '<html lang="en">')
         .replace(/<title>[^<]*<\/title>/, '<title>' + title + '</title>')
-        .replace('AI 图片/视频生成平台', 'Create AI images and video with FrameTango')
+        .replace('AI 图片/视频生成平台', copy.en.seo.description)
         .replace("content: '加载中...'", "content: 'Loading…'")
     },
     transform(src, id) {

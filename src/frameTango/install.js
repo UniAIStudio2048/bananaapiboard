@@ -8,9 +8,23 @@ import FrameLanguage from './FrameLanguage.vue'
 import { language } from './language.js'
 import { ui, formatLabel } from './ui.js'
 import './layout.css'
+import { guides } from './guides.js'
 
 export function installFrameTango(app, router) {
   registerFrameTangoMessages(en, enLabels, zhLabels)
+  // Replace named public routes before the first navigation, only in the independent brand build.
+  const component = () => import('./FrameStudio.vue')
+  const meta = { frameStudio: true, requiresAuth: false }
+  for (const [name, path] of Object.entries({
+    landing: '/', community: '/community', communityTemplates: '/community/templates', communityTvShow: '/community/tvshow',
+    docs: '/docs', pricing: '/pricing'
+  })) router.addRoute({ name, path, component, meta })
+  for (const guide of guides) {
+    router.addRoute({ name: guide.slug, path: '/guide/' + guide.slug, component, meta: { ...meta, guide } })
+  }
+  router.addRoute({ path: '/guide/nano-banana-pro-4k-price', redirect: '/pricing' })
+  router.addRoute({ name: 'inspiration', path: '/inspiration', redirect: { name: 'communityTvShow', hash: '#showcase' } })
+  router.addRoute({ path: '/register', redirect: '/auth' })
   app.config.globalProperties.$frameTango = true
   app.component('FrameLanguage', FrameLanguage)
   app.config.globalProperties.$ftIcon = (icon, displayName) =>
@@ -23,8 +37,12 @@ export function installFrameTango(app, router) {
     const en = language.value === 'en'
     document.documentElement.lang = language.value
     const route = router.currentRoute.value
-    const title = route.name === 'landing'
-      ? (en ? 'Infinite canvas for AI images and video' : '无限画布 - AI 4K 高清生图、AI绘画与AI视频生成')
+    const title = route.meta.frameStudio
+      ? route.meta.guide?.[en ? 'en' : 'zh'][0] || ({
+          communityTemplates: en ? 'Template library' : '模板库',
+          communityTvShow: en ? 'Showcase' : '作品库',
+          pricing: en ? 'Pricing' : '价格', docs: en ? 'Canvas guides' : '画布指南'
+        })[route.name] || (en ? 'AI image and video canvas' : 'AI 图像与视频画布')
       : route.matched.at(-1)?.meta?.title
     setPageTitle(ui(title), 'FrameTango')
   }, { flush: 'post' })
