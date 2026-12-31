@@ -30,7 +30,9 @@ async function create() {
   if (saving.value) return
   if (!props.signedIn) {
     // Keep edits on the source history entry for Back, and across the hard reload after login.
-    const selection = { id: props.scene.id, edits: { ...edits.value }, lang: props.zh ? 'zh' : 'en' }
+    // Only overrides cross the language boundary. Untouched defaults follow the new locale.
+    const changes = props.scene.variables.filter(v => edits.value[v.key] !== v.value)
+    const selection = { id: props.scene.id, edits: Object.fromEntries(changes.map(v => [v.key, edits.value[v.key]])) }
     router.options.history.replace(router.currentRoute.value.fullPath, { ftScene: selection })
     try {
       sessionStorage.setItem('ft-scene', JSON.stringify(selection))

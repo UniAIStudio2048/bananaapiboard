@@ -115,13 +115,16 @@ function followRoute() {
     return
   }
   const previous = history.state?.ftScene
-  if (!signedIn.value && previous?.lang === lang.value) {
+  if (previous && (!signedIn.value || previous.id === route.query.scene)) {
     openScene(previous.id, previous.edits)
   } else if (studio.value && typeof route.query.scene === 'string') {
     let edits = {}
     try {
       const pending = JSON.parse(sessionStorage.getItem('ft-scene'))
-      if (pending?.id === route.query.scene && pending.lang === lang.value) edits = pending.edits
+      if (pending?.id === route.query.scene) {
+        edits = pending.edits
+        router.options.history.replace(route.fullPath, { ftScene: pending })
+      }
       sessionStorage.removeItem('ft-scene')
     } catch { /* Restoring a selection is optional. */ }
     openScene(route.query.scene, edits)

@@ -211,6 +211,38 @@ export function localizeComponent(src, file) {
   return { code: result, count: edits.length }
 }
 
+// Reproduce the site's pre-existing source customizations in the brand build only.
+// Accept an already branded checkout, but stop on drift instead of silently changing prices.
+function boardSource(source, file) {
+  function replaceOnce(plain, branded) {
+    const count = text => source.split(text).length - 1
+    if (count(plain) + count(branded) !== 1)
+      throw new Error('Unexpected FrameTango source in ' + file + ': ' + plain)
+    source = source.replace(plain, branded)
+  }
+  if (file === 'router/index.js') {
+    replaceOnce("isDefaultHomepage(to.path, getTenantId()) ? 'Nano Banana'", "isDefaultHomepage(to.path, getTenantId()) ? 'FrameTango'")
+  } else if (file === 'utils/defaultHomeContent.js') {
+    source = source.replaceAll('Nano Banana', 'FrameTango')
+  } else if (file === 'components/canvas/nodes/AudioNode.vue') {
+    // Only the finite USD branch of the RunningHub Suno 6 client estimate.
+    // The API computes the charge independently. Keep fallback points and Max/group rates intact.
+    replaceOnce('Math.ceil(usd * rate * 15) : Number(cost)', 'Math.ceil(usd * rate * 15) * 10 : Number(cost)')
+  } else {
+    const fields = {
+      'components/canvas/PackageModal.vue': ['pkg.price', 'card.amount'],
+      'components/canvas/UserProfilePanel.vue': ['pkg.price', 'card.amount', 'amount', 'selectedPackage.price'],
+      'views/Packages.vue': ['pkg.price', 'card.amount'],
+      'views/User.vue': ['card.amount'],
+    }[file]
+    for (const field of fields || []) {
+      const cents = '(' + field + ' / 100).toFixed'
+      replaceOnce(cents + '(0)', cents + '(2)')
+    }
+  }
+  return source
+}
+
 export function frameTango(app) {
   return {
     name: 'frametango-localized-views',
@@ -249,15 +281,11 @@ export function frameTango(app) {
         .replace("content: '加载中...'", "content: 'Loading…'")
     },
     transform(src, id) {
-      if (
-        !id.endsWith('.vue') ||
-        !id.includes('/src/') ||
-        id.includes('/node_modules/') ||
-        id.includes('/frameTango/')
-      )
-        return
-      const { code, count } = localizeComponent(src, app + '/src/' + id.split('/src/').at(-1))
-      if (count) return { code, map: null }
+      if (!/\.(vue|js)$/.test(id) || !id.includes('/src/') || id.includes('/node_modules/') || id.includes('/frameTango/')) return
+      const file = id.split('/src/').at(-1)
+      const source = app === 'bananaapiboard' ? boardSource(src, file) : src
+      const code = id.endsWith('.vue') ? localizeComponent(source, app + '/src/' + file).code : source
+      if (code !== src) return { code, map: null }
     },
   }
 }
