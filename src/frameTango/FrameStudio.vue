@@ -288,6 +288,8 @@ onUnmounted(() => {
         <RouterLink to="/docs">{{ docs }}</RouterLink>
         <RouterLink to="/pricing">{{ pricing }}</RouterLink>
         <RouterLink to="/#faq">{{ c.nav.faq }}</RouterLink>
+        <a :href="zh ? '/privacy#zh' : '/privacy'">{{ zh ? '隐私政策' : 'Privacy Policy' }}</a>
+        <a :href="zh ? '/terms#zh' : '/terms'">{{ zh ? '服务条款' : 'Terms of Service' }}</a>
         <a href="#top">{{ c.footer.top }}<ArrowUp/></a>
       </div>
       <div class="links"><RouterLink v-for="g in guides" :key="g.slug" :to="'/guide/' + g.slug">{{ g[lang][0] }}</RouterLink></div>

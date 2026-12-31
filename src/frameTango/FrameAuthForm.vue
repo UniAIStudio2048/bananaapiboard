@@ -169,6 +169,10 @@ async function submit(action, identity) {
 
 <template>
   <div class="frame-access">
+    <nav class="links" :aria-label="zh ? '政策与条款' : 'Policies'">
+      <a :href="zh ? '/privacy#zh' : '/privacy'" target="_blank" rel="noopener noreferrer">{{ zh ? '隐私政策' : 'Privacy Policy' }}</a>
+      <a :href="zh ? '/terms#zh' : '/terms'" target="_blank" rel="noopener noreferrer">{{ zh ? '服务条款' : 'Terms of Service' }}</a>
+    </nav>
     <div v-if="loading" role="status">{{ zh ? '正在加载登录方式…' : 'Loading sign-in options…' }}</div>
     <div v-else-if="failed || access.blocked" role="alert">
       {{ zh ? '登录配置或人机验证暂不可用，请稍后重试。' : 'Sign-in settings or human verification are unavailable. Try again shortly.' }}
@@ -176,6 +180,7 @@ async function submit(action, identity) {
     </div>
     <template v-else>
       <div v-if="login && access.google" class="space-y-3">
+        <p>{{ zh ? '我们使用 Google 账号标识和已验证的邮箱登录，绑定后会保存账号标识和邮箱。' : 'We use your Google ID and verified email to sign you in and keep both for linked accounts.' }}</p>
         <GoogleButton :key="googleAttempt" :client-id="policy.google_client_id" :busy="busy" @credential="submit('google', $event)" />
         <p>{{ access.auto ? (zh ? '首次通过 Google 验证将自动创建账号。' : 'Your first verified Google sign-in creates a FrameTango account.') : (zh ? '仅限已绑定 Google 的账号。' : 'For accounts already linked to Google.') }}</p>
         <div class="divider">{{ zh ? '或使用密码' : 'Or use a password' }}</div>
@@ -252,6 +257,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #f9c272; outline-
 .code-row, .links { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; justify-content: space-between; }
 .code-row label { flex: 1; }
 .code-row button { min-height: 45px; }
+.links a { color: #f9c272; text-decoration: underline; text-underline-offset: 3px; padding-block: 6px; }
+.links a:hover, .links a:focus-visible { color: white; }
 .links:empty { display: none; }
 [role="alert"] { color: #ffbdbd; }
 </style>

@@ -1,3 +1,4 @@
+import { legalPage } from './frameTangoLegal.mjs'
 import { guides } from '../src/frameTango/guides.js'
 import copy from '../src/frameTango/copy.json' with { type: 'json' }
 import { parse } from '@vue/compiler-sfc'
@@ -247,10 +248,26 @@ export function frameTango(app) {
   return {
     name: 'frametango-localized-views',
     enforce: 'pre',
+    configureServer(server) {
+      if (app !== 'bananaapiboard') return
+      server.middlewares.use((req, res, next) => {
+        const match = /^\/(privacy|terms)\/?$/.exec(req.url.split('?')[0])
+        if (!match) return next()
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.end(legalPage(match[1]))
+      })
+    },
     generateBundle() {
       if (app !== 'bananaapiboard') return
+      for (const page of ['privacy', 'terms']) {
+        const source = legalPage(page)
+        // Vite preview resolves /name.html, nginx resolves /name/index.html.
+        for (const fileName of [page + '.html', page + '/index.html']) {
+          this.emitFile({ type: 'asset', fileName, source })
+        }
+      }
       const origin = 'https://frametango.com'
-      const pages = ['/', '/docs', '/pricing', '/community/templates', '/community/tvshow', ...guides.map(g => '/guide/' + g.slug)]
+      const pages = ['/', '/docs', '/pricing', '/privacy', '/terms', '/community/templates', '/community/tvshow', ...guides.map(g => '/guide/' + g.slug)]
       this.emitFile({
         type: 'asset', fileName: 'robots.txt',
         source: 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth\nDisallow: /canvas\nDisallow: /user\nSitemap: ' + origin + '/sitemap.xml\n'
@@ -264,6 +281,15 @@ export function frameTango(app) {
     transformIndexHtml(html) {
       if (app === 'bananaapiboard') {
         const { seo } = copy.en
+        html = html.replace('</body>', `<noscript>
+    <main style="max-width:44rem;margin:auto;padding:3rem 6vw;line-height:1.7">
+      <h1 style="font-size:2rem;font-weight:650">FrameTango</h1>
+      <p style="margin:1rem 0">${seo.description}</p>
+      <nav style="text-decoration:underline"><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></nav>
+      <p lang="zh-CN" style="margin:2rem 0 1rem">${copy.zh.seo.description}</p>
+      <nav lang="zh-CN" style="text-decoration:underline"><a href="/privacy#zh">隐私政策</a> · <a href="/terms#zh">服务条款</a></nav>
+    </main>
+  </noscript></body>`)
         html = html.replace('</head>', `<meta property="og:title" content="${seo.ogTitle}">
     <meta property="og:description" content="${seo.ogDescription}">
     <meta name="theme-color" content="#0c0c0b">
