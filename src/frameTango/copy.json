@@ -109,7 +109,7 @@
       "title": "First time here?",
       "body": "Start with Amber After Dark. Change the glass from amber to cobalt blue and compare the two prompts. Keep the lighting the same to see how the color changes the shot.",
       "cta": "Explore the perfume template",
-      "access": "If the canvas asks you to sign in, use an existing account. You can keep reading the prompts here.",
+      "access": "Sign in to create your own canvas copy. You can preview the prompts as a guest.",
       "beforeRun": "Before you generate, check the selected model, settings and any credit cost. Use only references you have permission to use."
     },
     "faqTitle": "Questions before your first shot",
@@ -475,7 +475,7 @@
       "title": "第一次来？",
       "body": "从《暗夜琥珀》开始。把玻璃从琥珀色换成钴蓝色，对照两版提示词。保持布光不变，看看瓶身颜色怎么影响画面。",
       "cta": "查看香水模板",
-      "access": "如果打开画布时需要登录，请使用已有账号。你也可以留在这里继续查看提示词。",
+      "access": "登录后可创建画布副本。访客也可以在这里预览提示词。",
       "beforeRun": "生成前请核对模型、参数和可能消耗的积分。只使用已获授权的参考素材。"
     },
     "faqTitle": "开始创作前，你可能想知道",

@@ -24,6 +24,7 @@ const inviteCodeFromUrl = params.get('invite') || params.get('code') || ''
 const frameSite = import.meta.env?.VITE_FRAMETANGO === '1'
 const fromPreview = frameSite && history.state?.ftPreview === true
 const guestReturn = /^\/\?scene=[a-z]+$/.test(params.get('redirect')) ? params.get('redirect') : '/#templates'
+const frameMode = ref('login')
 const mode = ref(!frameSite && inviteCodeFromUrl ? 'register' : 'login')
 const inviteCode = ref(inviteCodeFromUrl) // 改为响应式，可以手动输入
 const tenantConfigVersion = useTenantConfigVersion()
@@ -316,17 +317,8 @@ async function submit() {
 }
 const { options: authOptions, policy, policyError, policyLoading, smsLogin, showSmsMethod, phoneFormMode, copy, loadAuthPolicy, backToPassword, loginCountry, loginCountries } = useSmsAuth(mode, resetMode)
 watch(policy, current => { emailConfig.value.require_email_verification = current.registration_mode === 'email' })
-if (frameSite) watch(policy, current => {
-  if (!current.registration_enabled) {
-    mode.value = 'login'
-    return
-  }
-  if (inviteCodeFromUrl) mode.value = 'register'
-  loadInviteRewards()
-  if (current.registration_mode === 'email') loadEmailConfig()
-}, { once: true })
 function handleSmsAuthenticated() {
-  const redirect = new URLSearchParams(location.search).get('redirect') || (mode.value === 'register' ? '/canvas' : '/')
+  const redirect = new URLSearchParams(location.search).get('redirect') || (mode.value === 'register' || frameMode.value === 'register' ? '/canvas' : '/')
   if (fromPreview) return location.replace(guestReturn)
   location.href = /^\/(?![\/\\])/.test(redirect) && !/[\r\n\t]/.test(redirect) ? redirect : '/'
 }
@@ -345,15 +337,19 @@ function handleSmsAuthenticated() {
           <span class="text-slate-900 font-bold text-xl">AI</span>
         </div>
         <h2 class="text-3xl font-bold text-slate-900 dark:text-white">
-          {{ mode === 'register' ? translateUi('uiMessages.m733dee6d8897') : translateUi('auth.welcomeBack') }}
+          {{ frameMode === 'reset_password' ? translateUi('uiMessages.mdd02b6d5deaa') : (mode === 'register' || frameMode === 'register') ? translateUi('uiMessages.m733dee6d8897') : translateUi('auth.welcomeBack') }}
         </h2>
-        <p class="mt-2 text-slate-600 dark:text-slate-400">
+        <p v-if="!$frameTango" class="mt-2 text-slate-600 dark:text-slate-400">
           {{ mode === 'register' ? translateUi('uiMessages.m912fa286e189') : translateUi('uiMessages.mb15b668261dd') }}
         </p>
       </div>
 
       <!-- 登录/注册卡片 -->
-      <div class="card p-8">
+      <div v-if="$frameTango" class="card p-8">
+        <component :is="'FrameAuthForm'" :access="authOptions" :policy="policy" :loading="policyLoading" :failed="policyError" :invite-code="inviteCode"
+          @mode="frameMode = $event" @reload="loadAuthPolicy" @authenticated="handleSmsAuthenticated" />
+      </div>
+      <div v-else class="card p-8">
         <!-- 模式切换 -->
         <div v-if="!resetMode && (!$frameTango || authOptions.register)" class="flex space-x-2 mb-8 bg-slate-100 dark:bg-dark-600 rounded-lg p-1">
           <button 

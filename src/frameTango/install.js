@@ -3,7 +3,7 @@ import en from '../i18n/locales/en.js'
 import enLabels from './en.json' with { type: 'json' }
 import zhLabels from './zh-CN.json' with { type: 'json' }
 import { setPageTitle } from '../utils/pageTitle.js'
-import { watchEffect } from 'vue'
+import { defineAsyncComponent, watchEffect } from 'vue'
 import FrameLanguage from './FrameLanguage.vue'
 import { language } from './language.js'
 import { ui, formatLabel } from './ui.js'
@@ -27,6 +27,7 @@ export function installFrameTango(app, router) {
   router.addRoute({ path: '/register', redirect: '/auth' })
   app.config.globalProperties.$frameTango = true
   app.component('FrameLanguage', FrameLanguage)
+  app.component('FrameAuthForm', defineAsyncComponent(() => import('./FrameAuthForm.vue')))
   app.config.globalProperties.$ftIcon = (icon, displayName) =>
     language.value === 'en' && /^\p{Script=Han}$/u.test(icon) && displayName?.startsWith(icon)
       ? ui(displayName).charAt(0) : icon

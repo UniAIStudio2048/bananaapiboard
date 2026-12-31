@@ -27,6 +27,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'login-success'])
 
 // 表单状态
+const frameMode = ref('login')
 const mode = ref('login') // 'login' | 'register'
 const resetMode = ref(false)
 const account = ref('')
@@ -74,6 +75,7 @@ const fullEmail = computed(() => {
 
 // 重置表单
 function resetForm() {
+  frameMode.value = 'login'
   account.value = ''
   nickname.value = ''
   password.value = ''
@@ -390,7 +392,7 @@ function handleSmsAuthenticated() { emit('login-success', mode.value === 'regist
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
             </button>
             <h2 id="ft-login-title" class="text-lg font-semibold text-white">
-              {{ resetMode ? translateUi('uiMessages.m06eb15b75f01') : (mode === 'login' ? translateUi('nav.login') : translateUi('nav.register')) }}
+              {{ resetMode || frameMode === 'reset_password' ? translateUi('uiMessages.m06eb15b75f01') : (mode === 'login' && frameMode === 'login' ? translateUi('nav.login') : translateUi('nav.register')) }}
             </h2>
           </div>
           <button
@@ -402,11 +404,15 @@ function handleSmsAuthenticated() { emit('login-success', mode.value === 'regist
           </button>
         </div>
 
-        <div :class="$frameTango ? 'ft-login px-5 py-4' : 'px-6 py-5'">
-          <div v-if="$frameTango" class="mb-4 text-center">
+        <div v-if="$frameTango" class="ft-login px-5 py-4">
+          <div class="mb-4 text-center">
             <FrameLanguage />
-            <p v-if="!policyLoading && !policyError && !authOptions.register" class="text-sm text-white/75 mt-3">{{ copy.closed }}</p>
+            <p v-if="!policyLoading && !policyError && !policy.registration_enabled" class="text-sm text-white/75 mt-3">{{ copy.closed }}</p>
           </div>
+          <component :is="'FrameAuthForm'" :access="authOptions" :policy="policy" :loading="policyLoading" :failed="policyError" :invite-code="inviteCode"
+            @mode="frameMode = $event" @reload="loadAuthPolicy" @authenticated="registered => { emit('login-success', registered); close() }" />
+        </div>
+        <div v-else class="px-6 py-5">
           <!-- Tab 切换（重置密码模式下隐藏） -->
           <div v-if="!resetMode && (!$frameTango || authOptions.register)" class="flex space-x-1 mb-6 bg-white/5 rounded-lg p-1">
             <button
