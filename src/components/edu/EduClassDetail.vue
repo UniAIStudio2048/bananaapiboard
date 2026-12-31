@@ -40,8 +40,7 @@ const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
   return q ? students.value.filter(item => item.username.toLowerCase().includes(q) || (item.email || '').toLowerCase().includes(q)) : students.value
 })
-const selectable = computed(() => filtered.value.filter(item => item.source !== 'registered'))
-const allSelected = computed(() => selectable.value.length > 0 && selectable.value.every(item => selected.value.includes(item.id)))
+const allSelected = computed(() => filtered.value.length > 0 && filtered.value.every(item => selected.value.includes(item.id)))
 const selectedNames = computed(() => students.value.filter(item => selected.value.includes(item.id)).map(item => item.username))
 const sourceLabels = { created: 'edu.sourceCreated', invited: 'edu.sourceInvited', registered: 'edu.sourceRegistered' }
 const removeLabels = { created: 'edu.confirmRemoveStudent', invited: 'edu.confirmRemoveStudent', registered: 'edu.confirmRemoveRegistered' }
@@ -70,7 +69,7 @@ async function load() {
   loading.value = true
   try {
     students.value = (await eduApi.students(props.classInfo.id)).students || []
-    selected.value = selected.value.filter(id => students.value.some(item => item.id === id && item.source !== 'registered'))
+    selected.value = selected.value.filter(id => students.value.some(item => item.id === id))
   } catch (e) { fail(e) } finally { loading.value = false }
 }
 
@@ -85,7 +84,7 @@ async function run(work, { refresh = true, keepOpen = false } = {}) {
 }
 
 function toggleAll() {
-  selected.value = allSelected.value ? selected.value.filter(id => !selectable.value.some(item => item.id === id)) : [...new Set([...selected.value, ...selectable.value.map(item => item.id)])]
+  selected.value = allSelected.value ? selected.value.filter(id => !filtered.value.some(item => item.id === id)) : [...new Set([...selected.value, ...filtered.value.map(item => item.id)])]
 }
 
 // ---- 班级 ----
@@ -296,7 +295,7 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
         <table class="edu-table">
           <thead>
             <tr>
-              <th><input type="checkbox" :checked="allSelected" :disabled="!selectable.length" :aria-label="translateUi('edu.selectAll')" @change="toggleAll" /></th>
+              <th><input type="checkbox" :checked="allSelected" :disabled="!filtered.length" :aria-label="translateUi('edu.selectAll')" @change="toggleAll" /></th>
               <th>{{ translateUi('edu.colStudent') }}</th>
               <th>{{ translateUi('edu.colSource') }}</th>
               <th>{{ translateUi('edu.colPoints') }}</th>
@@ -308,11 +307,11 @@ watch(() => props.classInfo.id, () => { selected.value = []; search.value = ''; 
           </thead>
           <tbody>
             <tr v-for="item in filtered" :key="item.id">
-              <td><input v-if="item.source !== 'registered'" v-model="selected" type="checkbox" :value="item.id" :aria-label="item.username" /></td>
+              <td><input v-model="selected" type="checkbox" :value="item.id" :aria-label="item.username" /></td>
               <td><div class="edu-name">{{ item.username }}</div><div class="edu-muted">{{ item.email }}</div></td>
               <td><span class="edu-tag">{{ translateUi(sourceLabels[item.source] || sourceLabels.created) }}</span></td>
               <td>{{ item.source === 'registered' ? '—' : points(item.subuser_points + item.points + item.package_points) }}</td>
-              <td>{{ item.source === 'registered' ? '—' : `${points(item.class_allocated)} / ${points(item.class_remaining)}` }}</td>
+              <td>{{ points(item.class_allocated) }} / {{ points(item.class_remaining) }}</td>
               <td><span class="edu-tag" :class="studentStatus(item).tone">{{ studentStatus(item).label }}</span></td>
               <td><span class="edu-student-remark" :title="item.remark_preview || item.remark || undefined">{{ item.remark_preview || item.remark || '—' }}</span></td>
               <td>
