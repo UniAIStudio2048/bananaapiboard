@@ -1,5 +1,13 @@
 {
   "packages.purchaseConfirmMsg": "确定购买 {name} 套餐吗？\n价格：USD {price}\n将获得：{points} 积分",
   "packages.insufficientBalance": "余额不足，当前余额 USD {current}，需要 USD {required}",
+  "signupSurvey.question": "你是从哪里了解到我们的？（选填）",
+  "signupSurvey.search": "搜索引擎",
+  "signupSurvey.douyin": "抖音",
+  "signupSurvey.xiaohongshu": "小红书",
+  "signupSurvey.bilibili": "B站",
+  "signupSurvey.xianyu": "闲鱼",
+  "signupSurvey.friend": "朋友推荐",
+  "signupSurvey.other": "其他",
   "voucher.balanceReceived": "获得 USD {0}"
 }
