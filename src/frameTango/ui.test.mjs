@@ -45,3 +45,12 @@ test('new secondary nodes use localized default labels without rewriting provide
   assert.equal(getTitle(false)('llm'), '节点')
   assert.match(src, /title: node.title \|\| getDefaultTitle\(node.type\)/)
 })
+
+test('authentication keeps the brand return without a guest template link', () => {
+  const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const page = read('../views/Auth.vue')
+  assert.match(page, /<RouterLink to="\/"[^>]*>← FrameTango<\/RouterLink>/)
+  for (const source of [page, read('./FrameAuthForm.vue'), read('../components/community/LoginModal.vue')]) {
+    assert.doesNotMatch(source, /:href="guestReturn"|访客预览模板|Preview templates as a guest/)
+  }
+})

@@ -1,12 +1,11 @@
 <script setup>
-import { currentLanguage, t as translateUi } from '@/i18n'
+import { t as translateUi } from '@/i18n'
 
 import { watch, ref, onMounted, computed } from 'vue'
 import PhoneAuthForm from '@/components/auth/PhoneAuthForm.vue'
 import WechatLoginButton from '@/components/auth/WechatLoginButton.vue'
 import PhoneCountrySelect from '@/components/auth/PhoneCountrySelect.vue'
 import { useSmsAuth } from '@/composables/useSmsAuth'
-import { useRouter } from 'vue-router'
 import { getTenantHeaders, getApiUrl, useTenantConfigVersion, isInviteRewardAfterFirstPayment } from '@/config/tenant'
 import { persistAuthSession } from '@/api/client'
 import { clearWorkflowSession } from '@/stores/canvas/workflowAutoSave'
@@ -17,7 +16,6 @@ import { submitSignup } from '@/utils/signupJourney'
 import { getSignupAttribution } from '@/utils/signupSource'
 import { completeSignupSurvey } from '@/utils/signupSurvey'
 
-const router = useRouter()
 const params = new URLSearchParams(location.search)
 const inviteCodeFromUrl = params.get('invite') || params.get('code') || ''
 // 如果 URL 中有邀请码，默认显示注册页面
@@ -625,10 +623,9 @@ function handleSmsAuthenticated() {
       </div>
 
       <!-- 功能介绍 -->
-      <div v-if="$frameTango" class="text-center mt-6">
-        <p v-if="!policyLoading && !policyError && !policy.registration_enabled">{{ copy.closed }}</p>
-        <a :href="guestReturn" class="underline" @click.prevent="fromPreview ? router.back() : router.replace(guestReturn)">{{ currentLanguage === 'zh-CN' ? '访客预览模板' : 'Preview templates as a guest' }}</a>
-      </div>
+      <template v-if="$frameTango">
+        <p v-if="!policyLoading && !policyError && !policy.registration_enabled" class="text-center mt-6">{{ copy.closed }}</p>
+      </template>
       <div v-else class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div class="text-center">
           <div class="w-12 h-12 mx-auto mb-3 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center">
