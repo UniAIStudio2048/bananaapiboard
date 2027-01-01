@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { privateCanvasImagePath } from './privateCanvasImage.js'
+import { privateCanvasImagePath, requestPrivateImage } from './privateCanvasImage.js'
 
 const base = 'https://site.example/media'
 const path = '/media/tenant/images/one.png'
@@ -47,4 +47,43 @@ test('only the fra dev server can resolve FrameTango images through the local AP
   assert.equal(privateCanvasImagePath(path, 'tenant', base, local, true), '')
   assert.equal(privateCanvasImagePath(src, 'other', media, local, true), '')
   assert.equal(privateCanvasImagePath(src + '?url=other', 'tenant', media, local, true), '')
+})
+
+test('private images opt in to the files redirect and retry the original path once on network failure', async () => {
+  const calls = []
+  const ok = await requestPrivateImage(path, async url => {
+    calls.push(url)
+    if (calls.length === 1) throw new TypeError('Failed to fetch')
+    return 'image'
+  })
+  assert.equal(ok, 'image')
+  assert.deepEqual(calls, [path + '?delivery=files', path])
+  await assert.rejects(requestPrivateImage(path, async url => {
+    calls.push(url)
+    throw new TypeError('offline')
+  }), /offline/)
+  assert.equal(calls.length, 4)
+})
+
+test('no storage retry for authorization failures, cancellation, or local API requests', async () => {
+  const calls = []
+  for (const status of [200, 401, 403, 404]) {
+    const result = await requestPrivateImage(path, async url => {
+      calls.push(url)
+      return { status }
+    })
+    assert.equal(result.status, status)
+  }
+  await assert.rejects(requestPrivateImage(path, async url => {
+    calls.push(url)
+    throw new DOMException('cancelled', 'AbortError')
+  }), { name: 'AbortError' })
+  assert.deepEqual(calls, Array(5).fill(path + '?delivery=files'))
+  for (const api of ['/api/images/file/task-1', '/api/images/download?url=local']) {
+    await assert.rejects(requestPrivateImage(api, async url => {
+      calls.push(url)
+      throw new TypeError('offline')
+    }), /offline/)
+  }
+  assert.deepEqual(calls.slice(5), ['/api/images/file/task-1', '/api/images/download?url=local'])
 })

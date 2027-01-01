@@ -14,3 +14,15 @@ export function privateCanvasImagePath(value, tenantId, base = import.meta.env?.
   if (!path.startsWith('/media/' + tenantId + '/images/')) return ''
   return /^\/media\/[\w-]+\/images\/[\w-]+\.(png|jpe?g|webp|gif|avif)$/i.test(path) ? path : ''
 }
+
+// Only new clients opt into the files host. Older tabs still have the previous CSP.
+export async function requestPrivateImage(path, request) {
+  if (!path.startsWith('/media/')) return request(path)
+  try {
+    return await request(path + '?delivery=files')
+  } catch (error) {
+    // Fetch rejects on DNS/TLS/CORS failure. Never retry an HTTP denial or cancellation.
+    if (!(error instanceof TypeError)) throw error
+    return request(path)
+  }
+}

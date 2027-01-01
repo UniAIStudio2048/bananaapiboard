@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { getTenantId } from '@/config/tenant'
 import { t } from '@/i18n'
-import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import { privateCanvasImagePath, requestPrivateImage } from '@/utils/privateCanvasImage'
 import { enqueueCanvasImage } from '@/utils/canvasMediaBudget'
 
 defineOptions({ inheritAttrs: false })
@@ -42,17 +42,19 @@ watch([() => props.src, retry], ([src], _, cleanup) => {
     // The queue can outlive the session that scheduled this image.
     await Promise.resolve()
     try {
-      checkSession()
-      if (controller.signal.aborted) return
       // Native Fetch strips Authorization on a cross-origin storage redirect.
       // Local Vite proxies /api but does not serve the production /media gateway.
       const requestPath = import.meta.env.DEV && import.meta.env.VITE_FRAMETANGO_LOCAL === '1' && path.startsWith('/media/')
         ? '/api/images/download?url=' + encodeURIComponent('https://frametango.com' + path)
         : path
-      const response = await fetch(new URL(requestPath, window.location.origin), {
-        credentials: 'omit',
-        headers: { Authorization: 'Bearer ' + token },
-        signal: controller.signal, cache: 'no-store', referrerPolicy: 'no-referrer'
+      const response = await requestPrivateImage(requestPath, url => {
+        checkSession()
+        controller.signal.throwIfAborted()
+        return fetch(new URL(url, window.location.origin), {
+          credentials: 'omit',
+          headers: { Authorization: 'Bearer ' + token },
+          signal: controller.signal, cache: 'no-store', referrerPolicy: 'no-referrer'
+        })
       })
       if (!response.ok) throw new Error('media_unavailable')
       const blob = await response.blob()
