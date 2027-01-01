@@ -35,8 +35,9 @@
           {{ translateUi('uiMessages.mf20a9439aa86') }}
         </p>
         <div class="skills-prompt-label">{{ translateUi('directorStudio.inspector.prompt') }}</div>
-        <pre class="skills-prompt-box">{{ agentInstallPrompt }}</pre>
+        <pre class="skills-prompt-box">{{ loading ? markdownPreview : agentInstallPrompt }}</pre>
         <div class="skills-actions centered">
+          <button v-if="error" class="btn-secondary" type="button" @click="loadSkills">{{ translateUi('common.retry') }}</button>
           <button class="btn-primary" type="button" :disabled="!agentInstallPrompt" @click="copyText(agentInstallPrompt, '安装提示词已复制')">{{ translateUi('uiMessages.m4a7752e23b18') }}</button>
         </div>
       </section>
@@ -53,7 +54,7 @@
               <span class="skills-label">API Key</span>
               <strong>{{ activeKey?.key_prefix || translateUi('uiMessages.m90b310149a74') }}</strong>
             </div>
-            <button class="skills-link-btn" type="button" :disabled="loading" @click="loadSkills">{{ translateUi('common.refresh') }}</button>
+            <button class="skills-link-btn" type="button" :disabled="loading || resetting" @click="loadSkills">{{ translateUi('common.refresh') }}</button>
           </div>
           <div class="skills-key-row">
             <code>{{ visibleKey }}</code>
@@ -63,8 +64,8 @@
           </div>
           <div class="skills-actions">
             <button class="btn-secondary" type="button" :disabled="!fullKey" @click="copyText(fullKey, 'API Key 已复制')">{{ translateUi('uiMessages.mdca92dff9f15') }}</button>
-            <button class="btn-secondary" type="button" :disabled="!activeKey?.id || resetting" @click="confirmResetKey">{{ translateUi('uiMessages.mab38b115fae1') }}</button>
-            <button class="btn-secondary" type="button" :disabled="loading" @click="ensureKey">{{ translateUi('uiMessages.mbad2e4ec0db2') }}</button>
+            <button v-if="allowKeyChanges" class="btn-secondary" type="button" :disabled="!activeKey?.id || resetting || loading" @click="confirmResetKey">{{ translateUi('uiMessages.mab38b115fae1') }}</button>
+            <button v-if="allowKeyChanges" class="btn-secondary" type="button" :disabled="loading || resetting || !!fullKey" @click="ensureKey">{{ translateUi('uiMessages.mbad2e4ec0db2') }}</button>
           </div>
         </div>
 
@@ -101,6 +102,7 @@ import { createSkillKey, getSkillKeys, getSkillPackage, resetSkillKey } from '@/
 import tenantConfig from '@/config/tenant'
 
 const emit = defineEmits(['close'])
+const allowKeyChanges = import.meta.env.VITE_FRAMETANGO !== '1'
 
 const loading = ref(false)
 const resetting = ref(false)
@@ -112,7 +114,7 @@ const showKey = ref(false)
 const installMode = ref('agent')
 const baseUrl = ref(normalizeSkillBaseUrl(window.location.origin))
 
-const activeKey = computed(() => keys.value.find(key => key.status === 'active') || keys.value[0] || null)
+const activeKey = computed(() => packageData.value?.key || keys.value.find(key => key.status === 'active') || null)
 const fullKey = computed(() => activeKey.value?.api_key || packageData.value?.key?.api_key || '')
 const visibleKey = computed(() => {
   if (!fullKey.value) return translateUi('uiMessages.me92b88c2e1c6')
@@ -121,13 +123,12 @@ const visibleKey = computed(() => {
   return `${prefix}••••••••••••••••`
 })
 const skillMarkdown = computed(() => packageData.value?.markdown || '')
-const markdownPreview = computed(() => skillMarkdown.value || translateUi('uiMessages.m81ca0a483f3e'))
+const markdownPreview = computed(() => skillMarkdown.value || (loading.value || resetting.value ? translateUi('uiMessages.m81ca0a483f3e') : ''))
 const packagePayload = computed(() => packageData.value?.package || null)
 const skillName = computed(() => packageData.value?.skillName || `${tenantConfig.brand?.name || 'Banana AI'} skill`)
 const agentInstallPrompt = computed(() => (
   packageData.value?.agent_install_prompt ||
-  packagePayload.value?.files?.['AGENT_INSTALL_PROMPT.txt'] ||
-  `请帮我安装 ${skillName.value}：${baseUrl.value}。API Key 加载后会自动填入。`
+  packagePayload.value?.files?.['AGENT_INSTALL_PROMPT.txt'] || ''
 ))
 
 function normalizeSkillBaseUrl(value) {
@@ -153,20 +154,29 @@ function normalizeKeyResponse(data) {
 }
 
 async function loadSkills() {
+  if (loading.value || resetting.value) return
   loading.value = true
   error.value = ''
+  statusMessage.value = ''
+  showKey.value = false
+  packageData.value = null
+  keys.value = []
   try {
-    const [keysResult, packageResult] = await Promise.all([
-      getSkillKeys(),
-      getSkillPackage().catch(() => null)
-    ])
+    const keysResult = await getSkillKeys()
+    if (!Array.isArray(keysResult?.keys) && !Array.isArray(keysResult?.data) && !keysResult?.key) {
+      throw new Error(translateUi('uiMessages.mae44567fe6ad'))
+    }
     keys.value = normalizeKeyResponse(keysResult)
+    // The package endpoint provisions a missing key. Serialize first use across tabs.
+    const packageResult = !activeKey.value && navigator.locks
+      ? await navigator.locks.request('canvas-skill-package', () => getSkillPackage())
+      : await getSkillPackage()
+    if (!packageResult?.markdown || !packageResult.package?.files?.['SKILL.md']) {
+      throw new Error(translateUi('uiMessages.mae44567fe6ad'))
+    }
     packageData.value = packageResult
     if (packageResult?.baseUrl) {
       baseUrl.value = normalizeSkillBaseUrl(packageResult.baseUrl)
-    }
-    if (!activeKey.value) {
-      await ensureKey()
     }
   } catch (err) {
     error.value = err.message || translateUi('uiMessages.mae44567fe6ad')
@@ -176,7 +186,7 @@ async function loadSkills() {
 }
 
 async function ensureKey() {
-  if (activeKey.value?.api_key) return
+  if (!allowKeyChanges || loading.value || resetting.value || fullKey.value) return
   loading.value = true
   error.value = ''
   try {
@@ -197,12 +207,14 @@ async function ensureKey() {
 }
 
 async function confirmResetKey() {
-  if (!activeKey.value?.id) return
+  if (!allowKeyChanges || loading.value || resetting.value || !activeKey.value?.id) return
   if (!window.confirm(translateUi('uiMessages.mff2f151107da'))) return
+  const keyId = activeKey.value.id
   resetting.value = true
   error.value = ''
+  packageData.value = null
   try {
-    const result = await resetSkillKey(activeKey.value.id)
+    const result = await resetSkillKey(keyId)
     keys.value = normalizeKeyResponse(result)
     if (!keys.value.length && result?.key) keys.value = [result.key]
     packageData.value = await getSkillPackage()

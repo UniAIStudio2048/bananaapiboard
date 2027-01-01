@@ -1199,7 +1199,7 @@
   "文本输入": "Text Input",
   "文案不能超过": "The text cannot exceed",
   "文案超长": "Long copy",
-  "文生": "Text-to-Speech",
+  "文生": "Text to Video",
   "文生、首尾帧、多参、编辑。v2 多参和编辑不支持 35、45、55 秒。": "Text Generation, First and Last Frame, Multiple Parameters, Editing. v2: Multiple parameters and editing are not supported for 35, 45, and 55 seconds.",
   "文生、首帧、首尾帧、图片／MP4／音频多模态参考。2–45 秒，最多 50 张图、10 段视频、10 段音频。参考视频总长和单段音频最长 45 秒。": "Text generation, first frame, start and end frames, multi-modal references such as images/MP4/audio. 2–45 seconds, with a maximum of 50 images, 10 video segments, and 10 audio segments. The total length of reference videos and single audio segments should not exceed 45 seconds.",
   "文生、首帧、首尾帧、多模态参考、文件和网页链接": "Text Generation, First Frame, Last Frame, Multimodal Reference, File and Web Link",

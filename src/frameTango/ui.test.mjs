@@ -76,3 +76,11 @@ test('authentication keeps the brand return without a guest template link', () =
     assert.doesNotMatch(source, /:href="guestReturn"|访客预览模板|Preview templates as a guest/)
   }
 })
+
+test('Muse text2video uses a video label and leaves speech models intact', async () => {
+  const { museModes } = await import('../utils/museVideo.js')
+  const mode = museModes({}).find(m => m.value === 'text2video')
+  assert.equal(english(mode.label), 'Text to Video')
+  assert.equal(english('Breeze 2 语音合成'), 'Breeze 2 Text to Speech')
+  assert.equal(english('Qwen 语音合成'), 'Qwen Text to Speech')
+})
