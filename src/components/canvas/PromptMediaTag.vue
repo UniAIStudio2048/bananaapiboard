@@ -4,6 +4,13 @@
       <span v-if="inline && media?.type === 'audio'" class="prompt-media-tag-fallback">
         <Music2 :size="13" />
       </span>
+      <PrivateCanvasImage
+        v-else-if="privateCanvasImagePath(media?.url, getTenantId())"
+        :src="media.url"
+        :data-private-reference="media.url"
+        thumbnail
+        alt=""
+      />
       <img
         v-else-if="previewSrc && !hasPreviewError"
         :src="previewSrc"
@@ -29,7 +36,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { Music2 } from '@lucide/vue'
+import { getTenantId } from '@/config/tenant'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
 import { getMentionPreviewImageSrc, isBrowserRenderableUrl } from '@/utils/promptMention'
+import PrivateCanvasImage from './PrivateCanvasImage.vue'
 
 const props = defineProps({
   inline: Boolean,
@@ -102,7 +112,7 @@ watch(() => props.media?.url, () => {
   flex-shrink: 0;
 }
 
-.prompt-media-tag-thumb img,
+.prompt-media-tag-thumb :deep(img),
 .prompt-media-tag-thumb video {
   width: 100%;
   height: 100%;

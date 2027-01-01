@@ -37,3 +37,10 @@ test('@ 菜单的缩略图与悬浮预览均识别私有图片', () => {
   assert.match(popup, /<PrivateCanvasImage[^>]*privateCanvasImagePath\(item.url, getTenantId\(\)\)/)
   assert.match(popup, /<PrivateCanvasImage[^>]*preview.type === 'image'[^>]*preview.privatePath/)
 })
+
+test('提示词正文的 @ 引用在普通缩略图之前识别私有原图，并保留悬停关联', () => {
+  const tag = read('./PromptMediaTag.vue')
+  const thumb = tag.split('class="prompt-media-tag-thumb"')[1].split('class="prompt-media-tag-text"')[0]
+  assert.match(thumb, /<PrivateCanvasImage\s+v-else-if="privateCanvasImagePath\(media\?\.url, getTenantId\(\)\)"\s+:src="media.url"\s+:data-private-reference="media.url"\s+thumbnail[\s\S]*?<img\s+v-else-if="previewSrc && !hasPreviewError"/)
+  assert.match(tag, /\.prompt-media-tag-thumb :deep\(img\)[^{]*\{[^}]*object-fit: cover/)
+})
