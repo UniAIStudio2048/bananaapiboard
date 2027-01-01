@@ -29,3 +29,13 @@ test('图片相距 575、缩放、实测尺寸及上下拥挤时避让标题和�
     assert.deepEqual(nodes.slice(0, 3), before)
   }
 })
+
+test('选中文本时，空卡标题和展开面板与下方图片至少相距 32 屏幕像素', () => {
+  const below = { ...image, position: { x: 0, y: 460 } }
+  for (const zoom of [0.5, 0.75, 1, 1.5, 2]) {
+    const { y } = placeVideoText(video, [video, image, below], zoom)
+    // Chromium: 335.5-unit titled card, 12-unit offset and 289.5-unit panel.
+    const panelBottom = y + 335.5 + 12 + 289.5
+    assert.ok((image.position.y - panelBottom) * zoom >= 32, String(zoom))
+  }
+})

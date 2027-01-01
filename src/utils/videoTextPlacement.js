@@ -5,7 +5,9 @@ import { getCanvasNodeBounds } from './canvasRenderProjection.js'
 export function placeVideoText(video, nodes, zoom = 1) {
   const { width, height } = getCanvasNodeBounds({ type: 'text-input' })
   const side = Math.max(120, 64 / zoom)
-  const vertical = Math.max(360, 220 / zoom)
+  // The new node has no measured dimensions yet. Its title adds 56 units
+  // to the stored card height, and the open prompt panel takes another 302.
+  const vertical = 56 + 302 + Math.max(48, 32 / zoom)
   const x = video.position.x - width - side
   const y = video.position.y
   const column = nodes.map(getCanvasNodeBounds)
