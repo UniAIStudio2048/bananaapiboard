@@ -42,8 +42,8 @@ assert.match(
 
 assert.match(
   source,
-  /enrichHistoryMediaDetails\(item, \{ resolveUrl: getMediaUrl \}\)/,
-  'Preview should enrich media metadata when opened'
+  /enrichHistoryMediaDetails\(item, \{ resolveUrl: url => isPrivateImage\(url\) \? '' : getMediaUrl\(url\) \}\)/,
+  'Preview should enrich public media metadata without anonymously fetching private images'
 )
 
 assert.match(
