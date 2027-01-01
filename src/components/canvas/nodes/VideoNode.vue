@@ -174,6 +174,7 @@ import { resolveExternalMediaErrorMessage } from '@/utils/externalMediaError'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
 import TextReferenceCards from '../TextReferenceCards.vue'
+import { placeVideoText } from '@/utils/videoTextPlacement.js'
 import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VideoParametersDropdown from '../VideoParametersDropdown.vue'
@@ -206,7 +207,7 @@ const promptInputFixedScaleStyle = computed(() => canvasPromptInputScale.value?.
 const { onHoverStart, onVideoHoverStart, onAudioHoverStart, onHoverEnd } = useImageHoverPreview()
 
 // Vue Flow 实例 - 用于在节点尺寸变化时更新连线
-const { updateNodeInternals, setViewport, getViewport, getSelectedNodes } = useVueFlow()
+const { updateNodeInternals, findNode, setViewport, getViewport, getSelectedNodes } = useVueFlow()
 
 // 是否单独选中（多选时不显示底部配置面板）
 // 以 store 主选节点和多选列表为准，避免 Vue Flow 瞬时状态切换卸载面板
@@ -4749,10 +4750,10 @@ function handleTextToVideo() {
   if (!currentNode) return
   
   // 在左侧创建文本节点
-  const textNodePosition = {
-    x: currentNode.position.x - 450,
-    y: currentNode.position.y
-  }
+  const textNodePosition = placeVideoText(currentNode, canvasStore.nodes.map(node => {
+    const rendered = findNode(node.id)
+    return rendered?.dimensions.width && rendered.dimensions.height ? rendered : node
+  }), getViewport().zoom)
   
   const textNodeId = `node_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
   

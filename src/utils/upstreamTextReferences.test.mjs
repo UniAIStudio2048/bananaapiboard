@@ -37,3 +37,23 @@ test('四类节点的参考栏都接入文本卡，保留只读和按边断开',
     assert.ok(node.includes(':readonly="props.data.readonly" @remove="canvasStore.removeEdge"'))
   }
 })
+
+test('图片预览和引用卡保留旧编辑器换行、空行和字面标签，重开后只解码一次', () => {
+  const source = readFileSync(new URL('../components/canvas/nodes/ImageNode.vue', import.meta.url), 'utf8')
+  for (const [text, expected] of [
+    ['第一行 😊<div>第二行 🌅</div>', '第一行 😊\n第二行 🌅'],
+    ['甲<div><br></div><div><br></div><div>乙</div>', '甲\n\n\n乙'],
+    ['<p><strong>甲</strong></p><p>乙<br>丙</p>', '甲\n乙\n丙'],
+    ['甲\r\n\r\n\r\n乙', '甲\n\n\n乙'],
+    ['&lt;div&gt; &amp;lt;br&amp;gt; &lt;img onerror=oops&gt;', '<div> &lt;br&gt; <img onerror=oops>'],
+    ['<div><br></div><div>内容</div><div><br></div>', '\n内容\n'],
+    ['1 < 2 && 3 > 2', '1 < 2 && 3 > 2']
+  ]) {
+    const data = JSON.parse(JSON.stringify({ text }))
+    const store = { edgesByTarget: new Map([['i', [{ source: 'a', id: 'e' }]]]), nodesById: new Map([['a', { type: 'text-input', data }]]) }
+    assert.equal(upstreamTextReferences(store, 'i')[0].text, expected)
+  }
+  assert.match(source, /editorPlainText\(props\.data\.inheritedData\.content\)/)
+  assert.match(source, /\.prompt-preview\s*\{[^}]*white-space: pre-wrap/)
+  assert.doesNotMatch(source, /tempDiv\.innerHTML = content/)
+})

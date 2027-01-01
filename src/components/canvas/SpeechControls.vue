@@ -83,7 +83,7 @@ async function loadPreview(id, isSystem) {
 const selectedVoiceId = computed(() => seed.value ? props.options.speaker || '' : props.input.voice || '')
 const selectedVoice = computed(() => voices.value.find(voice => voice.id === selectedVoiceId.value))
 const selectedVoiceLabel = computed(() => selectedVoice.value?.name ||
-  selectedVoiceId.value || (seed.value ? '自动音色' : '选择音色'))
+  selectedVoiceId.value)
 const parametersLabel = computed(() => seed.value
   ? outputFormats[props.input.output_format] + ' · ' + (props.input.sample_rate || 44100) / 1000 + ' kHz'
   : mode.value === 'tts' ? 'MP3 · 24 kHz' : '声音参数')
@@ -248,8 +248,8 @@ async function upload(event) {
   <Teleport v-if="provider && toolbarTarget" :to="toolbarTarget">
     <div class="speech-toolbar nodrag nowheel" @keydown.stop @click.stop>
       <button v-if="speak || mode === 'tts'" type="button" class="toolbar-button voice-trigger" aria-haspopup="dialog"
-        :disabled="!!input.image" :title="selectedVoiceLabel" @click="voiceLibraryOpen = true">
-        <AudioLines :size="15" /><span>{{ input.image ? '图片匹配音色' : selectedVoiceLabel }}</span>
+        :disabled="!!input.image" :title="selectedVoiceLabel || (seed ? '自动音色' : '选择音色')" @click="voiceLibraryOpen = true">
+        <AudioLines :size="15" /><span>{{ input.image ? '图片匹配音色' : selectedVoiceLabel || (seed ? '自动音色' : '选择音色') }}</span>
       </button>
       <SpeechVoiceLibrary v-if="voiceLibraryOpen" :voices="voices" :selected-id="selectedVoiceId" :allow-auto="seed"
         :show-personal="provider === 'qwen'" :loading="catalogLoading" @refresh="catalogRefresh++"

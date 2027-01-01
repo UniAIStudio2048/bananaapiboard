@@ -56,6 +56,7 @@ import {
   resolveCanvasPasteScreenPosition,
   resolveCanvasPasteSource
 } from '@/utils/canvasClipboardPaste'
+import { escapeEditorText } from '@/utils/upstreamTextReferences.js'
 import {
   applyPanToViewport,
   applyZoomAtScreenPoint,
@@ -3768,7 +3769,7 @@ function handleClipboardText(text, positionOverride) {
     position,
     data: {
       title: translateUi('canvas.nodeConfig.textInput.label'),
-      text
+      text: escapeEditorText(text).replace(/\r\n?|\n/g, '<br>')
     }
   })
 }

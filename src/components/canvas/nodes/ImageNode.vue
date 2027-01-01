@@ -107,7 +107,7 @@ import { findBlockingCanvasUploads } from '@/utils/canvasUploadGuard'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
 import TextReferenceCards from '../TextReferenceCards.vue'
-import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
+import { editorPlainText, upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VideoParametersDropdown from '../VideoParametersDropdown.vue'
 import PrivateCanvasImage from '../PrivateCanvasImage.vue'
@@ -1964,7 +1964,11 @@ const hasUpstream = computed(() => {
 // 继承的提示词（来自文本节点）
 const inheritedPrompt = computed(() => {
   if (props.data.inheritedData?.type === 'text') {
-    return props.data.inheritedData.content || ''
+    const source = canvasStore.nodesById.get(props.data.inheritedFrom)
+    if (source?.type === 'text-input' || source?.type === 'text') {
+      return editorPlainText(source.data.llmResponse || source.data.output?.content || source.data.text)
+    }
+    return editorPlainText(props.data.inheritedData.content)
   }
   return ''
 })
@@ -5600,9 +5604,7 @@ function getUpstreamPrompts() {
       const content = sourceNode.data?.llmResponse || sourceNode.data?.text || ''
       if (content) {
         // 去除 HTML 标签，只保留纯文本
-        const tempDiv = document.createElement('div')
-        tempDiv.innerHTML = content
-        const cleanText = (tempDiv.textContent || tempDiv.innerText || '').trim()
+        const cleanText = editorPlainText(content).trim()
         if (cleanText) {
           prompts.push(cleanText)
         }
@@ -8777,7 +8779,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               </div>
               <div class="ready-text">
                 <template v-if="inheritedPrompt">
-                  <span class="prompt-preview">{{ inheritedPrompt.slice(0, 50) }}{{ inheritedPrompt.length > 50 ? '...' : '' }}</span>
+                  <span class="prompt-preview">{{ inheritedPrompt }}</span>
                 </template>
                 <template v-else-if="referenceImages.length > 0">
                   {{ translateUi('uiMessages.m56fa8741b0b2') }}
@@ -10540,6 +10542,12 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
 }
 
 .prompt-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   color: var(--canvas-text-primary, #fff);
   font-style: italic;
 }

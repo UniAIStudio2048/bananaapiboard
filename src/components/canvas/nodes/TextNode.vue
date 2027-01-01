@@ -66,7 +66,7 @@ import PresetManager from '../dialogs/PresetManager.vue'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
 import TextReferenceCards from '../TextReferenceCards.vue'
-import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
+import { escapeEditorText, editorPlainText, upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import { useImageHoverPreview } from '@/composables/useImageHoverPreview'
@@ -1710,14 +1710,7 @@ function resetRefDragState() {
 
 // 提取纯文本，去除HTML标签和样式
 function extractPlainText(htmlContent) {
-  if (!htmlContent) return ''
-  
-  // 创建临时 div 元素来解析 HTML
-  const tempDiv = document.createElement('div')
-  tempDiv.innerHTML = htmlContent
-  
-  // 使用 innerText 获取纯文本（会保留换行，但去除HTML标签）
-  return tempDiv.innerText || tempDiv.textContent || ''
+  return editorPlainText(htmlContent)
 }
 
 // 从上游节点收集文本内容
@@ -2237,7 +2230,7 @@ function handleEdit(callback) {
       if (contentToEdit) {
         const hasHtmlTags = /<(?:br|p|div|h[1-6])[\s/>]/i.test(contentToEdit)
         const htmlContent = hasHtmlTags ? contentToEdit : contentToEdit.replace(/\n/g, '<br>')
-        textareaRef.value.innerHTML = htmlContent
+        textareaRef.value.innerHTML = DOMPurify.sanitize(htmlContent)
         if (props.data.llmResponse) {
           localText.value = htmlContent
         }
@@ -2251,6 +2244,11 @@ function handleEdit(callback) {
       }
     }
   })
+}
+
+function pasteEditorText(event) {
+  const text = event.clipboardData?.getData('text/plain')
+  if (text) document.execCommand('insertText', false, text)
 }
 
 // 处理输入
@@ -2516,7 +2514,7 @@ function applyFontSize(size) {
 function copyText() {
   event?.preventDefault()
   // 复制功能在非编辑模式下也可以工作
-  const text = textareaRef.value?.innerText || localText.value || props.data.llmResponse || ''
+  const text = textareaRef.value?.innerText ?? editorPlainText(localText.value || props.data.llmResponse)
   navigator.clipboard.writeText(text)
   
   // 如果在编辑模式，恢复焦点
@@ -2586,7 +2584,7 @@ function autoFormat() {
   if (isEditing.value && textareaRef.value) {
     text = textareaRef.value.innerText || ''
   } else {
-    text = props.data.llmResponse || localText.value || ''
+    text = editorPlainText(props.data.llmResponse || localText.value)
   }
   
   if (!text.trim()) return
@@ -2613,7 +2611,7 @@ function autoFormat() {
   formattedText = formattedText.replace(/^\n+/, '')
   
   // 7. 将换行转换为 HTML 换行标签（用于编辑器显示）
-  const htmlContent = formattedText
+  const htmlContent = escapeEditorText(formattedText)
     .split('\n\n')
     .map(para => para.trim())
     .filter(para => para.length > 0)
@@ -3446,6 +3444,7 @@ onUnmounted(() => {
           :placeholder="translateUi('uiMessages.m712fe5d4fd0f')"
           @blur="handleBlur"
           @input="handleInput"
+          @paste.stop.prevent="pasteEditorText"
           @mousedown.stop
           @pointerdown.stop
           @touchstart.stop

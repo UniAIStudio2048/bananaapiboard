@@ -84,3 +84,26 @@ test('Muse text2video uses a video label and leaves speech models intact', async
   assert.equal(english('Breeze 2 语音合成'), 'Breeze 2 Text to Speech')
   assert.equal(english('Qwen 语音合成'), 'Qwen Text to Speech')
 })
+
+test('speech tabs, default voice and prompt examples follow the language without translating inputs', async t => {
+  const previous = currentLanguage.value
+  t.after(() => { currentLanguage.value = previous })
+  const { seedModes, qwenModes } = await import('../utils/speechInput.js')
+  const compile = file => localizeComponent(readFileSync(new URL('../components/canvas/' + file, import.meta.url), 'utf8'), 'bananaapiboard/src/components/canvas/' + file).code
+  const controls = compile('SpeechControls.vue')
+  const audio = compile('nodes/AudioNode.vue')
+  assert.ok(controls.includes('{{ $ft(label) }}'))
+  assert.ok(controls.includes("update('mode', id)"))
+  assert.ok(controls.includes("$ft('自动音色')"))
+  assert.ok(!controls.includes('$ft(selectedVoiceLabel)'))
+  assert.ok(!audio.includes('$ft(musicPrompt)'))
+  assert.equal(audio.match(/\$ft\(audioPromptPlaceholder\)/g)?.length, 3)
+  const examples = [...audio.matchAll(/: '(示例：[^']+|输入 15–200[^']+|添加或连接一段单人[^']+)'/g)].map(m => m[1])
+  assert.equal(examples.length, 7)
+  for (const label of [...Object.values(seedModes), ...Object.values(qwenModes), '自动音色', ...examples]) {
+    currentLanguage.value = 'en'
+    assert.doesNotMatch(ui(label), /\p{Script=Han}/u)
+    currentLanguage.value = 'zh-CN'
+    assert.equal(ui(label), label)
+  }
+})

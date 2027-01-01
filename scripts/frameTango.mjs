@@ -80,7 +80,9 @@ export function localizeComponent(src, file) {
       replace(raw.replace(/['"]zh-CN['"]/, () => '$ftLanguage.value'))
     } else if (
       !js &&
-      ((/BingSeoPanel.vue$/.test(file) && ['name', 'label', 'submission'].includes(raw)) ||
+      ((file.endsWith('/SpeechControls.vue') && raw === 'label') ||
+        (file.endsWith('/AudioNode.vue') && raw === 'audioPromptPlaceholder') ||
+        (/BingSeoPanel.vue$/.test(file) && ['name', 'label', 'submission'].includes(raw)) ||
         (/SearchAttributionPanel.vue$/.test(file) && ['label', 'name'].includes(raw)) ||
         (/SiteAnalytics.vue$/.test(file) && raw === 'group.title') ||
         /^communityStore\.sectionNames\.\w+$/.test(raw) ||
