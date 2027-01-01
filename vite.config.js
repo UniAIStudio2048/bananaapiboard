@@ -1,3 +1,4 @@
+import { metricsBoundary } from './scripts/frameTangoMetrics.mjs'
 import { frameTango } from './scripts/frameTango.mjs'
 import { fileURLToPath, URL } from 'node:url'
 import { statSync } from 'node:fs'
@@ -17,6 +18,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
+      metricsBoundary(env),
       env.VITE_FRAMETANGO === '1' && frameTango('bananaapiboard'),
       vue(),
       env.VITE_LOCAL_SEED_GENERATION === '1' && {

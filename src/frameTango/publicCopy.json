@@ -1,0 +1,1334 @@
+[
+  {
+    "id": "home",
+    "path": "/",
+    "title": "FrameTango | AI Image & Video Canvas for Storyboards",
+    "description": "Plan shots on an infinite canvas. Compare stills, write motion directions and explore six templates for product films, storyboards and miniature worlds.",
+    "h1": "Build your next shot on an infinite canvas",
+    "answer": "FrameTango brings prompts, images and video together. Start with a still, arrange the frames in story order and decide where the camera should move.",
+    "steps": [
+      "Choose a template and change one detail, such as the glass color. Preview both prompts before signing in.",
+      "Sign in and select “Create a canvas copy” to open connected image and video nodes in your personal space.",
+      "Check the image model and any credit estimate, then generate the still. Review the video input, opening frame and cost before running the video node."
+    ],
+    "modelConditions": "Available models and inputs depend on your account. To start a clip from a still, choose a model with a starting-frame option.",
+    "notice": "Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "example": "A cobalt glass perfume bottle stands on dark, still water. Keep the bottle fixed as a ribbon of amber light travels across the glass.",
+    "faq": [
+      {
+        "q": "Where should I start with a product photo?",
+        "a": "Open the product video guide. Check that your model accepts a starting image before adding a photo you have permission to use."
+      },
+      {
+        "q": "Does opening a template run a task?",
+        "a": "No. Preview both prompts first. After you create a canvas copy, review each node’s settings and submit the generation tasks separately."
+      }
+    ],
+    "cta": {
+      "label": "Try the perfume brief",
+      "href": "/templates/amber"
+    },
+    "links": [
+      {
+        "label": "Plan a product video",
+        "href": "/tools/ai-product-video-generator"
+      },
+      {
+        "label": "Storyboard a night train",
+        "href": "/templates/train"
+      },
+      {
+        "label": "Explore a paper miniature",
+        "href": "/templates/paper"
+      },
+      {
+        "label": "Plan a sneaker spot",
+        "href": "/templates/sneaker"
+      },
+      {
+        "label": "Study macro focus",
+        "href": "/templates/botanical"
+      },
+      {
+        "label": "Design an orbital scene",
+        "href": "/templates/orbital"
+      },
+      {
+        "label": "Read the canvas guide",
+        "href": "/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "product",
+    "path": "/tools/ai-product-video-generator",
+    "title": "AI Product Video Generator Guide | FrameTango",
+    "description": "Plan a three-shot perfume ad from an authorized product photo. Check the bottle, cap and label, then cut the shots together.",
+    "h1": "How to make an AI product video",
+    "answer": "Show the silhouette of a perfume bottle, cut to the cap, then return to the full product. Prepare one image and video pair per shot and assemble the clips in an editor.",
+    "steps": [
+      "Preview Amber After Dark. Adjust the glass, cap and surface, then sign in and create a canvas copy.",
+      "Prepare an image and video pair manually for each shot. For a real bottle, preserve the label and fill level from the authorized photo. Remove the concept prompt’s no-lettering instruction.",
+      "Write one movement per shot in the video node. Review the inputs, settings and credit estimate before each request. Compare the results with the actual product."
+    ],
+    "modelConditions": "A text-to-video model can explore a concept from a description. For a specific pack shot, check for a starting-frame input. Either method can introduce visual errors.",
+    "notice": "Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "shots": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 2,
+        "framing": "Whole bottle on the right third",
+        "motionPromptTemplate": "Hold the {{glass}} bottle and {{cap}} cap still on {{base}}. Move a gold reflection up the left edge to the shoulder. Keep the label, cap seam and fill level unchanged. Fixed camera.",
+        "check": "Match the base to its reflection."
+      },
+      {
+        "startSeconds": 2,
+        "endSeconds": 5,
+        "framing": "Crop of the same neck and cap",
+        "motionPromptTemplate": "Glide right along the cap and stop at its edge. Preserve the seam and engraving.",
+        "check": "Cut on the highlight. Check neck width."
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "framing": "Full bottle and space for copy on the left",
+        "motionPromptTemplate": "Ease back to the entire bottle. Keep the left clear. Hold for the final second.",
+        "check": "Match the cap edge. Check the original label."
+      }
+    ],
+    "workflow": {
+      "inputs": [
+        "An authorized full product photo and, if needed, a real cap detail. Keep the source for comparison."
+      ],
+      "connection": "Start from the Amber template fields or edit the prompt directly. Prepare one image and video pair per shot. Use the same photo where references are supported. Confirm each starting frame separately. Assemble the three clips in an editor.",
+      "promptTemplate": "Use the authorized reference for the exact bottle silhouette, label and fill level. A single {{glass}} glass bottle with a {{cap}} cap stands on {{base}}. Dark studio, gold rim from the left, complete base visible, space for copy on the left. Add no new text.",
+      "motionPromptTemplate": "Hold the {{glass}} bottle and {{cap}} cap still on {{base}}. Move a gold reflection up the left edge to the shoulder. Keep the label, cap seam and fill level unchanged. Fixed camera.",
+      "prompt": "Use the authorized reference for the exact bottle silhouette, label and fill level. A single amber glass bottle with a brushed brass cap stands on a dark mirror of water. Dark studio, gold rim from the left, complete base visible, space for copy on the left. Add no new text.",
+      "motionPrompt": "Hold the amber bottle and brushed brass cap still on a dark mirror of water. Move a gold reflection up the left edge to the shoulder. Keep the label, cap seam and fill level unchanged. Fixed camera.",
+      "steps": [
+        "Match the three fields to the product. Check model inputs, terms and cost before submitting any shot.",
+        "Prepare a complete bottle, a cap crop and a wider closing frame. If starting frames are unavailable, keep these as a storyboard or animate the source photo in an editor.",
+        "Review the results on the canvas. Trim to two, three and three seconds. Hold the last second for approved copy."
+      ],
+      "expected": "An eight-second target edit moves from silhouette to material and back to the complete product.",
+      "mistakes": [
+        "If the label drifts, replace the closing hold with the original photo.",
+        "If the source lacks cap detail, use a wider view or obtain a detail photo. Do not invent engraving."
+      ],
+      "variables": [
+        {
+          "key": "glass",
+          "label": "Glass color",
+          "value": "amber",
+          "example": "cobalt blue"
+        },
+        {
+          "key": "cap",
+          "label": "Cap material",
+          "value": "brushed brass",
+          "example": "black ceramic"
+        },
+        {
+          "key": "base",
+          "label": "Surface",
+          "value": "a dark mirror of water",
+          "example": "black stone"
+        }
+      ]
+    },
+    "example": "Plan an eight-second edit. Show the bottle on the right for two seconds as a gold highlight travels up its left edge to the shoulder. Cut to the brushed cap for three seconds, then return to the whole bottle for three. Leave the left side clear. Assemble the shots in an editor.",
+    "imageToVideo": {
+      "heading": "Image to video · Animate a product photo",
+      "answer": "Choose a clean photo that shows the product at the angle you want in the opening frame.",
+      "steps": [
+        "Remove unrelated personal information before uploading. Place the authorized photo beside your shot plan.",
+        "If your model accepts a starting frame, select the photo and confirm its preview. Otherwise, keep it beside the storyboard as a reference.",
+        "Specify what moves and what stays fixed. Review settings and cost before submitting. Inspect the label at the start, middle and end."
+      ],
+      "example": "Lock the camera. Move a narrow gold reflection up the left edge of the bottle and pause at the shoulder. Keep the cap seam, label and fill level unchanged."
+    },
+    "faq": [
+      {
+        "q": "Do I need a product photo?",
+        "a": "You can storyboard from text if the model accepts it. Check the result against the real item before treating it as a product demonstration."
+      },
+      {
+        "q": "What should I review before publishing?",
+        "a": "Inspect the label, proportions, color and any implied performance claims. Replace inaccurate shots and verify rights to the materials and output."
+      }
+    ],
+    "cta": {
+      "label": "Start with a product photo",
+      "href": "/tools/ai-product-video-generator#image-to-video"
+    },
+    "links": [
+      {
+        "label": "Try the perfume brief",
+        "href": "/templates/amber"
+      },
+      {
+        "label": "Try the sneaker shot",
+        "href": "/templates/sneaker"
+      },
+      {
+        "label": "Read the product image guide",
+        "href": "/guide/ai-product-image"
+      }
+    ]
+  },
+  {
+    "id": "amber",
+    "path": "/templates/amber",
+    "title": "Perfume Product Video Template & Lighting Prompts | FrameTango",
+    "description": "Frame the amber perfume bottle on the right third. Keep the camera still as a gold reflection moves up the left edge to the shoulder.",
+    "h1": "Amber After Dark · Fragrance film template",
+    "answer": "Fix the camera and move a single strip of light. Its reflection reveals the curve of the shoulder and the thickness of the glass.",
+    "steps": [
+      "Open Amber After Dark. Preview both prompts, sign in and select “Create a canvas copy”. Check the model and cost in each node before generating.",
+      "Frame the bottle on the right third. Keep the entire base visible and leave the left side clear.",
+      "Try a second image with a different glass color. Keep the cap, surface and light unchanged.",
+      "Hold the camera and bottle still. Move a narrow gold reflection up the left edge and pause at the shoulder."
+    ],
+    "modelConditions": "Use an image model for the lighting study. To begin with your chosen still, check for a starting-frame input in the video model.",
+    "notice": "AI-generated concept art. The prompts describe a new take. The motion preview is a separate Blender render. Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "workflow": {
+      "inputs": [
+        "A bottle silhouette or an authorized front view with the cap and base visible."
+      ],
+      "connection": "Sign in and create a canvas copy. Check the image-to-video connection. Review the still first. If the video model accepts a starting frame, verify the selected still there. Keep comparison images off the connection.",
+      "promptTemplate": "One rectangular perfume bottle in {{glass}} glass with a {{cap}} cap on {{base}}. Dark studio, thin gold light on the left shoulder, thick base visible. Frame the bottle on the right third. Leave the left side clear. No lettering.",
+      "motionPromptTemplate": "Fixed camera. Hold the {{glass}} bottle, {{cap}} cap and {{base}} still. Slide one narrow reflection up the left edge to the shoulder and pause. Preserve the cap profile.",
+      "prompt": "One rectangular perfume bottle in amber glass with a brushed brass cap on a dark mirror of water. Dark studio, thin gold light on the left shoulder, thick base visible. Frame the bottle on the right third. Leave the left side clear. No lettering.",
+      "motionPrompt": "Fixed camera. Hold the amber bottle, brushed brass cap and a dark mirror of water still. Slide one narrow reflection up the left edge to the shoulder and pause. Preserve the cap profile.",
+      "steps": [
+        "Try two glass colors. For a real product, keep its color and vary the lighting instead.",
+        "Select the still whose neck and cap match the reference. Compare the contact with the surface.",
+        "Move only the light. Hold the final silhouette for a headline added in the edit."
+      ],
+      "expected": "A gold edge reveals the bottle with space for copy to its left.",
+      "mistakes": [
+        "If the base floats, remove ripples and align the reflection with the foot.",
+        "If the cap twists, remove the camera orbit and keep the light sweep."
+      ],
+      "variables": [
+        {
+          "key": "glass",
+          "label": "Glass color",
+          "value": "amber",
+          "example": "cobalt blue"
+        },
+        {
+          "key": "cap",
+          "label": "Cap material",
+          "value": "brushed brass",
+          "example": "black ceramic"
+        },
+        {
+          "key": "base",
+          "label": "Surface",
+          "value": "a dark mirror of water",
+          "example": "smoked glass"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "How do I compare two glass colors?",
+        "a": "Change amber to cobalt blue in both prompts. Keep the brass cap, water and light in place."
+      },
+      {
+        "q": "Where should I look for distortion?",
+        "a": "Watch the cap and the base. Their outlines should hold as the highlight travels."
+      }
+    ],
+    "cta": {
+      "label": "Plan a product video",
+      "href": "/tools/ai-product-video-generator"
+    },
+    "links": [
+      {
+        "label": "The Last Platform",
+        "href": "/templates/train"
+      },
+      {
+        "label": "Read the canvas guide",
+        "href": "/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "train",
+    "path": "/templates/train",
+    "title": "Night Train Storyboard Template & Shot Prompts | FrameTango",
+    "description": "Frame the aisle, an empty seat and a brass reading lamp. Use a passing reflection to connect three shots inside a night train.",
+    "h1": "The Last Platform · Night train storyboard template",
+    "answer": "Start wide to establish the carriage. Cut to an empty blue seat, then close in on the brass lamp as warm light passes over the table.",
+    "steps": [
+      "Open The Last Platform. Preview both prompts, sign in and select “Create a canvas copy”. Check the model and cost in each node before generating.",
+      "Make separate images for the aisle, the seat and the reading lamp. Change only the shot field.",
+      "Arrange the stills from left to right, keeping the window on the same side.",
+      "Use the motion prompt to sweep a reflection across the table.",
+      "Repeat the prompt for each shot."
+    ],
+    "modelConditions": "Make each still separately. For a text-only take, select a video model that accepts text without a reference. To use a still, check its input options.",
+    "notice": "AI-generated concept art. The prompts describe a new take. Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "workflow": {
+      "inputs": [
+        "One empty carriage. Use the door at the end of the aisle as a direction marker."
+      ],
+      "connection": "Sign in and create a canvas copy. Check the image-to-video connection. Review the still first. If the video model accepts a starting frame, verify the selected still there. Keep comparison images off the connection.",
+      "promptTemplate": "Interior of a night train, {{view}}. Window on the left with {{weather}} on the glass. Empty {{seat}} seats, brass reading lamp on a wooden table, moonlit water beyond. Single interior frame, no text.",
+      "motionPromptTemplate": "Stay inside for {{view}}. Keep the {{seat}} upholstery and {{weather}} on the left window. One warm reflection crosses the table from right to left. The lamp stays fixed. End in its glow.",
+      "prompt": "Interior of a night train, a wide view down the aisle. Window on the left with rain streaks on the glass. Empty midnight blue velvet seats, brass reading lamp on a wooden table, moonlit water beyond. Single interior frame, no text.",
+      "motionPrompt": "Stay inside for a wide view down the aisle. Keep the midnight blue velvet upholstery and rain streaks on the left window. One warm reflection crosses the table from right to left. The lamp stays fixed. End in its glow.",
+      "steps": [
+        "Change only Shot to make an aisle wide shot, a seat profile and a lamp detail.",
+        "Place them left to right. Choose a view showing both the lamp and tabletop as the starting frame.",
+        "Match Shot to that still. Keep the reflection moving in the same direction in each take."
+      ],
+      "expected": "Three matching interior panels and a continuous shot that suggests travel through passing light.",
+      "mistakes": [
+        "If a locomotive appears, remove the coastal exterior reference and lead with the carriage interior.",
+        "If the window flips sides, realign the shot using the lamp and the door."
+      ],
+      "variables": [
+        {
+          "key": "view",
+          "label": "Shot",
+          "value": "a wide view down the aisle",
+          "example": "a close view of the reading lamp"
+        },
+        {
+          "key": "seat",
+          "label": "Seat fabric",
+          "value": "midnight blue velvet",
+          "example": "moss green wool"
+        },
+        {
+          "key": "weather",
+          "label": "Window detail",
+          "value": "rain streaks",
+          "example": "a trace of frost"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "What should I change between shots?",
+        "a": "Change the shot field only. Keep the blue velvet, rain on the window and the position of the lamp consistent."
+      },
+      {
+        "q": "How do I check continuity?",
+        "a": "Check that the light travels in the same direction in every take."
+      }
+    ],
+    "cta": {
+      "label": "Plan a storyboard",
+      "href": "/guide/ai-storyboard"
+    },
+    "links": [
+      {
+        "label": "Amber After Dark",
+        "href": "/templates/amber"
+      },
+      {
+        "label": "Read the canvas guide",
+        "href": "/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "paper",
+    "path": "/templates/paper",
+    "title": "Paper Valley Template for a Miniature Tracking Shot | FrameTango",
+    "description": "Layer cut-paper trees, hills and a foil river. Plan a sideways camera move that reveals an arched bridge and gives the miniature depth.",
+    "h1": "Valley in Layers · Paper miniature template",
+    "answer": "Frame the valley through a gap between the trees. Slide sideways until the bridge appears. The trees move faster across the frame than the hills behind them.",
+    "steps": [
+      "Open Valley in Layers. Preview both prompts, sign in and select “Create a canvas copy”. Check the model and cost in each node before generating.",
+      "Place the valley still on the canvas. Look for gaps between the trees, landmark and far ridge.",
+      "Make a second composition with the landmark visible through the trees. Place it to the right as an end-frame guide.",
+      "In a video node, describe the sideways glide. Compare the last frame with your guide."
+    ],
+    "modelConditions": "Keep the ending still beside the opening shot for comparison. Supply it as an end frame only if the model accepts one.",
+    "notice": "AI-generated concept art. The prompts describe a new take. The motion preview is a separate Blender render. Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules. The render shows the landscape. The bridge is part of the prompt exercise.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "workflow": {
+      "inputs": [
+        "Plan a near ridge, a crossing and a far peak with a gap between each layer."
+      ],
+      "connection": "Sign in and create a canvas copy. Check the image-to-video connection. Review the still first. If the video model accepts a starting frame, verify the selected still there. Keep comparison images off the connection.",
+      "promptTemplate": "A tabletop gorge cut from {{paper}}. Place {{landmark}} across a winding ribbon of {{river}}. Light from the right catches paper fibers. Dark ridge at the left edge, space under the crossing. No text.",
+      "motionPromptTemplate": "Slide right past the {{paper}} ridge. Reveal {{landmark}} over the {{river}} river. The near edge moves left faster than the far peak. Keep every fold rigid.",
+      "prompt": "A tabletop gorge cut from ivory and umber cotton paper. Place a folded arch bridge across a winding ribbon of gold foil. Light from the right catches paper fibers. Dark ridge at the left edge, space under the crossing. No text.",
+      "motionPrompt": "Slide right past the ivory and umber cotton paper ridge. Reveal a folded arch bridge over the gold foil river. The near edge moves left faster than the far peak. Keep every fold rigid.",
+      "steps": [
+        "Hide just one end of the crossing behind the near ridge in the first still.",
+        "Place a view with both ends visible to the right as an ending guide. Connect the first still only.",
+        "Stop when the second support clears the ridge. Compare the opening beneath the bridge."
+      ],
+      "expected": "A sideways reveal separates layers through parallax. The independent film shows paper cranes and peaks.",
+      "mistakes": [
+        "If the bridge stretches, shorten the move and anchor its feet on the banks.",
+        "If the foil flows, describe fixed creases and remove ripple cues."
+      ],
+      "variables": [
+        {
+          "key": "paper",
+          "label": "Paper stock",
+          "value": "ivory and umber cotton paper",
+          "example": "charcoal kraft paper"
+        },
+        {
+          "key": "landmark",
+          "label": "Landmark",
+          "value": "a folded arch bridge",
+          "example": "a folded footbridge"
+        },
+        {
+          "key": "river",
+          "label": "River finish",
+          "value": "gold foil",
+          "example": "copper leaf"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "How can I keep the paper texture visible?",
+        "a": "Light the miniature from the side. Describe cut edges, paper fibers and shadows between the layers."
+      },
+      {
+        "q": "How do I judge the sense of depth?",
+        "a": "Near trees should cross the frame faster than the hills. Watch for paper edges that bend or melt."
+      }
+    ],
+    "cta": {
+      "label": "Read the canvas guide",
+      "href": "/guide/ai-infinite-canvas"
+    },
+    "links": [
+      {
+        "label": "At the Starting Line",
+        "href": "/templates/sneaker"
+      },
+      {
+        "label": "Plan a storyboard",
+        "href": "/guide/ai-storyboard"
+      }
+    ]
+  },
+  {
+    "id": "sneaker",
+    "path": "/templates/sneaker",
+    "title": "Sneaker Ad Template • From Heel to Laces | FrameTango",
+    "description": "Show the translucent amber sole. Plan a tracking shot from the heel to the first crossing of the charcoal laces and check the stitching against the product.",
+    "h1": "At the Starting Line · From heel to laces",
+    "answer": "Keep one unbranded sneaker still above black stone. Track right from the heel along the graphite knit seam to the first crossing of the charcoal laces.",
+    "steps": [
+      "Open At the Starting Line. Preview both prompts, sign in and select “Create a canvas copy”. Check the model and cost in each node before generating.",
+      "Generate the side profile first. Keep the whole sole visible in the image node.",
+      "Place a close-up beside it. Repeat the materials and lace color, then frame the stitching around the eyelets.",
+      "Track right from the heel to the first lace crossing. Hold on the stitching and compare it with the product."
+    ],
+    "modelConditions": "If your model accepts an opening still, start from the side profile. The actual camera path can vary from the motion you describe.",
+    "notice": "AI-generated concept art. The prompts describe a new take. Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "workflow": {
+      "inputs": [
+        "One shoe, ideally with an authorized side photograph and a close view of the lacing."
+      ],
+      "connection": "Sign in and create a canvas copy. Check the image-to-video connection. Review the still first. If the video model accepts a starting frame, verify the selected still there. Keep comparison images off the connection.",
+      "promptTemplate": "One unbranded sneaker above {{surface}}, toe toward the upper right. Upper in {{upper}}, {{accent}} laces, translucent amber sole. Leave a visible gap below the heel. Full shoe, soft side light, no text.",
+      "motionPromptTemplate": "Track right from the heel of the stationary shoe above {{surface}}. Follow the seam of the {{upper}} upper to the first crossing of the {{accent}} laces. Settle on the stitch line. Preserve the sole profile.",
+      "prompt": "One unbranded sneaker above a black stone plinth, toe toward the upper right. Upper in graphite knit, charcoal laces, translucent amber sole. Leave a visible gap below the heel. Full shoe, soft side light, no text.",
+      "motionPrompt": "Track right from the heel of the stationary shoe above a black stone plinth. Follow the seam of the graphite knit upper to the first crossing of the charcoal laces. Settle on the stitch line. Preserve the sole profile.",
+      "steps": [
+        "Check the entire side view. Replace the amber sole description if the real sole differs.",
+        "Place a crop of the first lace crossing beside the connected nodes as a stitching reference.",
+        "Track along one seam and compare the final lace path with the crop."
+      ],
+      "expected": "A tracking shot links the heel silhouette to a recognizable lace detail.",
+      "mistakes": [
+        "If a second shoe appears, isolate one shoe and remove reflections.",
+        "If eyelets multiply, shorten the track. Reject takes that change product features."
+      ],
+      "variables": [
+        {
+          "key": "upper",
+          "label": "Upper",
+          "value": "graphite knit",
+          "example": "sand suede"
+        },
+        {
+          "key": "accent",
+          "label": "Accent color",
+          "value": "charcoal",
+          "example": "electric blue"
+        },
+        {
+          "key": "surface",
+          "label": "Ground",
+          "value": "a black stone plinth",
+          "example": "a slate slab"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "How do I keep the shoe facing the same way?",
+        "a": "Specify a toe angled up to the right in every shot. Use the same side profile as your visual reference."
+      },
+      {
+        "q": "What matters for an ad?",
+        "a": "Check the eyelets, stitching and sole against the actual product before using the shot in an ad."
+      }
+    ],
+    "cta": {
+      "label": "Plan a product video",
+      "href": "/tools/ai-product-video-generator"
+    },
+    "links": [
+      {
+        "label": "Valley in Layers",
+        "href": "/templates/paper"
+      },
+      {
+        "label": "Read the canvas guide",
+        "href": "/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "botanical",
+    "path": "/templates/botanical",
+    "title": "Dahlia Macro Template & Focus Pull Prompts | FrameTango",
+    "description": "Study a single dewdrop on a copper dahlia. Write a locked camera shot that moves focus from the water’s bright edge to the texture of a petal.",
+    "h1": "A Drop Before Dawn · Botanical macro template",
+    "answer": "Choose one drop to anchor the shot. Hold the camera still and let the plane of focus travel from the rim of the water to the petal beneath it.",
+    "steps": [
+      "Open A Drop Before Dawn. Preview both prompts, sign in and select “Create a canvas copy”. Check the model and cost in each node before generating.",
+      "Create a still focused on the bright edge of the water.",
+      "Place a second still below the first, focused on petal texture. Keep the droplet in place.",
+      "Use a video node to direct a focus pull between the two details. Compare the ending against the lower still."
+    ],
+    "modelConditions": "Try the focus pull in a motion prompt if the video model accepts text. Compare the result with two stills to catch unintended zoom.",
+    "notice": "AI-generated concept art. The prompts describe a new take. Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "workflow": {
+      "inputs": [
+        "Pick one foreground petal with a distinct vein and one drop to follow."
+      ],
+      "connection": "Sign in and create a canvas copy. Check the image-to-video connection. Review the still first. If the video model accepts a starting frame, verify the selected still there. Keep comparison images off the connection.",
+      "promptTemplate": "Macro study of {{flower}} against black. Set {{drop}} at the tip of a foreground petal. Use {{light}} backlight. Keep the rim of the drop sharp and the flower center soft. No text.",
+      "motionPromptTemplate": "Hold a fixed macro view of {{flower}} with {{drop}} in steady {{light}} backlight. Shift focus once from the bright rim to the petal fibers directly below it. Keep framing, petals and water still.",
+      "prompt": "Macro study of a copper-brown dahlia against black. Set a single round dewdrop at the tip of a foreground petal. Use honey gold backlight. Keep the rim of the drop sharp and the flower center soft. No text.",
+      "motionPrompt": "Hold a fixed macro view of a copper-brown dahlia with a single round dewdrop in steady honey gold backlight. Shift focus once from the bright rim to the petal fibers directly below it. Keep framing, petals and water still.",
+      "steps": [
+        "Frame one drop against a darker petal. The card shows several drops.",
+        "Make another still focused on the petal. Place it below the first as a focus guide.",
+        "Send the first still to video. End the focus pull when the texture becomes clear."
+      ],
+      "expected": "The eye moves from a pinpoint of light to the fine grain beneath the drop.",
+      "mistakes": [
+        "If the flower grows larger, remove push-in cues and specify fixed framing.",
+        "If the drop rolls, choose a flatter petal and anchor the drop to one vein."
+      ],
+      "variables": [
+        {
+          "key": "flower",
+          "label": "Flower",
+          "value": "a copper-brown dahlia",
+          "example": "a burgundy dahlia"
+        },
+        {
+          "key": "drop",
+          "label": "Droplet",
+          "value": "a single round dewdrop",
+          "example": "one oval droplet"
+        },
+        {
+          "key": "light",
+          "label": "Backlight",
+          "value": "honey gold",
+          "example": "pale peach"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "Why isolate one drop when the artwork shows several?",
+        "a": "One bright edge gives the eye a clear starting point. Keep other highlights soft so the petal texture can take over."
+      },
+      {
+        "q": "What should stay still?",
+        "a": "Only focus changes. Check the size of the droplet and the outline of the petals."
+      }
+    ],
+    "cta": {
+      "label": "Read the canvas guide",
+      "href": "/guide/ai-infinite-canvas"
+    },
+    "links": [
+      {
+        "label": "First Light in Orbit",
+        "href": "/templates/orbital"
+      },
+      {
+        "label": "Plan a storyboard",
+        "href": "/guide/ai-storyboard"
+      }
+    ]
+  },
+  {
+    "id": "orbital",
+    "path": "/templates/orbital",
+    "title": "Orbital Observatory Template & Sci-Fi Shot Prompts | FrameTango",
+    "description": "Stage a fictional observatory above a blue planet. Plan a slow approach and let sunrise reveal the outline of a telescope against deep space.",
+    "h1": "First Light in Orbit · Science fiction concept template",
+    "answer": "Give the telescope a clean silhouette against space. Drift toward the station until sunrise catches the rim, then hold the frame.",
+    "steps": [
+      "Open First Light in Orbit. Preview both prompts, sign in and select “Create a canvas copy”. Check the model and cost in each node before generating.",
+      "Place a wide establishing image on the canvas. Separate the telescope silhouette from the planet.",
+      "Create a closer composition to the right. Repeat the station design and keep the sun on the same side.",
+      "Use the wide view to plan the start of the video. End the forward drift as light reaches the telescope rim."
+    ],
+    "modelConditions": "If the video model allows a starting frame, use the wide shot. Keep a closer still beside it to check the station geometry during the approach.",
+    "notice": "AI-generated concept art. The prompts describe a new take. The motion preview is a separate Blender render. Fictional scene. Use materials you have permission to use. Before publishing, check usage rights, model terms and any applicable AI disclosure rules.",
+    "privacy": "When you generate, the selected model service receives your prompt and required inputs or media links. People with a share link may see shared content. Publishing can make it public.",
+    "workflow": {
+      "inputs": [
+        "Sketch a fictional observatory above a horizon. Pick one sun direction and one point on the hull."
+      ],
+      "connection": "Sign in and create a canvas copy. Check the image-to-video connection. Review the still first. If the video model accepts a starting frame, verify the selected still there. Keep comparison images off the connection.",
+      "promptTemplate": "Wide fictional space scene. Place {{form}} above {{world}}. Show {{detail}} along the hull and a telescope against black space. Sun from upper right, curved horizon low in frame. No agency marks.",
+      "motionPromptTemplate": "Drift toward {{form}} over {{world}}. Keep {{detail}} fixed on the hull. Light from the upper right touches the telescope rim. Hold the planet low. No roll or cut.",
+      "prompt": "Wide fictional space scene. Place a ring-shaped observatory above a blue planet. Show amber windows along the hull and a telescope against black space. Sun from upper right, curved horizon low in frame. No agency marks.",
+      "motionPrompt": "Drift toward a ring-shaped observatory over a blue planet. Keep amber windows fixed on the hull. Light from the upper right touches the telescope rim. Hold the planet low. No roll or cut.",
+      "steps": [
+        "Separate the telescope from the horizon in the wide frame.",
+        "Place a closer view beside it. Check one window or panel against the telescope.",
+        "Connect the wide view. End the drift on the first rim light and label the scene as fiction."
+      ],
+      "expected": "The approach gives the structure scale against a planet. The independent film features a twin-ring station.",
+      "mistakes": [
+        "If the ring breaks, simplify the trusses and keep the camera on one side.",
+        "If the sun jumps, remove the second light and check shadows at both ends."
+      ],
+      "variables": [
+        {
+          "key": "form",
+          "label": "Station design",
+          "value": "a ring-shaped observatory",
+          "example": "a cylindrical observatory"
+        },
+        {
+          "key": "world",
+          "label": "Planet",
+          "value": "a blue planet",
+          "example": "a rust-colored planet"
+        },
+        {
+          "key": "detail",
+          "label": "Surface detail",
+          "value": "amber windows",
+          "example": "white ceramic panels"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "How do I suggest scale without a fast zoom?",
+        "a": "Keep the planet low in the frame, let the station grow slowly and hold the direction of sunlight steady."
+      },
+      {
+        "q": "What should I check before sharing?",
+        "a": "Check the station geometry and the direction of sunrise. Label the scene as fictional and identify how each visual was made."
+      }
+    ],
+    "cta": {
+      "label": "Plan a storyboard",
+      "href": "/guide/ai-storyboard"
+    },
+    "links": [
+      {
+        "label": "A Drop Before Dawn",
+        "href": "/templates/botanical"
+      },
+      {
+        "label": "Read the canvas guide",
+        "href": "/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "home",
+    "path": "/zh",
+    "title": "FrameTango ｜ AI 图像、视频与分镜创作画布",
+    "description": "在无限画布上排列分镜、比较静帧、设计运镜。用六套模板练习产品短片、夜车分镜和微缩场景创作。",
+    "h1": "在一张无限画布上，想清楚下一个镜头怎么拍",
+    "answer": "FrameTango 把提示词、图片和视频放在一起。从一张静帧开始，按故事顺序排好画面，再决定镜头怎么动。",
+    "steps": [
+      "打开模板，改一个细节，比如玻璃颜色。登录前就能预览图片和动态提示词。",
+      "登录后选择“创建画布副本”，在个人空间打开相连的图像节点和视频节点。",
+      "先核对图像模型和预计积分，生成静帧。再检查视频节点的输入方式、起始画面和费用，确认后提交视频任务。"
+    ],
+    "modelConditions": "可用模型和输入方式取决于账号。想让视频从某张静帧开始，请选择支持首帧输入的模型。",
+    "notice": "仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "example": "一只钴蓝色香水瓶立在深色水面上。瓶身不动，一道琥珀色的光缓缓扫过玻璃。",
+    "faq": [
+      {
+        "q": "已有产品照片，从哪里开始？",
+        "a": "先看产品视频指南。确认模型支持首帧输入，再添加有权使用的照片。"
+      },
+      {
+        "q": "查看模板会启动生成吗？",
+        "a": "不会。你可以先预览两段提示词。创建画布副本后，仍需在节点中核对设置并自行提交生成。"
+      }
+    ],
+    "cta": {
+      "label": "从香水模板开始",
+      "href": "/zh/templates/amber"
+    },
+    "links": [
+      {
+        "label": "规划产品视频",
+        "href": "/zh/tools/ai-product-video-generator"
+      },
+      {
+        "label": "编排夜车分镜",
+        "href": "/zh/templates/train"
+      },
+      {
+        "label": "探索纸艺微缩景观",
+        "href": "/zh/templates/paper"
+      },
+      {
+        "label": "设计运动鞋广告",
+        "href": "/zh/templates/sneaker"
+      },
+      {
+        "label": "练习微距移焦",
+        "href": "/zh/templates/botanical"
+      },
+      {
+        "label": "设计太空场景",
+        "href": "/zh/templates/orbital"
+      },
+      {
+        "label": "阅读画布指南",
+        "href": "/zh/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "product",
+    "path": "/zh/tools/ai-product-video-generator",
+    "title": "AI 产品视频生成器指南｜FrameTango",
+    "description": "用一张获授权的香水照片规划三个广告镜头。核对瓶身、瓶盖、标签和首帧输入，再将片段剪在一起。",
+    "h1": "如何用 AI 制作产品视频",
+    "answer": "先交代香水瓶轮廓，再切到瓶盖特写，最后回到商品全貌。为每个镜头手动安排一组图像与视频节点，完成后在剪辑软件里组接。",
+    "steps": [
+      "预览「暗夜琥珀」，调整玻璃、瓶盖和台面，登录后创建画布副本。",
+      "为每镜手动准备一组图像与视频节点。实拍版按授权照片保留标签和液面，不能照搬无标概念瓶的要求。",
+      "在视频节点为每个镜头写一个动作。逐次核对输入方式、参数和预计积分后再提交。将结果与实物对照。"
+    ],
+    "modelConditions": "模型支持文生视频时，可用文字试拍概念。需要从指定产品图开始时，请检查首帧输入选项。两种方式都可能出现还原偏差。",
+    "notice": "仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "shots": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 2,
+        "framing": "右侧三分线上的完整瓶身",
+        "motionPromptTemplate": "让{{glass}}瓶身与{{cap}}瓶盖静置于{{base}}上。一道金色反光沿左边缘上行到瓶肩。标签、瓶盖接缝与液面不变，机位固定。",
+        "check": "倒影紧贴瓶底"
+      },
+      {
+        "startSeconds": 2,
+        "endSeconds": 5,
+        "framing": "同一瓶颈和瓶盖的局部裁切",
+        "motionPromptTemplate": "沿瓶盖向右短移，停在盖边，接缝和刻纹不变。",
+        "check": "亮边接镜，核对瓶颈宽度"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "framing": "完整瓶身与左侧文案区",
+        "motionPromptTemplate": "缓慢后退到能看清全瓶，留出左侧，最后一秒定住。",
+        "check": "对齐盖边，核对原始标签"
+      }
+    ],
+    "workflow": {
+      "inputs": [
+        "一张获授权的完整商品照，必要时加一张真实瓶盖特写。保留原图供比对。"
+      ],
+      "connection": "在暗夜琥珀模板中改字段，或直接改写提示词。每镜手动准备一组图片和视频节点，支持参考图时沿用同一张商品照。逐镜确认起始帧，在剪辑软件中拼接。",
+      "promptTemplate": "按授权图保留准确瓶形、标签与液面。单只{{glass}}玻璃瓶配{{cap}}瓶盖，立在{{base}}上。暗棚，左侧金色轮廓光，瓶底完整，左侧留文案区。不新增文字。",
+      "motionPromptTemplate": "让{{glass}}瓶身与{{cap}}瓶盖静置于{{base}}上。一道金色反光沿左边缘上行到瓶肩。标签、瓶盖接缝与液面不变，机位固定。",
+      "prompt": "按授权图保留准确瓶形、标签与液面。单只琥珀色玻璃瓶配拉丝黄铜瓶盖，立在黑色水镜上。暗棚，左侧金色轮廓光，瓶底完整，左侧留文案区。不新增文字。",
+      "motionPrompt": "让琥珀色瓶身与拉丝黄铜瓶盖静置于黑色水镜上。一道金色反光沿左边缘上行到瓶肩。标签、瓶盖接缝与液面不变，机位固定。",
+      "steps": [
+        "按实物填写三个字段。每镜提交前核对模型输入、规则与费用。",
+        "准备全瓶、瓶盖局部与更宽的尾帧。不支持起始帧时保留分镜，或在剪辑软件里为原照做运镜。",
+        "回到画布检查结果，另行裁成两秒、三秒、三秒。最后一秒定格，叠加已审核文案。"
+      ],
+      "expected": "目标为八秒剪辑，从瓶形切到工艺，再回到完整商品。",
+      "mistakes": [
+        "若标签漂移，尾镜定格改用原照。",
+        "原图看不清瓶盖时放宽景别或补拍，避免虚构刻纹。"
+      ],
+      "variables": [
+        {
+          "key": "glass",
+          "label": "玻璃颜色",
+          "value": "琥珀色",
+          "example": "钴蓝色"
+        },
+        {
+          "key": "cap",
+          "label": "瓶盖材质",
+          "value": "拉丝黄铜",
+          "example": "黑陶瓷"
+        },
+        {
+          "key": "base",
+          "label": "台面",
+          "value": "黑色水镜",
+          "example": "黑石"
+        }
+      ]
+    },
+    "example": "按 8 秒剪辑方案规划。头 2 秒拍右侧的整瓶，金光沿左缘上行至瓶肩。接着用 3 秒拍拉丝瓶盖，最后 3 秒回到整瓶，左侧留给文案。在剪辑软件中组接三个镜头。",
+    "imageToVideo": {
+      "heading": "图生视频｜让产品照片动起来",
+      "answer": "挑一张画面干净、拍摄角度符合开场构图的产品照片。",
+      "steps": [
+        "上传前移除无关个人信息。将有权使用的照片放在分镜旁。",
+        "如果模型支持首帧，选中产品图并核对预览。否则把照片放在分镜旁作参考。",
+        "写清什么动、什么不动，核对参数和费用后再提交。分别检查片头、片中和片尾的标签。"
+      ],
+      "example": "固定机位。一道窄金光沿瓶身左缘向上移，到瓶肩停住。保持瓶盖接缝、标签与液面不变。"
+    },
+    "faq": [
+      {
+        "q": "必须先有产品实拍图吗？",
+        "a": "模型支持纯文字输入时，可以先用提示词规划分镜。作为产品演示前，还要把画面与实物对照。"
+      },
+      {
+        "q": "发布前要看什么？",
+        "a": "检查标签、比例、颜色和画面暗示的性能。替换失真的镜头，并核实素材及成片的使用权。"
+      }
+    ],
+    "cta": {
+      "label": "从产品照片开始",
+      "href": "/zh/tools/ai-product-video-generator#image-to-video"
+    },
+    "links": [
+      {
+        "label": "从香水模板开始",
+        "href": "/zh/templates/amber"
+      },
+      {
+        "label": "试试跑鞋跟拍",
+        "href": "/zh/templates/sneaker"
+      },
+      {
+        "label": "阅读商品图指南",
+        "href": "/zh/guide/ai-product-image"
+      }
+    ]
+  },
+  {
+    "id": "amber",
+    "path": "/zh/templates/amber",
+    "title": "香水产品视频模板与布光提示词｜FrameTango",
+    "description": "把琥珀色香水瓶放在右侧三分线，左侧留空。固定机位，让一道窄金光沿左缘上行至瓶肩。",
+    "h1": "暗夜琥珀｜香水短片模板",
+    "answer": "固定机位，只移动一条窄光。用反光勾出瓶肩弧度，照出玻璃瓶底的厚度。",
+    "steps": [
+      "打开《暗夜琥珀》，预览两段提示词，登录后选择“创建画布副本”。生成前分别核对两个节点的模型和费用。",
+      "把瓶身放在右侧三分线，完整露出瓶底，左边留空。",
+      "在旁边另做一张，只换玻璃颜色，保留瓶盖、台面和布光。",
+      "固定瓶身与机位。让一道窄金光沿左缘上行，到瓶肩停住。"
+    ],
+    "modelConditions": "用图片模型试光。想从选定的静帧开始，请先检查视频模型是否支持首帧输入。",
+    "notice": "AI 生成概念图。提示词供另行创作使用。动态预览为 Blender 独立三维渲染。 仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "workflow": {
+      "inputs": [
+        "一张瓶形草图或获授权的正面照，瓶盖与瓶底都要完整。"
+      ],
+      "connection": "登录后创建画布副本，检查图片节点与视频节点的连线。先看静帧。若视频模型支持起始帧，确认选中的图已出现在起始帧位置。旁边的对照图只供目测。",
+      "promptTemplate": "单只长方形香水瓶，{{glass}}玻璃，{{cap}}瓶盖，立在{{base}}上。暗棚中一线金光勾出左肩，厚底清晰。瓶身在右侧三分线，左边留空，无文字。",
+      "motionPromptTemplate": "机位固定。{{glass}}瓶身、{{cap}}瓶盖与{{base}}保持静止。一道窄反光沿左边缘上行，到瓶肩停住。保留瓶盖轮廓。",
+      "prompt": "单只长方形香水瓶，琥珀色玻璃，拉丝黄铜瓶盖，立在黑色水镜上。暗棚中一线金光勾出左肩，厚底清晰。瓶身在右侧三分线，左边留空，无文字。",
+      "motionPrompt": "机位固定。琥珀色瓶身、拉丝黄铜瓶盖与黑色水镜保持静止。一道窄反光沿左边缘上行，到瓶肩停住。保留瓶盖轮廓。",
+      "steps": [
+        "试两种玻璃颜色。若为真实商品，保留原色，只改布光。",
+        "选出瓶颈和瓶盖与原图吻合的一张，核对瓶底与台面的接触点。",
+        "只移动光线。尾帧保留完整瓶形，方便后期排字。"
+      ],
+      "expected": "金色亮边带出瓶形，瓶身左侧可排字。",
+      "mistakes": [
+        "瓶底悬浮时去掉涟漪，让倒影贴合底边。",
+        "瓶盖扭转时取消绕拍，只保留扫光。"
+      ],
+      "variables": [
+        {
+          "key": "glass",
+          "label": "玻璃颜色",
+          "value": "琥珀色",
+          "example": "钴蓝色"
+        },
+        {
+          "key": "cap",
+          "label": "瓶盖材质",
+          "value": "拉丝黄铜",
+          "example": "黑陶瓷"
+        },
+        {
+          "key": "base",
+          "label": "台面",
+          "value": "黑色水镜",
+          "example": "烟熏玻璃"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "怎么比较两种玻璃的颜色？",
+        "a": "把两段提示词中的琥珀色都换成钴蓝色，黄铜瓶盖、水面和光位保持不变。"
+      },
+      {
+        "q": "反光经过哪里时容易看出瓶身变形？",
+        "a": "观察瓶盖和瓶底，反光扫过时外形应保持稳定。"
+      }
+    ],
+    "cta": {
+      "label": "规划产品短片",
+      "href": "/zh/tools/ai-product-video-generator"
+    },
+    "links": [
+      {
+        "label": "末班站台",
+        "href": "/zh/templates/train"
+      },
+      {
+        "label": "阅读画布指南",
+        "href": "/zh/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "train",
+    "path": "/zh/templates/train",
+    "title": "夜车三镜分镜模板与电影感提示词｜FrameTango",
+    "description": "依次安排过道全景、空座侧景和黄铜阅读灯特写。用掠过桌面的反光，把夜车里的三个镜头连起来。",
+    "h1": "末班站台｜夜车分镜模板",
+    "answer": "先用全景交代车厢，再切到蓝色空座。暖光掠过桌面时，镜头靠近黄铜阅读灯。",
+    "steps": [
+      "打开《末班站台》，预览两段提示词，登录后选择“创建画布副本”。生成前分别核对两个节点的模型和费用。",
+      "分别建立过道全景、座椅侧景和阅读灯特写三个图片节点，只改景别。",
+      "按顺序从左向右排列，注意保持车窗方向一致。",
+      "用视频节点表现灯光掠过桌面的过程。",
+      "每个镜头分别套用提示词。"
+    ],
+    "modelConditions": "逐幅生成静帧。用纯文字试拍时，选择无需参考图的视频模型。需要使用静帧时，请先核对模型的图片输入选项。",
+    "notice": "AI 生成概念图。提示词供另行创作使用。 仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "workflow": {
+      "inputs": [
+        "同一节空车厢，以过道尽头的门标记方向。"
+      ],
+      "connection": "登录后创建画布副本，检查图片节点与视频节点的连线。先看静帧。若视频模型支持起始帧，确认选中的图已出现在起始帧位置。旁边的对照图只供目测。",
+      "promptTemplate": "夜车车厢内，{{view}}。左侧车窗玻璃上有{{weather}}。空着的{{seat}}座椅，木桌上有黄铜阅读灯，窗外水面映着月光。单幅内景，无文字。",
+      "motionPromptTemplate": "车内保持{{view}}，保留{{seat}}座椅和左窗上的{{weather}}。一道暖光从右向左掠过木桌，阅读灯位置不动，最后只剩灯下微光。",
+      "prompt": "夜车车厢内，沿过道望去的全景。左侧车窗玻璃上有雨痕。空着的午夜蓝天鹅绒座椅，木桌上有黄铜阅读灯，窗外水面映着月光。单幅内景，无文字。",
+      "motionPrompt": "车内保持沿过道望去的全景，保留午夜蓝天鹅绒座椅和左窗上的雨痕。一道暖光从右向左掠过木桌，阅读灯位置不动，最后只剩灯下微光。",
+      "steps": [
+        "只改景别，依次做过道全景、座椅侧景和阅读灯特写。",
+        "从左到右排列，选同时看得见灯和桌面的图作起始帧。",
+        "把景别改为对应静帧的值，每一条都让反光从右向左走。"
+      ],
+      "expected": "三幅连续的车厢内景和一条通过掠过的光表现行进感的镜头。",
+      "mistakes": [
+        "若出现车头，移除海岸外景参考图，把车内写在提示词开头。",
+        "窗户换边时，用灯和门重新校正方向。"
+      ],
+      "variables": [
+        {
+          "key": "view",
+          "label": "景别",
+          "value": "沿过道望去的全景",
+          "example": "阅读灯特写"
+        },
+        {
+          "key": "seat",
+          "label": "座椅面料",
+          "value": "午夜蓝天鹅绒",
+          "example": "苔绿色羊毛"
+        },
+        {
+          "key": "weather",
+          "label": "车窗细节",
+          "value": "雨痕",
+          "example": "一层薄霜"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "切换镜头时要改哪些内容？",
+        "a": "只改景别。保持蓝色天鹅绒座椅、窗上雨痕和阅读灯的位置一致。"
+      },
+      {
+        "q": "怎么判断镜头是否连贯？",
+        "a": "逐镜核对窗外光线移动的方向。"
+      }
+    ],
+    "cta": {
+      "label": "规划分镜",
+      "href": "/zh/guide/ai-storyboard"
+    },
+    "links": [
+      {
+        "label": "暗夜琥珀",
+        "href": "/zh/templates/amber"
+      },
+      {
+        "label": "阅读画布指南",
+        "href": "/zh/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "paper",
+    "path": "/zh/templates/paper",
+    "title": "纸艺山谷模板与微缩横移镜头提示词｜FrameTango",
+    "description": "用剪纸树木、山脊和金箔河流搭出微缩场景。规划一次横移，让拱桥从前景树木之间露出来。",
+    "h1": "层纸山谷｜纸艺微缩景观模板",
+    "answer": "用树木之间的空隙取景，横移到拱桥露出来为止。近树比远山更快掠过画面，山谷就有了纵深。",
+    "steps": [
+      "打开《层纸山谷》，预览两段提示词，登录后选择“创建画布副本”。生成前分别核对两个节点的模型和费用。",
+      "把山谷静帧放上画布，检查树木、地标和远山之间是否留出空间。",
+      "另做一张透过树木能看到地标的构图，放在右侧作为尾帧参考。",
+      "在视频节点中描述横移镜头，将片尾画面与右侧参考图对照。"
+    ],
+    "modelConditions": "把结尾静帧放在开场画面旁作对照。只有模型明确支持尾帧输入时，才将它作为尾帧提交。",
+    "notice": "AI 生成概念图。提示词供另行创作使用。动态预览为 Blender 独立三维渲染。 仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。 动画展示纸艺山景，拱桥是提示词练习的目标。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "workflow": {
+      "inputs": [
+        "规划近处山脊、中间跨河地标和远峰，在各层间留出空隙。"
+      ],
+      "connection": "登录后创建画布副本，检查图片节点与视频节点的连线。先看静帧。若视频模型支持起始帧，确认选中的图已出现在起始帧位置。旁边的对照图只供目测。",
+      "promptTemplate": "用{{paper}}裁出桌面峡谷。蜿蜒的{{river}}河面上架着{{landmark}}。右侧光擦亮纸纤维，左边缘是深色山脊，桥下保持通透。无文字。",
+      "motionPromptTemplate": "沿{{paper}}山脊向右平移，露出{{river}}河面上的{{landmark}}。近景向左移得快，远峰移得慢，折痕保持硬挺。",
+      "prompt": "用暖白色与深褐色棉纸裁出桌面峡谷。蜿蜒的金箔河面上架着一座折纸拱桥。右侧光擦亮纸纤维，左边缘是深色山脊，桥下保持通透。无文字。",
+      "motionPrompt": "沿暖白色与深褐色棉纸山脊向右平移，露出金箔河面上的一座折纸拱桥。近景向左移得快，远峰移得慢，折痕保持硬挺。",
+      "steps": [
+        "第一张图只让近山遮住桥的一端。",
+        "右边放一张两端露出的参照图，只连接第一张。",
+        "第二个桥脚露出时结束横移，对照桥下开口。"
+      ],
+      "expected": "横移借视差交代纸层间距。独立影片展示纸鹤与折面山峰。",
+      "mistakes": [
+        "桥身拉长时缩短横移，让桥脚固定在两岸。",
+        "金箔变流水时写明折痕固定，删去波纹描述。"
+      ],
+      "variables": [
+        {
+          "key": "paper",
+          "label": "纸材",
+          "value": "暖白色与深褐色棉纸",
+          "example": "炭灰牛皮纸"
+        },
+        {
+          "key": "landmark",
+          "label": "地标",
+          "value": "一座折纸拱桥",
+          "example": "一座折纸人行桥"
+        },
+        {
+          "key": "river",
+          "label": "河面材质",
+          "value": "金箔",
+          "example": "铜箔"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "怎样保留纸张质感？",
+        "a": "从侧面给微缩场景打光。在提示词中保留剪纸边缘、纸张纤维和层间投影。"
+      },
+      {
+        "q": "如何判断横移有没有表现出纵深？",
+        "a": "近处树木应比远山移动得快，注意纸边是否弯曲或融化。"
+      }
+    ],
+    "cta": {
+      "label": "阅读画布指南",
+      "href": "/zh/guide/ai-infinite-canvas"
+    },
+    "links": [
+      {
+        "label": "起跑线",
+        "href": "/zh/templates/sneaker"
+      },
+      {
+        "label": "规划分镜",
+        "href": "/zh/guide/ai-storyboard"
+      }
+    ]
+  },
+  {
+    "id": "sneaker",
+    "path": "/zh/templates/sneaker",
+    "title": "运动鞋广告模板｜从鞋跟到鞋带｜FrameTango",
+    "description": "展示半透明琥珀色鞋底，从鞋跟沿鞋面接缝移到炭黑色鞋带第一个交叉处。对照实物检查针脚。",
+    "h1": "起跑线｜从鞋跟到鞋带的运动鞋广告模板",
+    "answer": "一只无标跑鞋悬在黑色石台上方，鞋头朝右上。镜头从后跟沿石墨灰针织鞋面的接缝向右移动，到炭黑色鞋带第一次交叉处停住。",
+    "steps": [
+      "打开《起跑线》，预览两段提示词，登录后选择“创建画布副本”。生成前分别核对两个节点的模型和费用。",
+      "先在图片节点生成鞋的侧面全貌，让整条鞋底入画。",
+      "在旁边放一张特写，沿用材质和鞋带颜色，聚焦鞋带孔周围的缝线。",
+      "从后跟向右跟拍到鞋带第一次交叉处，定格针脚。对照实物核验。"
+    ],
+    "modelConditions": "如果模型支持首帧，可用鞋身侧面全貌开场。文字运镜只能描述意图，实际轨迹可能有偏差。",
+    "notice": "AI 生成概念图。提示词供另行创作使用。 仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "workflow": {
+      "inputs": [
+        "一只鞋，最好有授权侧面照和鞋带局部参照。"
+      ],
+      "connection": "登录后创建画布副本，检查图片节点与视频节点的连线。先看静帧。若视频模型支持起始帧，确认选中的图已出现在起始帧位置。旁边的对照图只供目测。",
+      "promptTemplate": "单只无标运动鞋悬在{{surface}}上方，鞋头朝右上。{{upper}}鞋面、{{accent}}鞋带、半透明琥珀色鞋底。后跟下方留空，整鞋入画，柔和侧光，无文字。",
+      "motionPromptTemplate": "鞋固定在{{surface}}上方。镜头从后跟向右，沿{{upper}}鞋面接缝移至{{accent}}鞋带第一次交叉的位置，停在针脚上。保持鞋底轮廓。",
+      "prompt": "单只无标运动鞋悬在黑色石台上方，鞋头朝右上。石墨灰针织鞋面、炭黑色鞋带、半透明琥珀色鞋底。后跟下方留空，整鞋入画，柔和侧光，无文字。",
+      "motionPrompt": "鞋固定在黑色石台上方。镜头从后跟向右，沿石墨灰针织鞋面接缝移至炭黑色鞋带第一次交叉的位置，停在针脚上。保持鞋底轮廓。",
+      "steps": [
+        "先比对完整侧面。若鞋底与实物不同，手动改写琥珀色鞋底描述。",
+        "在连接的节点旁放鞋带首个交叉处的局部参照。",
+        "沿一条接缝移动，停下时对照针脚和鞋带走向。"
+      ],
+      "expected": "一个跟拍镜头从后跟轮廓带到可辨认的鞋带细节。",
+      "mistakes": [
+        "若多出一只鞋，裁出单鞋并去掉镜面倒影。",
+        "鞋眼增多时缩短移动距离。改变真实商品结构的镜头不可用于广告。"
+      ],
+      "variables": [
+        {
+          "key": "upper",
+          "label": "鞋面",
+          "value": "石墨灰针织",
+          "example": "沙色麂皮"
+        },
+        {
+          "key": "accent",
+          "label": "点缀色",
+          "value": "炭黑色",
+          "example": "电光蓝色"
+        },
+        {
+          "key": "surface",
+          "label": "地面",
+          "value": "黑色石台",
+          "example": "板岩台面"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "怎样保持鞋头朝向一致？",
+        "a": "每个镜头都写明鞋头向右上方微抬，并用同一张侧面图作对照。"
+      },
+      {
+        "q": "用于广告时要检查什么？",
+        "a": "用于广告前，请对照实物核对鞋带孔、缝线和鞋底。"
+      }
+    ],
+    "cta": {
+      "label": "规划产品短片",
+      "href": "/zh/tools/ai-product-video-generator"
+    },
+    "links": [
+      {
+        "label": "层纸山谷",
+        "href": "/zh/templates/paper"
+      },
+      {
+        "label": "阅读画布指南",
+        "href": "/zh/guide/ai-infinite-canvas"
+      }
+    ]
+  },
+  {
+    "id": "botanical",
+    "path": "/zh/templates/botanical",
+    "title": "大丽花微距模板与露珠移焦提示词｜FrameTango",
+    "description": "从铜棕色大丽花上选出一颗水珠。固定机位，让焦点从水珠亮边移向花瓣纹理，检查画面有没有意外推近。",
+    "h1": "破晓露珠｜植物微距模板",
+    "answer": "选一颗露珠作为视线起点。机位不动，只让清晰的位置从水珠边缘移到下方花瓣上。",
+    "steps": [
+      "打开《破晓露珠》，预览两段提示词，登录后选择“创建画布副本”。生成前分别核对两个节点的模型和费用。",
+      "先做一张对焦在水珠亮边的静帧。",
+      "在第一张下方放一张对焦花瓣纹理的静帧。保持水珠位置不变。",
+      "在视频节点中写明焦点移动的起点和终点，对照下方静帧检查收尾。"
+    ],
+    "modelConditions": "视频模型支持文字提示时，可以写入移焦要求。对照两张静帧检查镜头有没有意外变焦。",
+    "notice": "AI 生成概念图。提示词供另行创作使用。 仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "workflow": {
+      "inputs": [
+        "选一片纹理清楚的前景花瓣，确定要跟随的一颗水珠。"
+      ],
+      "connection": "登录后创建画布副本，检查图片节点与视频节点的连线。先看静帧。若视频模型支持起始帧，确认选中的图已出现在起始帧位置。旁边的对照图只供目测。",
+      "promptTemplate": "黑底微距，主体是{{flower}}。前景花瓣尖端有{{drop}}。用{{light}}逆光，让水珠边缘清晰，花心柔和虚化。无文字。",
+      "motionPromptTemplate": "固定机位拍摄{{flower}}，{{drop}}处于稳定的{{light}}逆光中。焦点从水珠亮边移到正下方的花瓣纤维，只移动一次。构图、花瓣和水珠都静止。",
+      "prompt": "黑底微距，主体是一朵铜棕色大丽花。前景花瓣尖端有一颗浑圆的露珠。用蜜金色逆光，让水珠边缘清晰，花心柔和虚化。无文字。",
+      "motionPrompt": "固定机位拍摄一朵铜棕色大丽花，一颗浑圆的露珠处于稳定的蜜金色逆光中。焦点从水珠亮边移到正下方的花瓣纤维，只移动一次。构图、花瓣和水珠都静止。",
+      "steps": [
+        "用较暗的花瓣衬出一颗水珠。卡图里有多颗，只选其一。",
+        "另做一张花瓣清晰的静帧，放在第一张下方作焦点参照。",
+        "用第一张作起始帧，到花瓣纹理清晰时停焦。"
+      ],
+      "expected": "视线从一点亮光落到水珠下的细纹。",
+      "mistakes": [
+        "若花朵放大，删掉推进描述，写明构图固定。",
+        "水珠滚走时换平缓花瓣，让水珠固定在同一条细纹上。"
+      ],
+      "variables": [
+        {
+          "key": "flower",
+          "label": "花朵",
+          "value": "一朵铜棕色大丽花",
+          "example": "一朵酒红大丽花"
+        },
+        {
+          "key": "drop",
+          "label": "水珠",
+          "value": "一颗浑圆的露珠",
+          "example": "一颗椭圆水珠"
+        },
+        {
+          "key": "light",
+          "label": "逆光颜色",
+          "value": "蜜金色",
+          "example": "浅桃色"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "概念图上有好几颗水珠，为什么只选一颗？",
+        "a": "一条清楚的亮边能引导视线。让其余高光柔和一些，焦点转移后更容易看清花瓣细纹。"
+      },
+      {
+        "q": "画面中哪些部分应该保持不动？",
+        "a": "只有焦点移动，检查水珠大小和花瓣位置。"
+      }
+    ],
+    "cta": {
+      "label": "阅读画布指南",
+      "href": "/zh/guide/ai-infinite-canvas"
+    },
+    "links": [
+      {
+        "label": "轨道初光",
+        "href": "/zh/templates/orbital"
+      },
+      {
+        "label": "规划分镜",
+        "href": "/zh/guide/ai-storyboard"
+      }
+    ]
+  },
+  {
+    "id": "orbital",
+    "path": "/zh/templates/orbital",
+    "title": "轨道观测站模板与科幻运镜提示词｜FrameTango",
+    "description": "在蓝色行星上空设计一座虚构观测站。以远景开场，缓缓靠近，让日出照亮望远镜边缘。",
+    "h1": "轨道初光｜科幻概念镜头模板",
+    "answer": "把望远镜的轮廓留在深色太空里。镜头缓慢漂向观测站，日光照到镜筒边沿时停住。",
+    "steps": [
+      "打开《轨道初光》，预览两段提示词，登录后选择“创建画布副本”。生成前分别核对两个节点的模型和费用。",
+      "先把交代环境的远景放在画布上，让望远镜的剪影与行星分开。",
+      "在右侧做一张更近的构图，沿用观测站造型和太阳方位。",
+      "以远景规划视频开场，让镜头在阳光照到镜筒边缘时停止前移。"
+    ],
+    "modelConditions": "若视频模型支持首帧，选用远景开场。把近景静帧放在旁边，方便核对前移过程中的空间站结构。",
+    "notice": "AI 生成概念图。提示词供另行创作使用。动态预览为 Blender 独立三维渲染。虚构场景。 仅使用有权使用的素材。发布前请核对使用许可、模型条款及适用的 AI 标识要求。",
+    "privacy": "生成时，所选模型服务会收到提示词及必要的输入或媒体链接。分享链接可能让他人看到内容，发布后内容可能公开。",
+    "workflow": {
+      "inputs": [
+        "构思一座虚构观测站，确定地平线、太阳方向和舱体识别点。"
+      ],
+      "connection": "登录后创建画布副本，检查图片节点与视频节点的连线。先看静帧。若视频模型支持起始帧，确认选中的图已出现在起始帧位置。旁边的对照图只供目测。",
+      "promptTemplate": "虚构太空远景，{{world}}上空有{{form}}。外壳带有{{detail}}，望远镜衬着深黑太空。光从右上方来，弧形地平线压低，无真实机构标识。",
+      "motionPromptTemplate": "镜头缓慢靠近{{world}}上方的{{form}}。外壳上的{{detail}}位置不变。右上方的光扫到望远镜边缘，行星保持在下方。无翻滚，不切镜。",
+      "prompt": "虚构太空远景，一颗蓝色行星上空有一座环形观测站。外壳带有琥珀色舷窗，望远镜衬着深黑太空。光从右上方来，弧形地平线压低，无真实机构标识。",
+      "motionPrompt": "镜头缓慢靠近一颗蓝色行星上方的一座环形观测站。外壳上的琥珀色舷窗位置不变。右上方的光扫到望远镜边缘，行星保持在下方。无翻滚，不切镜。",
+      "steps": [
+        "在远景中把望远镜轮廓和地平线分开。",
+        "旁边放近景，选一扇窗或一块面板，核对它相对望远镜的位置。",
+        "把远景接到视频，第一线光照到镜筒时停住，标注虚构场景。"
+      ],
+      "expected": "缓慢接近，以行星为参照表现建筑尺度。独立影片展示双环空间站。",
+      "mistakes": [
+        "环体断裂时简化桁架，机位保持在站体一侧。",
+        "日光跳边时去掉第二光源，检查首尾阴影朝向。"
+      ],
+      "variables": [
+        {
+          "key": "form",
+          "label": "观测站造型",
+          "value": "一座环形观测站",
+          "example": "一座圆筒形观测站"
+        },
+        {
+          "key": "world",
+          "label": "行星",
+          "value": "一颗蓝色行星",
+          "example": "一颗铁锈色行星"
+        },
+        {
+          "key": "detail",
+          "label": "表面细节",
+          "value": "琥珀色舷窗",
+          "example": "白色陶瓷面板"
+        }
+      ]
+    },
+    "faq": [
+      {
+        "q": "不快速变焦，如何表现空间站的尺度？",
+        "a": "把行星放在画面下方，让观测站缓慢变大，同时保持日照方向稳定。"
+      },
+      {
+        "q": "分享前要检查什么？",
+        "a": "核对观测站结构和日出方向。标明虚构场景，并分别说明每份画面的制作方式。"
+      }
+    ],
+    "cta": {
+      "label": "规划分镜",
+      "href": "/zh/guide/ai-storyboard"
+    },
+    "links": [
+      {
+        "label": "破晓露珠",
+        "href": "/zh/templates/botanical"
+      },
+      {
+        "label": "阅读画布指南",
+        "href": "/zh/guide/ai-infinite-canvas"
+      }
+    ]
+  }
+]

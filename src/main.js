@@ -33,7 +33,7 @@ if (import.meta.hot) {
 initTheme()
 
 // 记录首次访问的注册来源（utm_source / from / src）
-captureSignupSource()
+if (import.meta.env.VITE_FRAMETANGO !== '1') captureSignupSource()
 
 // 初始化前端日志系统（暂时禁用，避免CORS错误）
 initLogger({ enabled: false })
@@ -117,7 +117,7 @@ installFrameTango(app, router)
 app.use(router)
 
 // 访客统计埋点（租户后台「访客统计」）：keepalive 保证关页前的最后一次上报也能发出
-installSiteAnalytics(router, {
+if (import.meta.env.VITE_FRAMETANGO !== '1') installSiteAnalytics(router, {
   send: payload => {
     fetch(getApiUrl('/api/analytics/collect'), {
       method: 'POST',

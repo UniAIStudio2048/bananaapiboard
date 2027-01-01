@@ -1,4 +1,5 @@
 <script setup>
+import { observer as metricsObserver } from '@/frameTango/canvasMetrics.js'
 import AddToAgentButton from '../AddToAgentButton.vue'
 import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
@@ -2914,6 +2915,7 @@ function handleBackgroundTaskComplete(event) {
   // 获取视频URL（普通视频生成任务）
   const videoUrl = extractVideoUrl(task.result)
   if (videoUrl) {
+    metricsObserver?.result('video', task.tabId, props.id, taskId, toSameOriginUrl(videoUrl))
     canvasStore.updateNodeData(props.id, {
       status: 'success',
       progress: null,
@@ -6600,10 +6602,12 @@ async function executeNodeGeneration(nodeId, finalPrompt, finalImages, taskIndex
       _preserveRawVideoError: false
     })
     
+    const observe = typeof metricsObserver !== 'undefined' ? metricsObserver?.begin('video', capturedState.submissionTabId, nodeId) : null
     const { data: result, submissionId } = await sendGenerateRequest(nodeId, finalPrompt, finalImages, capturedState)
     const taskId = result.task_id || result.id
     
     if (taskId) {
+      observe?.(taskId)
       console.log(`[VideoNode] 任务 ${taskIndex + 1} 已提交:`, taskId)
       markSubmissionTaskCreated(submissionId, taskId)
 
@@ -9207,6 +9211,9 @@ function handleVideoCanPlay(event) {
 // 视频时间更新 - 用于角色节点裁剪视频循环播放
 function handleVideoTimeUpdate(event) {
   const video = event.target
+  if (metricsObserver && props.data.status === 'success') {
+    metricsObserver.display('video', canvasStore.getCurrentTab()?.id, props.id, props.data.taskId, video)
+  }
   
   // 如果是角色节点（裁剪视频），在裁剪范围内循环播放
   if (props.data?.isCharacterNode && props.data?.clipEndTime !== undefined) {

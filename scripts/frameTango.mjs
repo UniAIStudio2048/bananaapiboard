@@ -1,5 +1,7 @@
 import { legalPage } from './frameTangoLegal.mjs'
-import { guides } from '../src/frameTango/guides.js'
+import { pages as studioPages } from '../src/frameTango/publicPages.js'
+import { metricsBoundary } from './frameTangoMetrics.mjs'
+import { renderStudio } from './frameTangoStatic.mjs'
 import copy from '../src/frameTango/copy.json' with { type: 'json' }
 import { parse } from '@vue/compiler-sfc'
 import { parse as javascript, parseExpression } from '@babel/parser'
@@ -245,7 +247,9 @@ function boardSource(source, file) {
 }
 
 export function frameTango(app) {
+  let metrics = metricsBoundary({})
   return {
+    configResolved(config) { metrics = metricsBoundary(config.env) },
     name: 'frametango-localized-views',
     enforce: 'pre',
     configureServer(server) {
@@ -257,6 +261,9 @@ export function frameTango(app) {
         res.end(legalPage(match[1]))
       })
     },
+    writeBundle(options, bundle) {
+      if (app === 'bananaapiboard') return renderStudio(options, bundle, metrics)
+    },
     generateBundle() {
       if (app !== 'bananaapiboard') return
       for (const page of ['privacy', 'terms']) {
@@ -267,7 +274,7 @@ export function frameTango(app) {
         }
       }
       const origin = 'https://frametango.com'
-      const pages = ['/', '/docs', '/pricing', '/privacy', '/terms', '/community/templates', '/community/tvshow', ...guides.map(g => '/guide/' + g.slug)]
+      const pages = [...studioPages.map(p => p.path), '/privacy', '/terms']
       this.emitFile({
         type: 'asset', fileName: 'robots.txt',
         source: 'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth\nDisallow: /canvas\nDisallow: /user\nSitemap: ' + origin + '/sitemap.xml\n'

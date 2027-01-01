@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowUpRight, Copy, X } from '@lucide/vue'
+import { metrics } from './studioMetrics.js'
 import { scenePrompts, sceneWorkflow } from './landing.js'
 
 const props = defineProps({ scene: Object, media: Object, copy: Object, signedIn: Boolean, zh: Boolean })
@@ -32,7 +33,7 @@ async function create() {
     // Keep edits on the source history entry for Back, and across the hard reload after login.
     // Only overrides cross the language boundary. Untouched defaults follow the new locale.
     const changes = props.scene.variables.filter(v => edits.value[v.key] !== v.value)
-    const selection = { id: props.scene.id, edits: Object.fromEntries(changes.map(v => [v.key, edits.value[v.key]])) }
+    const selection = { path: router.currentRoute.value.path, id: props.scene.id, edits: Object.fromEntries(changes.map(v => [v.key, edits.value[v.key]])) }
     router.options.history.replace(router.currentRoute.value.fullPath, { ftScene: selection })
     try {
       sessionStorage.setItem('ft-scene', JSON.stringify(selection))
@@ -45,6 +46,7 @@ async function create() {
     const { saveWorkflow } = await import('@/api/canvas/workflow')
     const { workflow } = await saveWorkflow(sceneWorkflow(props.scene, prompts.value))
     if (!workflow?.id) throw new Error('Missing workflow ID')
+    if (props.scene.id !== 'coast') metrics?.trackPublic('reuse', props.scene.id)
     await router.push({ path: '/canvas', query: { load: workflow.id } })
   } catch { failed.value = true }
   finally { saving.value = false }

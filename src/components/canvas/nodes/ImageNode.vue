@@ -1,4 +1,5 @@
 <script setup>
+import { observer as metricsObserver } from '@/frameTango/canvasMetrics.js'
 import AddToAgentButton from '../AddToAgentButton.vue'
 import { usePromptEditHistory } from '@/composables/usePromptEditHistory'
 import { useGroupExecutor } from '@/stores/canvas/groupNodeExecution.js'
@@ -1128,6 +1129,7 @@ function handleBackgroundTaskComplete(event) {
   // 与 Canvas.vue / VideoNode 的提取逻辑保持一致。
   const outputUrls = collectImageTaskOutputUrls(task.result)
   if (outputUrls.length > 0) {
+    metricsObserver?.result('image', task.tabId, props.id, taskId, getOriginalImageUrl(outputUrls[0]))
     canvasStore.updateNodeData(props.id, {
       status: 'success',
       output: { type: 'image', urls: [outputUrls[0]], url: outputUrls[0] }
@@ -4663,6 +4665,9 @@ const sourceImages = computed(() => props.data.sourceImages || [])
 const measuredImageSize = ref(null)
 function rememberPreviewSize({ target }) {
   if (target.naturalWidth && target.naturalHeight) {
+    if (metricsObserver && previewNodeId.value === props.id && props.data.status === 'success') {
+      metricsObserver.display('image', canvasStore.getCurrentTab()?.id, props.id, props.data.taskId, target)
+    }
     measuredImageSize.value = { url: previewImageUrl.value, width: target.naturalWidth, height: target.naturalHeight }
   }
 }
@@ -6443,10 +6448,12 @@ async function executeNodeGeneration(nodeId, finalPrompt, taskIndex, userPrompt 
       safetyError: null
     })
 
+    const observe = typeof metricsObserver !== 'undefined' ? metricsObserver?.begin('image', canvasStore.getCurrentTab()?.id, nodeId) : null
     const result = await sendImageGenerateRequest(finalPrompt, userPrompt)
     
     if (result.task_id || result.id) {
       const taskId = result.task_id || result.id
+      observe?.(taskId)
       console.log(`[ImageNode] 任务 ${taskIndex + 1} 已提交:`, taskId)
       
       // 注册到后台任务管理器（即使用户离开画布也继续执行）

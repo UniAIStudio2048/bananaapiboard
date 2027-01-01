@@ -4,6 +4,8 @@ import { t as translateUi } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import QRCode from 'qrcode'
 import { checkoutApi } from '@/api/checkout'
+import { getTenantHeaders } from '@/config/tenant'
+import { startPaidCheck } from '@/frameTango/paidCheck.js'
 import { createCheckoutController } from '@/utils/checkoutController'
 import { checkoutRequest, closeCheckout } from '@/utils/openCheckout'
 import { useCurrencyDisplay } from '@/utils/currencyDisplay'
@@ -15,7 +17,10 @@ const svg = ref(''), qrError = ref('')
 const card = ref(null), history = ref([]), showHistory = ref(false), historyError = ref('')
 const canvasMode = ref(false)
 let clock, lastFocus, imageVersion = 0, submissionAbort
+let paidCheck
 const controller = createCheckoutController({ api: checkoutApi, onChange: value => { state.value = value }, onPaid: order => {
+  paidCheck?.(order)
+  paidCheck = null
   window.dispatchEvent(new CustomEvent('user-info-updated'))
   window.dispatchEvent(new CustomEvent('checkout-paid', { detail: order }))
   closeCheckout(order)
@@ -51,6 +56,7 @@ async function loadHistory() {
   catch (e) { historyError.value = e.message }
 }
 async function resume(order) {
+  paidCheck = null
   showHistory.value = false
   await controller.open({ kind: order.kind }, order.id)
 }
@@ -72,6 +78,7 @@ async function submit() {
   finally { submitting.value = false }
 }
 watch(checkoutRequest, async request => {
+  paidCheck = request && !request.existingId ? startPaidCheck?.(getTenantHeaders) : null
   if (!request) {
     controller.close(); clearInterval(clock); submissionAbort?.abort(); lastFocus?.focus?.(); return
   }

@@ -1,3 +1,4 @@
+import { signupMetrics } from '../frameTango/metrics.js'
 import { signupVisitor } from './siteAnalytics.js'
 
 const STORAGE_KEY = 'nb_signup_attribution'
@@ -25,7 +26,7 @@ export function captureSignupSource({
   storage = globalThis.localStorage,
   now = Date.now()
 } = {}) {
-  if (!href) return
+  if (import.meta.env?.VITE_FRAMETANGO === '1' || !href) return
   const url = new URL(href)
   if (url.pathname === '/wechat/callback') return
   const previous = readStored(storage, now)
@@ -59,6 +60,7 @@ export function captureSignupSource({
 }
 
 export function getSignupAttribution(storage = globalThis.localStorage, now = Date.now()) {
+  if (import.meta.env?.VITE_FRAMETANGO === '1') return signupMetrics()
   const entry = readStored(storage, now)
   const visitorId = signupVisitor(storage) || null
   if (!entry) return visitorId ? { visitorId } : null

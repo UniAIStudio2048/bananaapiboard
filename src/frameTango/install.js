@@ -5,23 +5,32 @@ import zhLabels from './zh-CN.json' with { type: 'json' }
 import { setPageTitle } from '../utils/pageTitle.js'
 import { defineAsyncComponent, watchEffect } from 'vue'
 import FrameLanguage from './FrameLanguage.vue'
-import { language } from './language.js'
+import { language, choose } from './language.js'
 import { ui, formatLabel } from './ui.js'
 import './layout.css'
-import { guides } from './guides.js'
+import { pages, headTags, studioRoutes } from './publicPages.js'
 
 export function installFrameTango(app, router) {
   registerFrameTangoMessages(en, enLabels, zhLabels)
   // Replace named public routes before the first navigation, only in the independent brand build.
   const component = () => import('./FrameStudio.vue')
-  const meta = { frameStudio: true, requiresAuth: false }
-  for (const [name, path] of Object.entries({
-    landing: '/', community: '/community', communityTemplates: '/community/templates', communityTvShow: '/community/tvshow',
-    docs: '/docs', pricing: '/pricing'
-  })) router.addRoute({ name, path, component, meta })
-  for (const guide of guides) {
-    router.addRoute({ name: guide.slug, path: '/guide/' + guide.slug, component, meta: { ...meta, guide } })
-  }
+  for (const entry of studioRoutes(component)) router.addRoute(entry)
+  router.addRoute({ name: 'community', path: '/community', redirect: '/' })
+  router.beforeResolve(to => {
+    if (!to.meta.frameStudio) return
+    // The authentication form only accepts /?scene=<id> as its preview return.
+    if (to.path === '/' && to.query.scene) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('ft-scene'))
+        if (saved?.id === to.query.scene && saved.path !== '/' &&
+          pages.some(p => p.path === saved.path && (p.scene?.id === saved.id || p.name === 'landing' || p.guide || p.base.startsWith('/community/')))) {
+          return { path: saved.path, query: to.query, replace: true }
+        }
+      } catch { /* Use the original scene return. */ }
+    }
+    const locale = to.path.startsWith('/zh') ? 'zh-CN' : 'en'
+    if (language.value !== locale) return choose(locale)
+  })
   router.addRoute({ path: '/guide/nano-banana-pro-4k-price', redirect: '/pricing' })
   router.addRoute({ name: 'inspiration', path: '/inspiration', redirect: { name: 'communityTvShow', hash: '#showcase' } })
   router.addRoute({ path: '/register', redirect: '/auth' })
@@ -35,16 +44,17 @@ export function installFrameTango(app, router) {
     language.value === 'en' ? (Number(amount) === 1 ? 'credit' : 'credits') : unit
   Object.assign(app.config.globalProperties, { $ft: ui, $ftFormat: formatLabel, $ftLanguage: language })
   watchEffect(() => {
-    const en = language.value === 'en'
-    document.documentElement.lang = language.value
     const route = router.currentRoute.value
-    const title = route.meta.frameStudio
-      ? route.meta.guide?.[en ? 'en' : 'zh'][0] || ({
-          communityTemplates: en ? 'Template library' : '模板库',
-          communityTvShow: en ? 'Showcase' : '作品库',
-          pricing: en ? 'Pricing' : '价格', docs: en ? 'Canvas guides' : '画布指南'
-        })[route.name] || (en ? 'AI image and video canvas' : 'AI 图像与视频画布')
-      : route.matched.at(-1)?.meta?.title
-    setPageTitle(ui(title), 'FrameTango')
+    if (!route.matched.length) return
+    document.documentElement.lang = language.value
+    const page = pages.find(p => p.path === (route.path.replace(/\/$/, '') || '/'))
+    document.head.querySelectorAll('[data-ft],meta[name="description"],meta[property^="og:"],link[rel="canonical"],link[hreflang],script[type="application/ld+json"]').forEach(el => el.remove())
+    if (page) {
+      setPageTitle('', 'FrameTango', page.title)
+      document.head.insertAdjacentHTML('beforeend', headTags(page))
+    } else {
+      document.head.insertAdjacentHTML('beforeend', '<meta name="robots" content="noindex" data-ft>')
+      setPageTitle(ui(route.matched.at(-1)?.meta?.title), 'FrameTango')
+    }
   }, { flush: 'post' })
 }

@@ -176,3 +176,37 @@ html:has(.ft-studio dialog[open]) { overflow: hidden; }
   .ft-studio * { transition: none; }
   .ft-studio button:hover .photo img { transform: none; }
 }
+
+.ft-studio {
+  & .intro h1 { max-width: min(51vw, 13em); font-size: clamp(46px, 5.1vw, 90px); }
+  & .locale { display: grid; place-items: center; }
+  & .cards a { min-width: 0; }
+  & .cards a:hover img { transform: scale(1.04); }
+  & .brief { max-width: 1100px; }
+  & .brief-intro { display: flex; align-items: center; gap: 6%; border-bottom: 1px solid var(--rule); padding-bottom: 52px; }
+  & .brief-intro > div { max-width: 820px; flex: 1; }
+  & .brief-intro h1 { font-size: clamp(38px, 4.6vw, 76px); overflow-wrap: anywhere; }
+  & .brief-intro .pill { margin-top: 26px; width: fit-content; }
+  & .brief-intro .buttons { justify-content: flex-start; }
+  & .brief-intro figure { width: 38%; }
+  & .brief-intro :is(img,video) { width: 100%; border-radius: 16px; }
+  & figcaption { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  & .brief .reading { max-width: 760px; margin-inline: auto; line-height: 1.7; }
+  & .brief h2 { font-size: clamp(30px, 3vw, 44px); margin-block: 56px 22px; }
+  & .brief h3 { margin-top: 28px; }
+  & blockquote { padding: 20px; background: #1b1916; border-left: 2px solid var(--gold); overflow-wrap: anywhere; }
+  & .fields { display: grid; gap: 14px; color: var(--muted); }
+  & .fields label { display: grid; gap: 8px; }
+  & .fields input { width: 100%; min-width: 0; padding: 12px; background: #181716; color: white; border: 1px solid #55534e; border-radius: 8px; font-size: 16px; }
+  & .consent button { min-height: 44px; text-decoration: underline; }
+}
+@media(max-width: 700px) {
+  .ft-studio {
+    & .brief-intro { display: grid; gap: 30px; padding-bottom: 32px; }
+    & .brief-intro figure { width: 100%; }
+    & .intro h1 { max-width: none; font-size: clamp(34px, 10.5vw, 54px); }
+    & .intro .buttons { gap: 8px; }
+    & .intro .pill { padding-inline: 13px; font-size: 14px; }
+  }
+}
+.ft-studio .intro h1, .ft-studio .brief h1 { letter-spacing: -.035em; font-weight: 500; }
