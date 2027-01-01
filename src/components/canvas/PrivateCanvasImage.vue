@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { getTenantId } from '@/config/tenant'
+import { getApiUrl, getTenantId } from '@/config/tenant'
 import { t } from '@/i18n'
 import { privateCanvasImagePath, requestPrivateImage } from '@/utils/privateCanvasImage'
 import { enqueueCanvasImage } from '@/utils/canvasMediaBudget'
@@ -50,7 +50,7 @@ watch([() => props.src, retry], ([src], _, cleanup) => {
       const response = await requestPrivateImage(requestPath, url => {
         checkSession()
         controller.signal.throwIfAborted()
-        return fetch(new URL(url, window.location.origin), {
+        return fetch(new URL(url.startsWith('/api/') ? getApiUrl(url) : url, window.location.origin), {
           credentials: 'omit',
           headers: { Authorization: 'Bearer ' + token },
           signal: controller.signal, cache: 'no-store', referrerPolicy: 'no-referrer'

@@ -10,7 +10,7 @@ import { language } from './language.js'
 
 const hooks = registerHooks({
   resolve(id, context, next) {
-    if (id.startsWith('@/')) return { shortCircuit: true, url: 'data:text/javascript,export let completeSmsAuthentication,getTenantHeaders,trackSignup,getSignupAttribution,completeSignupSurvey,consumedEmailCode,submitSignup' }
+    if (id.startsWith('@/')) return { shortCircuit: true, url: 'data:text/javascript,export let completeSmsAuthentication,getApiUrl,getTenantHeaders,trackSignup,getSignupAttribution,completeSignupSurvey,consumedEmailCode,submitSignup' }
     if (['./language', './authOptions', './providers'].includes(id)) return next(id + '.js', context)
     return next(id, context)
   },

@@ -1,4 +1,5 @@
 import { resolveSession } from '../utils/siteAnalytics.js'
+import { frameApiOrigin } from './gateway.js'
 
 const hosts = ['frametango.com', 'www.frametango.com']
 const templates = ['amber', 'train', 'paper', 'sneaker', 'botanical', 'orbital']
@@ -125,8 +126,8 @@ export function createMetrics(w, brand, includePaid = paidEnabled) {
     try {
       const timeout = AbortSignal.timeout(8000)
       const signal = body.event === 'withdraw' ? timeout : AbortSignal.any([timeout,activeGrant.controller.signal])
-      const response = await w.fetch('/api/analytics/collect/frametango', {
-        method: 'POST', mode: 'same-origin', credentials: 'omit', referrerPolicy: 'no-referrer',
+      const response = await w.fetch(frameApiOrigin + '/api/analytics/collect/frametango', {
+        method: 'POST', mode: frameApiOrigin ? 'cors' : 'same-origin', credentials: 'omit', referrerPolicy: 'no-referrer',
         redirect: 'error', keepalive: true, signal,
         headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': 'default-tenant-001' },
         body: JSON.stringify(body)

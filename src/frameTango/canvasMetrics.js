@@ -1,4 +1,5 @@
 import { signupMetrics } from './metrics.js'
+import { frameApiOrigin } from './gateway.js'
 
 // Memory only. A reload cannot reconstruct proof of submission from a saved node.
 export function createObserver(consent, send) {
@@ -50,8 +51,8 @@ async function sendReady(body) {
     if (headers['X-Tenant-ID'] !== 'default-tenant-001' || signupMetrics()?.visit !== body.visit) return
     const token = localStorage.getItem('token')
     if (!token) return
-    await fetch('/api/user/frametango-ready', {
-      method:'POST', mode:'same-origin', redirect:'error', referrerPolicy:'no-referrer', credentials:'omit',
+    await fetch(frameApiOrigin + '/api/user/frametango-ready', {
+      method:'POST', mode: frameApiOrigin ? 'cors' : 'same-origin', redirect:'error', referrerPolicy:'no-referrer', credentials:'omit',
       headers:{ 'X-Tenant-ID':headers['X-Tenant-ID'], 'Content-Type':'application/json', Authorization:'Bearer ' + token },
       body:JSON.stringify(body)
     })

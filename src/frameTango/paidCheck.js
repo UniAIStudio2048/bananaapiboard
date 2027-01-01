@@ -1,4 +1,5 @@
 import { signupMetrics } from './metrics.js'
+import { frameApiOrigin } from './gateway.js'
 
 async function digest(w, values) {
   const bytes = new TextEncoder().encode(values.join(':'))
@@ -41,8 +42,8 @@ export function startPaidCheck(getTenantHeaders, w = globalThis, attribution = s
         if (attribution()?.visit !== visit || w.navigator.onLine === false ||
             w.localStorage.getItem('token') !== token || getTenantHeaders()['X-Tenant-ID'] !== tenant ||
             Date.now() < checkedAt || Date.now() - checkedAt > 15000) return
-        w.fetch('/api/user/frametango-ready', {
-          method:'POST', mode:'same-origin', redirect:'error', referrerPolicy:'no-referrer',
+        w.fetch(frameApiOrigin + '/api/user/frametango-ready', {
+          method:'POST', mode: frameApiOrigin ? 'cors' : 'same-origin', redirect:'error', referrerPolicy:'no-referrer',
           credentials:'omit', signal:AbortSignal.timeout(8000),
           headers:{'X-Tenant-ID':tenant,'Content-Type':'application/json',Authorization:'Bearer ' + token},
           body:JSON.stringify({event:'paid_check',visit,consent:true,checkedAt,proof})

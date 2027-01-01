@@ -16,6 +16,8 @@
  *   - manifest 拉取（store/incrementalLoader 负责）
  */
 
+import { frameApiOrigin } from '../../frameTango/gateway.js'
+
 const DEFAULT_HEARTBEAT_MS = 25 * 1000
 const DEFAULT_RECEIVE_TIMEOUT_MS = 60 * 1000
 const DEFAULT_BACKOFF_INITIAL_MS = 1000
@@ -30,6 +32,7 @@ function genClientId() {
 }
 
 function getDefaultBaseUrl() {
+  if (frameApiOrigin) return frameApiOrigin.replace(/^https:/, 'wss:')
   if (typeof window === 'undefined' || !window.location) return ''
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${proto}//${window.location.host}`

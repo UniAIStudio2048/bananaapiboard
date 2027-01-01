@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
 import { completeSmsAuthentication } from '@/api/sms'
-import { getTenantHeaders } from '@/config/tenant'
+import { getApiUrl, getTenantHeaders } from '@/config/tenant'
 import { trackSignup } from '@/utils/siteAnalytics'
 import { getSignupAttribution } from '@/utils/signupSource'
 import { completeSignupSurvey } from '@/utils/signupSurvey'
@@ -127,7 +127,7 @@ async function submit(action, identity) {
     }
     signal.throwIfAborted()
     if (action === 'email_register') trackSignup('code_request')
-    const request = () => fetch(path, {
+    const request = () => fetch(getApiUrl(path), {
       method: 'POST', credentials: 'include', redirect: 'error',
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
       headers: { ...getTenantHeaders({ includeLanguage: true }), 'Content-Type': 'application/json' },

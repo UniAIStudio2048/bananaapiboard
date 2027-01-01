@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { getTenantHeaders } from '@/config/tenant'
+import { getApiUrl, getTenantHeaders } from '@/config/tenant'
 import { language } from './language'
 import { loadProvider } from './providers'
 
@@ -29,7 +29,7 @@ watch([button, buttonLanguage, attempt], async ([element, locale], _, cleanup) =
   try {
     const api = await loadProvider('https://accounts.google.com/gsi/client', () => window.google?.accounts?.id)
     if (!active) return
-    const response = await fetch('/api/auth/google/nonce', {
+    const response = await fetch(getApiUrl('/api/auth/google/nonce'), {
       credentials: 'include', redirect: 'error', cache: 'no-store', headers: getTenantHeaders({ includeLanguage: true }),
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)])
     })
