@@ -355,3 +355,41 @@ for (const switchBack of [false, true]) {
     sync.disconnect()
   })
 }
+
+test('已加载的画布从快照版本续接，不回放失效的生成外链，仍接收之后的新图', () => {
+  const store = makeFakeStore([{ id: 'image', data: { output: { url: '/media/current.png' } } }])
+  store.getCurrentTab = () => ({ workflowId: 'wf', collabRevision: 73 })
+  let socket
+  const sync = useCanvasRealtimeSync({
+    getWorkflowId: () => 'wf', store, api: makeFakeApi({ nodeIndex: [] }),
+    socketFactory: options => {
+      socket = options
+      return { connect() {}, disconnect() {} }
+    }
+  })
+  const op = (revision, url) => ({
+    revision, target: 'node', op: 'update', payload: { id: 'image', data: { output: { url } } }
+  })
+  const old = op(67, 'https://expired.example/result.png')
+  socket.onOps([old].filter(item => item.revision > socket.lastRevision))
+  assert.equal(store.nodes[0].data.output.url, '/media/current.png')
+  assert.equal(socket.lastRevision, 73)
+  socket.onOps([op(74, '/media/new.png')])
+  assert.equal(store.nodes[0].data.output.url, '/media/new.png')
+  sync.disconnect()
+})
+
+test('不能将另一份画布的版本带入新连接', () => {
+  const store = makeFakeStore()
+  store.getCurrentTab = () => ({ workflowId: 'other', collabRevision: 73 })
+  let revision
+  const sync = useCanvasRealtimeSync({
+    getWorkflowId: () => 'wf', store, api: makeFakeApi({ nodeIndex: [] }),
+    socketFactory: opts => {
+      revision = opts.lastRevision
+      return { connect() {}, disconnect() {} }
+    }
+  })
+  assert.equal(revision, 0)
+  sync.disconnect()
+})

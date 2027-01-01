@@ -221,10 +221,12 @@ export function useCanvasRealtimeSync(options = {}) {
     if (!wfId) return
     if (socket && activeSession?.workflowId === wfId) return
     if (socket) socket.disconnect()
-    // 协作 revision/epoch 属于单个工作流：切换时清零，避免与新工作流比较误判 epoch 冲突或抬高 revision
+    // 从当前快照续接。若从 0 回放，旧生成操作中的临时外链会覆盖已转存的图片。
     if (activeSession?.workflowId !== wfId) {
-      collabRevision = 0
-      collabEpoch = null
+      const tab = store.getCurrentTab?.()
+      const snapshot = tab?.workflowId === wfId ? tab : null
+      collabRevision = Number(snapshot?.collabRevision) || 0
+      collabEpoch = snapshot?.collabEpoch || null
     }
     activeSession = { workflowId: wfId }
     seenOpIds.clear()
