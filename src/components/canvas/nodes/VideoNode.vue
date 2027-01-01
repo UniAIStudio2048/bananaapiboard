@@ -52,7 +52,7 @@ import { estimateWan3Points, getWan3OutputEstimate, readWan3ReferenceDuration } 
 import { museModes, museDurations, museInputError, appendMuseMedia } from '@/utils/museVideo'
 import { getGrsaiVideoLimits, grsaiModeAcceptsVideo, isGrsaiVideoReference } from '@/utils/grsaiVideo'
 import { getTotalUserPoints } from '@/utils/points'
-import { config as tenantConfig, getTenantConfigVersion, getTenantHeaders, isModelEnabled, getModelDisplayName, getApiUrl, getAvailableVideoModels, isSoraCharacterLibraryEnabled } from '@/config/tenant'
+import { config as tenantConfig, getTenantId, getTenantConfigVersion, getTenantHeaders, isModelEnabled, getModelDisplayName, getApiUrl, getAvailableVideoModels, isSoraCharacterLibraryEnabled } from '@/config/tenant'
 import { uploadImages, getVideoHdTaskStatus, getVideoTaskStatus } from '@/api/canvas/nodes'
 import { saveWorkflow, uploadCanvasMedia, extractVideoFrame, getWorkflowNodesBatch, patchWorkflowNode, postWorkflowOps } from '@/api/canvas/workflow'
 import { uploadCanvasDocument } from '@/api/canvas/direct-upload'
@@ -165,6 +165,8 @@ import VideoSegmentClipBar from '@/components/canvas/VideoSegmentClipBar.vue'
 import VideoFrameCropOverlay from '@/components/canvas/VideoFrameCropOverlay.vue'
 import VideoPlaybackControls from '@/components/canvas/VideoPlaybackControls.vue'
 import VideoReplacementPicker from '@/components/canvas/VideoReplacementPicker.vue'
+import PrivateCanvasImage from '../PrivateCanvasImage.vue'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
 import CanvasNodeImage from '@/components/canvas/CanvasNodeImage.vue'
 import KeyframeEditor from '@/components/canvas/KeyframeEditor.vue'
 import { formatVideoNodeAsyncErrorMessage, formatVideoNodeErrorMessage, isSeedanceVideoModel, isVideoNodeNetworkError } from './video-error-message.js'
@@ -11453,7 +11455,10 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             @mouseenter="onHoverStart(img, $event)"
             @mouseleave="onHoverEnd"
           >
-            <CanvasNodeImage v-if="isNodeVisible" :src="getNodePreviewImageUrl(img)" :alt="translateUi('uiMessages.m6af55e777c95', { value1: (index + 1) })" loading="lazy" decoding="async" fetchpriority="low" />
+            <PrivateCanvasImage v-if="isNodeVisible && privateCanvasImagePath(img, getTenantId())"
+              :src="img" :data-private-reference="img" thumbnail
+              :alt="translateUi('uiMessages.m6af55e777c95', { value1: (index + 1) })" />
+            <CanvasNodeImage v-else-if="isNodeVisible" :src="getNodePreviewImageUrl(img)" :alt="translateUi('uiMessages.m6af55e777c95', { value1: (index + 1) })" loading="lazy" decoding="async" fetchpriority="low" />
             <span class="panel-frame-label">{{ index + 1 }}</span>
             <span v-if="supportsMediaTags" class="panel-frame-tag-badge">@{{ mentionLabel('image', index + 1, currentLanguage) }}</span>
             <button class="panel-frame-remove" :aria-label="translateUi('uiMessages.m4bc9876c0f59')" @click.stop="removeReferenceImage(index)"><X :size="12" aria-hidden="true" /></button>

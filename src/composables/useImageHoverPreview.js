@@ -1,4 +1,6 @@
 import { getCanvasThumbnailUrl } from '@/utils/canvasThumbnail'
+import { getTenantId } from '@/config/tenant'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
 
 const PREVIEW_WIDTH = 1024
 const PREVIEW_MAX_SIZE = 280
@@ -267,6 +269,14 @@ function doStopAudio() {
 
 export function showImagePreview(url, event) {
   if (!url) return
+  // 参考栏和提示词标签共用已鉴权的缩略图，不向私有网关再发一次匿名请求。
+  if (privateCanvasImagePath(url, getTenantId())) {
+    const panel = event.currentTarget?.closest('.config-panel')
+    const images = panel?.querySelectorAll('img[data-private-reference]') || []
+    const image = Array.from(images).find(img => img.dataset.privateReference === url)
+    if (!image?.src.startsWith('blob:')) return
+    url = image.src
+  }
   clearTimeout(hideTimer)
   clearTimeout(showTimer)
   targetEl = event.currentTarget || event.target

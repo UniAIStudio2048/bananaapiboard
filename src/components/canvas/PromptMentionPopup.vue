@@ -36,7 +36,8 @@
             <div v-if="item.items" class="folder-icon"><Folder :size="17" /></div>
             <div v-else class="mention-item-preview">
               <template v-if="item.type === 'image'">
-                <img v-if="getMentionPreviewImageSrc(item)" :src="getMentionPreviewImageSrc(item)" class="mention-item-thumb" loading="lazy" alt="" />
+                <PrivateCanvasImage v-if="privateCanvasImagePath(item.url, getTenantId())" :src="item.url" class="mention-item-thumb" thumbnail alt="" />
+                <img v-else-if="getMentionPreviewImageSrc(item)" :src="getMentionPreviewImageSrc(item)" class="mention-item-thumb" loading="lazy" alt="" />
                 <div v-else class="mention-item-thumb mention-item-placeholder-thumb"></div>
               </template>
               <template v-else-if="item.type === 'video'">
@@ -84,7 +85,8 @@
       </div>
     </Transition>
     <div v-if="preview" :key="preview.url" class="mention-hover-preview" :style="preview.style">
-      <img v-if="preview.type === 'image'" :src="preview.url" alt="" />
+      <PrivateCanvasImage v-if="preview.type === 'image' && preview.privatePath" :src="preview.privatePath" thumbnail alt="" />
+      <img v-else-if="preview.type === 'image'" :src="preview.url" alt="" />
       <video v-else-if="preview.type === 'video'" ref="player" :src="preview.url" autoplay muted playsinline loop />
       <audio v-else ref="player" :src="preview.url" autoplay controls />
     </div>
@@ -97,6 +99,9 @@ import { t as translateUi } from '@/i18n'
 import { computed, watch, ref, nextTick, inject, onMounted, onBeforeUnmount } from 'vue'
 import { Play, Image, Film, Music2, FileText, ChevronLeft, ChevronRight, Folder, CornerDownLeft } from '@lucide/vue'
 import { getAssets } from '@/api/canvas/assets'
+import { getTenantId } from '@/config/tenant'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import PrivateCanvasImage from './PrivateCanvasImage.vue'
 import { useTeamStore } from '@/stores/team'
 import { useCanvasSpaceFilter } from './spaceFilterState'
 import { groupPromptAssets, loadPromptAssets } from '@/utils/promptAssets'
@@ -201,7 +206,8 @@ function hoverRow(item, index, event) {
     style.maxWidth = menu.width + 'px'
     style.maxHeight = Math.min(240, Math.max(above ? menu.top : below) - gap * 2) + 'px'
   }
-  preview.value = { type: item.type, url: toSameOriginUrl(url), style }
+  const privatePath = item.type === 'image' && privateCanvasImagePath(url, getTenantId())
+  preview.value = { type: item.type, url: privatePath || toSameOriginUrl(url), privatePath, style }
 }
 
 watch(rows, stopPreview)
