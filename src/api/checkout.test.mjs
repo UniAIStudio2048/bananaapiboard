@@ -45,3 +45,8 @@ test('network and JSON failures release timers and abort listeners', async () =>
     parent.abort(); assert.equal(f.options().signal.aborted, false); assert.equal(f.timers.size, 0)
   }
 })
+test('order list bypasses cached payment status', async () => {
+  const f = fixture()
+  await f.api.list()
+  assert.equal(f.options().cache, 'no-store')
+})

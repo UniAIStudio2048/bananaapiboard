@@ -1,6 +1,7 @@
 <script setup>
 import { t as translateUi } from '@/i18n'
 
+import { apiRequest } from '@/api/client'
 import { openCheckout } from '@/utils/openCheckout'
 import { ref, computed, onMounted, watch } from 'vue'
 import { ArrowRight, ArrowRightLeft, ArrowUpRight, Check, CheckCircle2, CircleAlert, Clock3, Coins, Info, Layers, LoaderCircle, PackageOpen, Plus, ShoppingCart, Wallet, X } from '@lucide/vue'
@@ -235,11 +236,14 @@ async function openRechargeModal() {
   customAmount.value = ''
   rechargeError.value = ''
   selectedRechargeCard.value = null
+  rechargeCards.value = []
   try {
-    const response = await fetch(getApiUrl('/api/recharge-cards'), { headers: getTenantHeaders() })
-    if (!response.ok) throw new Error(translateUi('uiMessages.mc54d2d8aaf79'))
-    rechargeCards.value = (await response.json()).recharge_cards || []
-  } catch (e) { rechargeCards.value = []; rechargeError.value = e.message }
+    const data = await apiRequest('/api/recharge-cards')
+    if (!Array.isArray(data?.recharge_cards)) throw new Error('invalid_recharge_cards')
+    rechargeCards.value = data.recharge_cards
+  } catch (e) {
+    rechargeError.value = translateUi('uiMessages.mc54d2d8aaf79') + (e.status ? ` (${e.status})` : '')
+  }
 }
 
 // 关闭充值弹窗

@@ -223,6 +223,10 @@ const billOrders = ref([])
 const billLoading = ref(false)
 const billPage = ref(1)
 const billTotal = ref(0)
+const refreshingBalance = ref(false)
+let meRequest = 0, billRequest = 0
+let rechargeTimers = []
+const sameSession = () => token === localStorage.getItem('token')
 
 // 转让结果 Toast 通知相关
 const transferToast = ref({
@@ -298,6 +302,8 @@ const getVideoModelName = (modelKey) => {
 const generationHistorySpaceQuery = 'spaceType=all'
 
 async function load() {
+  const request = ++meRequest
+  refreshingBalance.value = false
   error.value = ''
   loading.value = true
   try {
@@ -305,7 +311,7 @@ async function load() {
     
     // 并行请求所有数据
     const [meRes, ledgerRes, inviteRes, statsRes, imagesRes, videosRes, trendRes, sourcesRes, checkinRes, pointsStatsRes, inviteProgressRes] = await Promise.all([
-      fetch(getApiUrl('/api/user/me'), { headers }),
+      fetch(getApiUrl('/api/user/me'), { headers, cache: 'no-store' }),
       fetch(getApiUrl('/api/user/points'), { headers }),
       fetch(getApiUrl('/api/user/invite-code'), { headers }),
       fetch(getApiUrl('/api/user/stats'), { headers }),
@@ -320,8 +326,11 @@ async function load() {
     
     if (!meRes.ok) throw new Error('unauth')
     
-    me.value = await meRes.json()
-    profileForm.value = { username: me.value.username, email: me.value.email }
+    const profile = await meRes.json()
+    if (request === meRequest && sameSession()) {
+      me.value = profile
+      profileForm.value = { username: profile.username, email: profile.email }
+    }
     
     if (ledgerRes.ok) ledger.value = (await ledgerRes.json()).ledger
     if (inviteRes.ok) invite.value = await inviteRes.json()
@@ -2080,14 +2089,47 @@ async function submitRecharge() {
   if (result) { await load(); await loadBillOrders() }
 }
 
+// 只读刷新，避免整页加载卸载订单组件。余额和流水分别以接口响应为准。
+function refreshAccount(afterPaid = false) {
+  if (!sameSession()) return
+  if (afterPaid) {
+    rechargeTimers.forEach(clearTimeout)
+    rechargeTimers = [2000, 5000].map(delay => setTimeout(() => refreshAccount(), delay))
+  }
+  return Promise.all([refreshBalance(), loadBillOrders(false)])
+}
+
+function handleCheckoutPaid(event) {
+  if (event.detail?.kind === 'recharge') refreshAccount(true)
+}
+
+async function refreshBalance() {
+  const request = ++meRequest
+  refreshingBalance.value = true
+  invalidateMeCache()
+  try {
+    const headers = { ...getTenantHeaders(), Authorization: `Bearer ${token}` }
+    const res = await fetch(getApiUrl(`/api/user/me?_t=${Date.now()}`), { headers, cache: 'no-store' })
+    if (!res.ok) throw new Error('balance_refresh_failed')
+    const profile = await res.json()
+    if (request === meRequest && sameSession()) me.value = profile
+  } catch (e) {
+    if (request === meRequest && sameSession()) showToast(translateUi('uiMessages.m0f9346d56868'), 'error')
+  } finally {
+    if (request === meRequest) refreshingBalance.value = false
+  }
+}
+
 // 加载账单列表
-async function loadBillOrders() {
-  billLoading.value = true
+async function loadBillOrders(checkReturn = true) {
+  const request = ++billRequest
+  billLoading.value = checkReturn || !billOrders.value.length
   try {
     const headers = { ...getTenantHeaders(), 'Authorization': `Bearer ${token}` }
-    const res = await fetch(getApiUrl(`/api/user/recharge/orders?page=${billPage.value}&page_size=20`), { headers })
+    const res = await fetch(getApiUrl(`/api/user/recharge/orders?page=${billPage.value}&page_size=20&_t=${Date.now()}`), { headers, cache: 'no-store' })
     if (res.ok) {
       const data = await res.json()
+      if (request !== billRequest || !sameSession()) return
       billOrders.value = data.orders || []
       billTotal.value = data.total || 0
       
@@ -2095,7 +2137,7 @@ async function loadBillOrders() {
       // 避免每次查看账单列表时都触发刷新
       const urlOrderNo = route.query.order_no
       
-      if (urlOrderNo) {
+      if (checkReturn && urlOrderNo) {
         console.log('[loadBillOrders] 检测到支付返回参数，立即刷新用户信息...')
         
         // 立即刷新一次
@@ -2125,7 +2167,7 @@ async function loadBillOrders() {
   } catch (e) {
     console.error('[loadBillOrders] error:', e)
   } finally {
-    billLoading.value = false
+    if (request === billRequest) billLoading.value = false
   }
 }
 
@@ -2285,6 +2327,7 @@ function handleVisibilityChange() {
 }
 
 onMounted(async () => {
+  window.addEventListener('checkout-paid', handleCheckoutPaid)
   load()
   loadHistoryImageDownloadDirectoryHandle()
   // 确保主题已应用
@@ -2351,6 +2394,10 @@ async function handleUserInfoUpdated() {
 
 // 组件卸载时移除监听
 onUnmounted(() => {
+  window.removeEventListener('checkout-paid', handleCheckoutPaid)
+  rechargeTimers.forEach(clearTimeout)
+  ++meRequest
+  ++billRequest
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('open-voucher-modal', openVoucherModal)
   window.removeEventListener('user-info-updated', handleUserInfoUpdated)
@@ -2526,12 +2573,12 @@ onUnmounted(() => {
           <div class="flex items-center justify-between mb-3">
             <p class="text-sm font-medium text-slate-700 dark:text-slate-300">{{ translateUi('packages.accountBalance') }}</p>
             <button
-              @click="load"
-              :disabled="loading"
+              @click="refreshAccount()"
+              :disabled="refreshingBalance"
               class="text-xs px-2 py-1 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/30 rounded transition-colors disabled:opacity-50"
               :title="translateUi('uiMessages.m6a676e75a839')"
             >
-              🔄 {{ loading ? translateUi('uiMessages.m609140d9c661') : translateUi('common.refresh') }}
+              🔄 {{ refreshingBalance ? translateUi('uiMessages.m609140d9c661') : translateUi('common.refresh') }}
             </button>
           </div>
           <div class="space-y-2">
@@ -3836,7 +3883,7 @@ onUnmounted(() => {
 
         <!-- 账单中心 Tab -->
         <div v-show="activeTab === 'bills'">
-          <CheckoutOrders v-if="activeTab === 'bills'" />
+          <CheckoutOrders v-if="activeTab === 'bills'" @refreshed="refreshAccount" />
           <div class="card p-6">
             <div class="flex items-center justify-between mb-6">
               <h3 class="text-xl font-bold gradient-text flex items-center">

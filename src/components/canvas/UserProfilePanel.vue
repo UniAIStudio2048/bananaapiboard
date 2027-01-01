@@ -11,7 +11,7 @@ import { ChevronLeft, GraduationCap, LockKeyhole, Mail, Maximize2, Minimize2, Pl
 import { canOpenEduConsole } from '@/utils/eduEntry'
 import PhoneBinding from '@/components/auth/PhoneBinding.vue'
 import { useRouter } from 'vue-router'
-import { redeemVoucher as redeemVoucherApi, updateUserPreferences, clearAuthSession, invalidateMeCache } from '@/api/client'
+import { apiRequest, redeemVoucher as redeemVoucherApi, updateUserPreferences, clearAuthSession, invalidateMeCache } from '@/api/client'
 import { getTenantHeaders, getApiUrl, getRechargeLimits, useTenantConfigVersion, isInviteRewardAfterFirstPayment } from '@/config/tenant'
 import { formatPoints, formatBalance } from '@/utils/format'
 import { getPermanentUserPoints, getAllocatedPermanentPoints, getDisplayedPackagePoints } from '@/utils/points'
@@ -1266,11 +1266,14 @@ async function openRechargePanel() {
   rechargeCustomAmount.value = ''
   rechargeError.value = ''
   selectedRechargeCard.value = null
+  rechargeCards.value = []
   try {
-    const response = await fetch(getApiUrl('/api/recharge-cards'), { headers: getTenantHeaders() })
-    if (!response.ok) throw new Error(translateUi('uiMessages.mc54d2d8aaf79'))
-    rechargeCards.value = (await response.json()).recharge_cards || []
-  } catch (e) { rechargeCards.value = []; rechargeError.value = e.message }
+    const data = await apiRequest('/api/recharge-cards')
+    if (!Array.isArray(data?.recharge_cards)) throw new Error('invalid_recharge_cards')
+    rechargeCards.value = data.recharge_cards
+  } catch (e) {
+    rechargeError.value = translateUi('uiMessages.mc54d2d8aaf79') + (e.status ? ` (${e.status})` : '')
+  }
 }
 
 // 选择充值卡片
@@ -2380,7 +2383,7 @@ const ledgerDisplayItems = computed(() => (Array.isArray(ledger.value) ? ledger.
                 :min="rechargeLimits.minAmount"
                 :max="rechargeLimits.maxAmount"
                 step="1"
-                @input="rechargeAmount = 0"
+                @input="rechargeAmount = 0; selectedRechargeCard = null"
               />
             </div>
             
