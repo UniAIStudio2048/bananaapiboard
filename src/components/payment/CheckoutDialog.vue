@@ -1,5 +1,6 @@
 <script setup>
 import { currentLanguage as uiLanguage, t as translateUi } from '@/i18n'
+import { ChevronDown } from '@lucide/vue'
 import CryptoPayment from '@/frameTango/CryptoPayment.vue'
 import { isFrameCheckout, paymentGroups, statusPath } from '@/frameTango/cryptoCheckout'
 import { cryptoLabels } from '@/frameTango/cryptoLabels'
@@ -134,6 +135,7 @@ onBeforeUnmount(() => { controller.close(); clearInterval(clock); submissionAbor
                 <option disabled value="">{{ words.choose }}</option>
                 <option v-for="method in groups.crypto" :key="method.id" :value="method.id">{{ method.name }}</option>
               </select>
+              <ChevronDown aria-hidden="true" :size="17" />
             </label>
           </div>
           <p v-if="!state.busy && !state.methods.length && !attempt" class="checkout-hint">{{ translateUi('uiMessages.mbd4bbcb8d5ab') }}</p>
@@ -167,10 +169,12 @@ onBeforeUnmount(() => { controller.close(); clearInterval(clock); submissionAbor
 .checkout-crypto{display:flex;align-items:center;gap:12px;border:1px solid var(--border-color);border-radius:9px;background:var(--bg-tertiary);padding:0 12px;min-width:0;max-width:100%;font-size:14px}
 .checkout-crypto.selected,.checkout-crypto:focus-within{border-color:currentColor}
 .checkout-crypto span{font-weight:600;flex:none}
-.checkout-crypto select{min-width:0;flex:1;color:inherit;font:inherit;background:var(--bg-tertiary);cursor:pointer;border:0;border-inline-start:1px solid var(--border-color);padding:0 8px;min-height:42px}
+.checkout-crypto{position:relative}
+.checkout-crypto svg{position:absolute;inset-inline-end:12px;bottom:13px;pointer-events:none}
+.checkout-crypto select{appearance:none;min-width:0;flex:1;color:inherit;font:inherit;background:var(--bg-tertiary);cursor:pointer;border:0;border-inline-start:1px solid var(--border-color);padding:0 8px;padding-inline-end:26px;min-height:42px}
 .checkout-crypto select:disabled{opacity:.6;cursor:default}
 .checkout-crypto select:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-@media(max-width:600px){.checkout-crypto{width:100%;display:block;padding:9px 12px 0}.checkout-crypto span{opacity:.75;font-size:12px}.checkout-crypto select{width:100%;display:block;border:0;padding:0}}
+@media(max-width:600px){.checkout-crypto{width:100%;display:block;padding:9px 12px 0}.checkout-crypto span{opacity:.75;font-size:12px}.checkout-crypto select{width:100%;display:block;border:0;padding-inline-start:0;font-size:13px}}
 .checkout-overlay{--text-primary:#f5f5f5;--bg-primary:#111;--bg-secondary:#181818;--bg-tertiary:#242424;--bg-hover:#ffffff16;--border-color:#ffffff24;position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);color:var(--text-primary,#f5f5f5)}
 .checkout-card{width:min(760px,100%);max-height:90vh;max-height:90dvh;overflow:auto;background:var(--bg-secondary,#181818);border:1px solid var(--border-color,rgba(255,255,255,.12));border-radius:20px;box-shadow:0 20px 70px #0006;outline:none}
 .checkout-header{display:flex;justify-content:space-between;align-items:flex-start;padding:26px 28px 20px;border-bottom:1px solid var(--border-color,#ffffff14)}
