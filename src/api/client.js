@@ -650,6 +650,26 @@ export async function apiRequest(path, options = {}) {
   return r.text()
 }
 
+// FrameTango 的下载网关要求 Bearer，原生链接不能附加请求头。
+export async function downloadCanvasVideo(url, filename) {
+  if (import.meta.env.VITE_FRAMETANGO !== '1' || /^(blob:|data:)/.test(url)) {
+    return smartDownload(url, filename)
+  }
+  const response = await fetch(getApiUrl('/api/videos/download'), {
+    method: 'POST',
+    headers: getHeaders({ json: true }),
+    body: JSON.stringify({ url: url.split(/[?#]/, 1)[0] }),
+    redirect: 'error',
+    cache: 'no-store'
+  })
+  if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('video/')) {
+    throw new Error('video_download_failed')
+  }
+  const blob = await response.blob()
+  if (!blob.size) throw new Error('empty_video')
+  triggerBlobDownload(blob, correctFilenameExtension(filename, url))
+}
+
 /**
  * 🔧 通用可靠下载函数
  * 用 fetch + blob 方式下载文件，彻底解决跨域 <a download> 被浏览器忽略的问题

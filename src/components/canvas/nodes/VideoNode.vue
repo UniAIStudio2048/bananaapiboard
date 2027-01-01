@@ -159,7 +159,7 @@ import FullVideoEditor from '@/components/canvas/FullVideoEditor.vue'
 import VideoAnalysisDialog from '@/components/canvas/VideoAnalysisDialog.vue'
 import { analyzeVideoNode } from '@/api/canvas/video-analysis'
 import { createSubtitleEraseTask, cropVideoFrame, exportVideoTimeline, getSubtitleEraseConfig, getSubtitleEraseTask, separateVideoAudio } from '@/api/canvas/video-tools'
-import { smartDownload } from '@/api/client'
+import { downloadCanvasVideo } from '@/api/client'
 import VideoClipEditor from '@/components/canvas/VideoClipEditor.vue'
 import VideoSegmentClipBar from '@/components/canvas/VideoSegmentClipBar.vue'
 import VideoFrameCropOverlay from '@/components/canvas/VideoFrameCropOverlay.vue'
@@ -10777,21 +10777,14 @@ async function addCharacterToAssets(characterId, videoUrl, apiResult, clipData) 
   }
 }
 
-// 统一使用 smartDownload，优先直连 CDN，失败时回退代理
 async function handleToolbarDownload() {
-  // 使用原始 URL（可能是七牛云地址），而不是 normalizedVideoUrl（可能被转换为相对路径）
-  let videoUrl = props.data.output?.url
+  const videoUrl = props.data.output?.url
   if (!videoUrl) return
-  
   const filename = getCanvasNodeDownloadName({ type: 'video', data: props.data }, 'mp4')
-  
-  console.log('[VideoNode] 开始下载:', { url: videoUrl.substring(0, 60), filename })
-  
   try {
-    await smartDownload(videoUrl, filename)
-    console.log('[VideoNode] 下载原视频成功:', filename)
-  } catch (error) {
-    console.error('[VideoNode] 下载失败:', error)
+    await downloadCanvasVideo(videoUrl, filename)
+  } catch {
+    showToast(translateUi('errors.downloadFailed'), 'error')
   }
 }
 

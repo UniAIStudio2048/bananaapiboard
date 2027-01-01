@@ -512,17 +512,14 @@ function closeFullscreenPreview() {
   emit('close')
 }
 
-// 走 startStreamDownload：浏览器原生下载栏（带进度），点击立即响应
 async function downloadVideo() {
   if (!videoUrl.value) return
-  
   const filename = getCanvasNodeDownloadName(props.node, 'mp4')
-  
   try {
-    const { startStreamDownload } = await import('@/api/client')
-    startStreamDownload(videoUrl.value, filename)
-  } catch (error) {
-    console.error('下载视频失败:', error)
+    const { downloadCanvasVideo } = await import('@/api/client')
+    await downloadCanvasVideo(videoUrl.value, filename)
+  } catch {
+    showToast(translateUi('errors.downloadFailed'), 'error')
   }
   emit('close')
 }
