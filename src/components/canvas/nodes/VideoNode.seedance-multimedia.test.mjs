@@ -10,7 +10,7 @@ import { applyOrderedMediaReplacements } from '../../../utils/videoReferenceOrde
 import { isSeedanceAssetReusable } from '../../../utils/seedanceAssetRecycling.js'
 
 const source = parseVue(readFileSync(new URL('./VideoNode.vue', import.meta.url), 'utf8')).descriptor.scriptSetup.content
-const names = new Set(['IMAGE_NODE_TYPES', 'VIDEO_NODE_TYPES', 'AUDIO_NODE_TYPES', 'referenceImages', 'referenceVideos', 'referenceAudios', 'getSeedanceCharacterPreviewUrl', 'collectNodeMediaUrls', 'collectSeedanceMediaReplacements', 'getUpstreamData'])
+const names = new Set(['IMAGE_NODE_TYPES', 'VIDEO_NODE_TYPES', 'AUDIO_NODE_TYPES', 'referenceImageSources', 'referenceImages', 'referenceVideos', 'referenceAudios', 'getSeedanceCharacterPreviewUrl', 'collectNodeMediaUrls', 'collectSeedanceMediaReplacements', 'getUpstreamData'])
 const statements = parse(source, { sourceType: 'module' }).program.body.filter(statement => names.has(statement.id?.name) || statement.declarations?.some(declaration => names.has(declaration.id?.name)))
 const code = statements.map(statement => source.slice(statement.start, statement.end)).join('\n')
 

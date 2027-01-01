@@ -1,3 +1,4 @@
+import { orderReferenceImages, mentionLabel, promptTagMedia } from '../../utils/promptMediaBindings.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -19,9 +20,9 @@ test('图片节点开放音频入口，音频按左侧连线独立编号，不�
     canvasStore: { nodesById: new Map(nodes.map(n => [n.id, n])), edgesByTarget: new Map([['t', nodes.map(n => ({ source: n.id, id: n.id }))]]) },
     referenceVideos: { value: [] }, VIDEO_NODE_TYPES: ['video'], translateUi: (_, p) => '音频' + p.value1,
     getReferenceMediaKey: (type, url, index, source) => type + ':' + source,
-    findUpstreamNodeByImageUrl: () => nodes[1]
+    orderReferenceImages, mentionLabel, promptTagMedia, currentLanguage: { value: 'zh-CN' }
   }
-  for (const name of ['referenceImages', 'referenceAudios', 'referenceMediaList']) {
+  for (const name of ['referenceImageSources', 'referenceImages', 'referenceAudios', 'referenceMediaList']) {
     const block = image.match(new RegExp('const ' + name + ' = computed[^]*?\\n}[)]'))?.[0]
     assert.ok(block, name)
     runInNewContext(block, ctx)

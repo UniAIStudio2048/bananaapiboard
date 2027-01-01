@@ -921,15 +921,14 @@ const referenceMediaList = computed(() => {
       thumbnailUrl: getReferenceVideoThumbnail(url)
     })
   })
-  referenceImages.value.forEach((url, i) => {
-    const sourceNode = findUpstreamNodeByImageUrl(url)
+  referenceImageSources.value.forEach(({ url, source }, i) => {
     list.push({
       type: 'image',
       index: i + 1,
       url,
       label: mentionLabel('image', i + 1, currentLanguage.value),
-      key: getReferenceMediaKey('image', url, i + 1, sourceNode?.id),
-      thumbnailUrl: getReferenceImageThumbnail(url)
+      key: getReferenceMediaKey('image', url, i + 1, source.id),
+      thumbnailUrl: getReferenceImageThumbnail(source)
     })
   })
   referenceAudios.value.forEach((url, i) => {
@@ -977,8 +976,7 @@ function handlePromptTranslated(translatedText) {
   promptEditorRenderKey.value += 1
 }
 
-function getReferenceImageThumbnail(url) {
-  const sourceNode = findUpstreamNodeByImageUrl(url)
+function getReferenceImageThumbnail(sourceNode) {
   if (!sourceNode?.data) return ''
 
   return sourceNode.data.thumbnailUrl ||
@@ -1016,21 +1014,6 @@ function shouldShowReferenceVideoImage(url) {
 
 function handleReferenceVideoPreviewError(url) {
   failedReferenceVideoPreviewUrls.value = new Set([...failedReferenceVideoPreviewUrls.value, url])
-}
-
-function findUpstreamNodeByImageUrl(url) {
-  const upstreamEdges = canvasStore.edges.filter(edge => edge.target === props.id)
-  for (const edge of upstreamEdges) {
-    const node = canvasStore.nodes.find(n => n.id === edge.source)
-    if (!node?.data || !IMAGE_NODE_TYPES.includes(node.type)) continue
-    if (node.data.sourceImages?.includes(url) ||
-        node.data.output?.url === url ||
-        node.data.output?.urls?.includes(url) ||
-        node.data.assetUrl === url) {
-      return node
-    }
-  }
-  return null
 }
 
 function findUpstreamNodeByVideoUrl(url) {
@@ -3565,7 +3548,7 @@ const IMAGE_NODE_TYPES = [
 
 // 参考图片（来自左侧输入，支持多张图片，支持自定义顺序）
 // 优化版：减少不必要的计算和日志，提升加载性能
-const referenceImages = computed(() => {
+const referenceImageSources = computed(() => {
   const allEdges = [...canvasStore.edges]
   const allNodes = [...canvasStore.nodes]
   
@@ -3577,6 +3560,9 @@ const referenceImages = computed(() => {
 
   // 收集上游图片
   const upstreamImages = []
+  const append = (source, urls) => {
+    for (const url of urls) upstreamImages.push({ source, url })
+  }
   
   for (const edge of upstreamEdges) {
     const sourceNode = allNodes.find(n => n.id === edge.source)
@@ -3587,27 +3573,30 @@ const referenceImages = computed(() => {
     if (sourceNode.type === 'seedance-character' || sourceNode.type === 'bytefor-character') {
       if (getSeedanceMediaType(sourceNode.data) !== 'image') continue
       const previewUrl = getSeedanceCharacterPreviewUrl(sourceNode.data)
-      if (previewUrl) upstreamImages.push(previewUrl)
+      if (previewUrl) append(sourceNode, [previewUrl])
       continue
     }
     
     // 源节点优先使用 sourceImages，与画布显示一致
     if (sourceNode.data.nodeRole === 'source' && sourceNode.data.sourceImages?.length > 0) {
-      upstreamImages.push(...sourceNode.data.sourceImages)
+      append(sourceNode, sourceNode.data.sourceImages)
     }
     // 非源节点优先使用输出结果
     else if (sourceNode.data.output?.urls?.length > 0) {
-      upstreamImages.push(...sourceNode.data.output.urls)
+      append(sourceNode, sourceNode.data.output.urls)
     } else if (sourceNode.data.output?.url) {
-      upstreamImages.push(sourceNode.data.output.url)
+      append(sourceNode, [sourceNode.data.output.url])
     }
     // 兜底使用源图片
     else if (sourceNode.data.sourceImages?.length > 0) {
-      upstreamImages.push(...sourceNode.data.sourceImages)
+      append(sourceNode, sourceNode.data.sourceImages)
     }
   }
 
   return orderReferenceImages(upstreamImages, props.data)
+})
+const referenceImages = computed(() => {
+  return referenceImageSources.value.map(item => item.url)
 })
 const firstFrame = computed(() => referenceImages.value[0] || null)
 const lastFrame = computed(() => referenceImages.value[1] || referenceImages.value[0] || null)

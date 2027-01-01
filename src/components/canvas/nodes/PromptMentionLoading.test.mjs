@@ -39,7 +39,7 @@ for (const file of ['ImageNode.vue', 'VideoNode.vue', 'TextNode.vue']) {
       scope.run(() => runInNewContext(`${functions}\n${watcher}`, {
         props: { id: 'target' }, promptText: text, llmInputText: text,
         promptMentionBindings: bindings, referenceMediaList: references,
-        canvasStore, isPromptMediaReady, syncPromptMediaMentions, mediaMentionPattern, watch
+        canvasStore, isAgentImagePending: () => false, isPromptMediaReady, syncPromptMediaMentions, mediaMentionPattern, watch
       }))
       assert.equal(writes.length, 0)
       references.value = [media('b', 1)]
@@ -90,7 +90,7 @@ for (const file of ['ImageNode.vue', 'VideoNode.vue', 'TextNode.vue']) {
     try {
       const submitSync = scope.run(() => runInNewContext(functions + '\n' + watcher + '\nsyncPromptMentionsWithMedia', {
         props: target, promptText: text, llmInputText: text, promptMentionBindings: bindings, referenceMediaList: references,
-        canvasStore, isPromptMediaReady, syncPromptMediaMentions, mediaMentionPattern, watch
+        canvasStore, isAgentImagePending: () => false, isPromptMediaReady, syncPromptMediaMentions, mediaMentionPattern, watch
       }))
       text.value = 'Megan @Image1'
       await nextTick()
@@ -100,6 +100,22 @@ for (const file of ['ImageNode.vue', 'VideoNode.vue', 'TextNode.vue']) {
       assert.equal(text.value, 'Megan @Image2')
       submitSync()
       assert.equal(text.value, 'Megan @Image2')
+
+      references.value = [media('b', 1)]
+      canvasStore.edges = [{ source: 'b', target: target.id }]
+      await nextTick()
+      assert.equal(text.value, 'Megan @Image2')
+      assert.deepEqual([...target.data.imageOrder], ['b.png', 'a.png'])
+
+      canvasStore.nodes.push({ id: 'replacement', data: {} })
+      canvasStore.edges.push({ source: 'replacement', target: target.id })
+      references.value = [media('replacement', 1), media('b', 2)]
+      await nextTick()
+      assert.equal(text.value, 'Megan @Image1')
+      assert.equal(target.data.promptMentionBindings['image:node:replacement:1'].url, 'replacement.png')
+      assert.deepEqual([...target.data.imageOrder], ['replacement.png', 'b.png'])
+      submitSync()
+      assert.equal(text.value, 'Megan @Image1')
     } finally { scope.stop() }
   })
 }

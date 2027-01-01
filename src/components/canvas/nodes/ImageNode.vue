@@ -4731,12 +4731,15 @@ const VIDEO_NODE_TYPES = [
 
 // 继承的参考图片（来自左侧连接的节点，支持多图和自定义顺序）
 // 使用 canvasStore 的边索引 O(1) 查找，避免全量遍历 O(N*E)
-const referenceImages = computed(() => {
+const referenceImageSources = computed(() => {
   const upstreamEdges = canvasStore.edgesByTarget.get(props.id) || []
   if (upstreamEdges.length === 0) return []
 
   const nodeIndex = canvasStore.nodesById
   const upstreamImages = []
+  const append = (source, urls) => {
+    for (const url of urls) upstreamImages.push({ source, url })
+  }
 
   for (const edge of upstreamEdges) {
     const node = nodeIndex.get(edge.source)
@@ -4746,21 +4749,24 @@ const referenceImages = computed(() => {
 
     // 源节点优先使用 sourceImages，与画布显示一致
     if (node.data.nodeRole === 'source' && node.data.sourceImages?.length > 0) {
-      upstreamImages.push(...node.data.sourceImages)
+      append(node, node.data.sourceImages)
     }
     // 非源节点优先使用输出结果
     else if (node.data.output?.urls?.length > 0) {
-      upstreamImages.push(...node.data.output.urls)
+      append(node, node.data.output.urls)
     } else if (node.data.output?.url) {
-      upstreamImages.push(node.data.output.url)
+      append(node, [node.data.output.url])
     }
     // 兜底使用源图片
     else if (node.data.sourceImages?.length > 0) {
-      upstreamImages.push(...node.data.sourceImages)
+      append(node, node.data.sourceImages)
     }
   }
 
   return orderReferenceImages(upstreamImages, props.data)
+})
+const referenceImages = computed(() => {
+  return referenceImageSources.value.map(item => item.url)
 })
 
 const referenceVideos = computed(() => {
@@ -4817,24 +4823,6 @@ function findUpstreamNodeByVideoUrl(url) {
         node.data.output?.urls?.includes(url) ||
         node.data.sourceVideo === url ||
         node.data.videoUrl === url) {
-      return node
-    }
-  }
-
-  return null
-}
-
-function findUpstreamNodeByImageUrl(url) {
-  const upstreamEdges = canvasStore.edgesByTarget.get(props.id) || []
-  const nodeIndex = canvasStore.nodesById
-
-  for (const edge of upstreamEdges) {
-    const node = nodeIndex.get(edge.source)
-    if (!node?.data || VIDEO_NODE_TYPES.includes(node.type)) continue
-
-    if (node.data.sourceImages?.includes(url) ||
-        node.data.output?.url === url ||
-        node.data.output?.urls?.includes(url)) {
       return node
     }
   }
@@ -4909,14 +4897,13 @@ const referenceMediaList = computed(() => {
       thumbnailUrl: getReferenceVideoThumbnail(url)
     })
   })
-  referenceImages.value.forEach((url, i) => {
-    const sourceNode = findUpstreamNodeByImageUrl(url)
+  referenceImageSources.value.forEach(({ url, source }, i) => {
     list.push({
       type: 'image',
       index: i + 1,
       url,
       label: mentionLabel('image', i + 1, currentLanguage.value),
-      key: getReferenceMediaKey('image', url, i + 1, sourceNode?.id)
+      key: getReferenceMediaKey('image', url, i + 1, source.id)
     })
   })
   return [...list, ...referenceAudios.value]

@@ -1161,19 +1161,19 @@ function getReferenceMediaKey(type, url, index, sourceNodeId) {
 }
 
 function buildMediaItems(type, urls) {
-  return (urls || []).map((url, i) => ({
-    type,
-    index: i + 1,
-    url,
-    label: mentionLabel(type, i + 1, currentLanguage.value),
-    key: getReferenceMediaKey(
+  return (urls || []).map((url, i) => {
+    const source = type === 'image'
+      ? upstreamImageSources.value[i].source
+      : upstreamNodes.value.find(node => nodeContainsReferenceMedia(node, { type, url }))
+    return {
       type,
+      index: i + 1,
       url,
-      i + 1,
-      upstreamNodes.value.find(node => nodeContainsReferenceMedia(node, { type, url }))?.id
-    ),
-    ...(type === 'video' ? { thumbnailUrl: getUpstreamVideoThumbnail(url) } : {})
-  }))
+      label: mentionLabel(type, i + 1, currentLanguage.value),
+      key: getReferenceMediaKey(type, url, i + 1, source?.id),
+      ...(type === 'video' ? { thumbnailUrl: getUpstreamVideoThumbnail(url) } : {})
+    }
+  })
 }
 
 // 单独收集上游视频 URL（用于显示视频缩略图）
@@ -1249,8 +1249,8 @@ function handleReferenceVideoPreviewError(media) {
 }
 
 // 单独收集上游图片 URL
-const upstreamImageUrls = computed(() => {
-  const images = []
+const upstreamImageSources = computed(() => {
+  const sources = []
   for (const node of upstreamNodes.value) {
     const nodeType = node.type || ''
 
@@ -1258,6 +1258,7 @@ const upstreamImageUrls = computed(() => {
       continue
     }
 
+    const images = []
     if (node.data?.nodeRole === 'source' && node.data?.sourceImages?.length) {
       images.push(...node.data.sourceImages)
     }
@@ -1274,9 +1275,11 @@ const upstreamImageUrls = computed(() => {
     } else if (node.data?.url) {
       images.push(node.data.url)
     }
+    for (const url of images) sources.push({ source: node, url })
   }
-  return orderReferenceImages(images, props.data)
+  return orderReferenceImages(sources, props.data)
 })
+const upstreamImageUrls = computed(() => upstreamImageSources.value.map(item => item.url))
 
 // 单独收集上游音频 URL
 const upstreamAudioUrls = computed(() => {

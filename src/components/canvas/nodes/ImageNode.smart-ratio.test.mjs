@@ -66,7 +66,7 @@ function createHarness(t, images = []) {
       return { ok: true, json: async () => body }
     }
   }
-  const referenceBlock = source.slice(source.indexOf('const referenceImages = computed('), source.indexOf('const referenceVideos = computed('))
+  const referenceBlock = source.slice(source.indexOf('const referenceImageSources = computed('), source.indexOf('const referenceVideos = computed('))
   const requestBlock = source.slice(source.indexOf('function getUpstreamImagesRealtime()'), source.indexOf('// 创建堆叠的输出节点'))
   const textApi = apiSource.slice(apiSource.indexOf('export async function generateImageFromText'), apiSource.indexOf('export async function generateImageFromImage')).replace('export ', '')
   const imageApi = apiSource.slice(apiSource.indexOf('export async function generateImageFromImage'), apiSource.indexOf('\nexport ', apiSource.indexOf('export async function generateImageFromImage') + 1)).replace('export ', '')

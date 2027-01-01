@@ -32,6 +32,7 @@ function createEditor(file, initialText, selection, mounted = true) {
   const editor = { scrollTop: 25, scrollLeft: 0 }
   const queued = []
   const sandbox = {
+    isAgentImagePending: () => false,
     props: { id: 'target' }, promptText, promptMentionBindings: ref({}),
     promptTextareaRef: ref(mounted ? editor : null), promptEditorRenderKey: ref(0),
     referenceMediaList: ref(mediaItems),

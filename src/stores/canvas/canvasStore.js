@@ -11,6 +11,7 @@ import { useTeamStore } from '@/stores/team'
 import { sanitizeWorkflowForSave } from '@/utils/workflowSaveSanitizer'
 import { isStaleTaskResultForInFlightNode, TASK_RESULT_FIELDS } from '@/utils/canvasTaskResultGuard'
 import { syncPastedNodeSelection } from '@/utils/canvasPasteSelection'
+import { remapCopiedImageBindings } from '@/utils/promptMediaBindings'
 import { buildDragConnectionEdge } from '@/utils/canvasLeftAddDrag'
 import { withDefaultNodeSize } from '@/utils/canvasNodeDefaultSize'
 import { sanitizeNodesForHistoryRestore } from './historyRestore'
@@ -1469,6 +1470,7 @@ export const useCanvasStore = defineStore('canvas', () => {
       return newNode
     })
     
+    for (const node of newNodes) remapCopiedImageBindings(node.data, idMap)
     const newEdges = copiedEdges.map(edge => ({
       ...JSON.parse(JSON.stringify(edge)),
       id: `e-${idMap[edge.source]}-${idMap[edge.target]}`,
@@ -2748,17 +2750,13 @@ export const useCanvasStore = defineStore('canvas', () => {
     const offsetY = dropPosition.y - minY
     
     // ID 映射表（旧ID -> 新ID）
-    const idMap = {}
+    const idMap = Object.fromEntries(workflowNodes.map(node => [node.id, generateId()]))
     
     // 添加节点（使用新的ID并应用偏移）
     workflowNodes.forEach(node => {
-      const oldId = node.id
-      const newId = generateId()
-      idMap[oldId] = newId
-      
       const newNode = {
         ...node,
-        id: newId,
+        id: idMap[node.id],
         position: {
           x: (node.position?.x || 0) + offsetX,
           y: (node.position?.y || 0) + offsetY
@@ -2768,6 +2766,7 @@ export const useCanvasStore = defineStore('canvas', () => {
       // 深拷贝 data
       if (node.data) {
         newNode.data = JSON.parse(JSON.stringify(node.data))
+        remapCopiedImageBindings(newNode.data, idMap)
       }
       
       nodes.value.push(newNode)

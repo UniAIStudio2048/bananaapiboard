@@ -117,7 +117,52 @@ export function isPromptMediaReady(nodeId, nodes = [], edges = []) {
   })
 }
 
-function findBoundMedia(key, binding, mediaItems) {
+// 粘贴时沿用连线的 ID 映射，未复制的外部来源保持不变。
+export function remapCopiedImageBindings(data, idMap) {
+  if (!data?.promptMentionBindings) return
+  data.promptMentionBindings = Object.fromEntries(Object.entries(data.promptMentionBindings).map(([key, binding]) => {
+    const match = key.match(/^image:node:(.+):(\d+)$/)
+    if (!match || !Object.hasOwn(idMap, match[1])) return [key, binding]
+    return [`image:node:${idMap[match[1]]}:${match[2]}`, binding]
+  }))
+}
+
+function resolveImageBinding(key, binding, mediaItems, imageOrder) {
+  const nodeKey = key.match(/^image:node:(.+):(\d+)$/)
+  const source = nodeKey?.[1]
+  const images = mediaItems.filter(item => item.type === 'image')
+  const sameSource = source ? images.filter(item => item.key?.match(/^image:node:(.+):\d+$/)?.[1] === source) : []
+  if (!binding.url && sameSource.length === 1) return sameSource[0]
+  const saved = Array.isArray(imageOrder) ? imageOrder.map(imageKey) : []
+  const url = imageKey(binding.url || (source ? saved[Number(nodeKey[2]) - 1] : key.slice(6)))
+  if (!url) return sameSource.find(item => item.key === key)
+
+  // 优先跟随来源。旧画布的节点 ID 可能已变化，只允许唯一的同图匹配。
+  if (source && !sameSource.length && (!imageOrder || saved.filter(value => value === url).length > 1)) return
+  const candidates = sameSource.length ? sameSource : images
+  const matches = candidates.filter(item => imageKey(item.url) === url)
+  if (matches.length === 1) return matches[0]
+  if (matches.length) return matches.find(item => item.key === key)
+
+  // 只有同步时才能迁移到新图。提交检查必须验证同步后的实际绑定。
+  if (!imageOrder) return
+  if (sameSource.length === 1) {
+    const current = sameSource[0]
+    if (/^(blob:|data:)/i.test(current.url)) return
+    // 编辑、上传完成时，imageOrder 可能已先换成新 URL。旧图和当前图同时在旧顺序里时不能借用同组其他图。
+    const next = imageKey(current.url)
+    if (!saved.includes(url) || images.filter(item => imageKey(item.url) === next).length > saved.filter(value => value === next).length) return current
+  }
+  // 多图输出或断线后接入新节点：只替换唯一缺失的图片，绝不按旧编号挑图。
+  if (saved.length !== images.length || !saved.includes(url) || new Set(saved).size !== saved.length) return
+  const added = images.filter(item => !saved.includes(imageKey(item.url)))
+  if (added.length !== 1 || !candidates.includes(added[0]) || /^(blob:|data:)/i.test(added[0].url)) return
+  const current = new Set(images.map(item => imageKey(item.url)))
+  if (current.size === images.length && !current.has(url)) return added[0]
+}
+
+function findBoundMedia(key, binding, mediaItems, imageOrder) {
+  if (binding.type === 'image') return resolveImageBinding(key, binding, mediaItems, imageOrder)
   const nodeKey = key.match(/^(image|video|audio):node:(.+):\d+$/)
   if (nodeKey) {
     const prefix = `${nodeKey[1]}:node:${nodeKey[2]}:`
@@ -138,13 +183,14 @@ function imageKey(url) {
 // 已保存的排序（包括手动拖动）优先。旧画布可能只保存了前几张，
 // 对剩余位置先用提交时的引用绑定补齐，再按连线顺序追加新图片。
 export function orderReferenceImages(images, data) {
-  const remaining = images.map(url => ({ url, key: imageKey(url) }))
+  // 排序时保留来源节点，避免同 URL 的副本都绑定到第一条连线。
+  const remaining = images.map(image => ({ image, key: imageKey(image?.url ?? image) }))
   const slots = []
   function place(url, index) {
     if (!url || slots[index]) return
     const key = imageKey(url)
     const match = remaining.findIndex(item => item.key === key)
-    if (match >= 0) slots[index] = remaining.splice(match, 1)[0].url
+    if (match >= 0) slots[index] = remaining.splice(match, 1)[0].image
   }
   const order = Array.isArray(data.imageOrder) ? data.imageOrder : []
   order.forEach(place)
@@ -156,7 +202,7 @@ export function orderReferenceImages(images, data) {
     if (!order.some(saved => imageKey(saved) === imageKey(url))) place(url, index)
   }
   for (let i = 0; i < images.length && remaining.length; i++) {
-    if (!slots[i]) slots[i] = remaining.shift().url
+    if (!slots[i]) slots[i] = remaining.shift().image
   }
   return slots.filter(Boolean)
 }
@@ -196,7 +242,7 @@ export function syncPromptMediaMentions(text, bindings = {}, mediaItems = [], { 
     const media = previous
       ? findBoundMedia(previous.key || getMediaMentionKey(previous), previous, mediaItems)
       : boundEntry
-        ? findBoundMedia(boundEntry[0], boundEntry[1], mediaItems)
+        ? findBoundMedia(boundEntry[0], boundEntry[1], mediaItems, nodeData?.imageOrder || [])
         : mediaByTypeIndex.get(`${type}:${Number(rawIndex || 1)}`)
 
     if (!media) {
