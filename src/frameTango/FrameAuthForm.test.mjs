@@ -15,21 +15,33 @@ const hooks = registerHooks({
     return next(id, context)
   },
   load(url, context, next) {
-    if (!url.endsWith('.vue')) return next(url, context)
+    if (!new URL(url).pathname.endsWith('.vue')) return next(url, context)
     const { descriptor } = parse(readFileSync(new URL(url), 'utf8'), { filename: url })
-    return { format: 'module', shortCircuit: true, source: compileScript(descriptor, { id: url, inlineTemplate: true }).content }
+    const source = compileScript(descriptor, { id: url, inlineTemplate: true }).content
+    return { format: 'module', shortCircuit: true, source: `import.meta.env = { DEV: ${url.endsWith('?local')}, VITE_FRAMETANGO_LOCAL: '1' };\n` + source }
   }
 })
 const { default: Form } = await import('./FrameAuthForm.vue')
+const { default: LocalForm } = await import('./FrameAuthForm.vue?local')
 hooks.deregister()
 
-function render(publicPage, google, locale) {
+function render(publicPage, google, locale, component = Form) {
   language.value = locale
   const policy = { google_enabled: google, google_client_id: 'test', google_auto_register: true,
     registration_enabled: true, registration_mode: 'email', email_registration_enabled: true, email_send_enabled: true,
     turnstile_enabled: true, turnstile_ready: true, turnstile_site_key: 'test' }
-  return renderToString(createSSRApp(Form, { publicPage, policy, access: frameAuthOptions(policy) }))
+  return renderToString(createSSRApp(component, { publicPage, policy, access: frameAuthOptions(policy) }))
 }
+
+test('local preview sends sign-in to the official site without collecting credentials', async () => {
+  for (const publicPage of [true, false]) {
+    const html = await render(publicPage, true, 'zh-CN', LocalForm)
+    assert.match(html, /href="https:\/\/frametango\.com\/auth".*Google 登录/s)
+    assert.match(html, /<fieldset disabled[^>]*>.*type="password".*使用邮箱注册.*忘记密码/s)
+    assert.doesNotMatch(html, /google-button/)
+    assert.doesNotMatch(await render(publicPage, false, 'en', LocalForm), /Google/)
+  }
+})
 
 test('public sign-in places policies and Google outside the password form before account links', async () => {
   for (const locale of ['en', 'zh-CN']) {

@@ -15,6 +15,7 @@ import GoogleButton from './GoogleButton.vue'
 const props = defineProps({ publicPage: Boolean, policy: Object, access: Object, loading: Boolean, failed: Boolean, inviteCode: String })
 const emit = defineEmits(['authenticated', 'reload', 'mode'])
 const zh = computed(() => language.value === 'zh-CN')
+const localPreview = import.meta.env?.DEV && import.meta.env.VITE_FRAMETANGO_LOCAL === '1'
 const mode = ref('login')
 const login = computed(() => mode.value === 'login')
 const publicLogin = computed(() => props.publicPage && login.value)
@@ -98,7 +99,7 @@ const problem = computed(() => {
 
 async function submit(action, identity) {
   const sending = action === 'email_register' || action === 'email_reset'
-  if (busy.value || props.access.blocked || props.loading || props.failed) return
+  if (localPreview || busy.value || props.access.blocked || props.loading || props.failed) return
   if (sending && (cooldown.value || !emailField.value.reportValidity())) return
   if (action === 'google' && (!props.access.google || !identity?.credential)) return
   if (['register', 'email_register'].includes(action) && !props.access.register) return
@@ -181,7 +182,10 @@ async function submit(action, identity) {
       </nav>
       <div v-if="login && access.google" class="space-y-3">
         <p>{{ zh ? '我们使用 Google 账号标识和已验证的邮箱登录，绑定后会保存账号标识和邮箱。' : 'We use your Google ID and verified email to sign you in and keep both for linked accounts.' }}</p>
-        <GoogleButton :key="googleAttempt" :client-id="policy.google_client_id" :busy="busy" @credential="submit('google', $event)" />
+        <a v-if="localPreview" class="flex items-center justify-center rounded-lg border border-current font-medium py-2.5 hover:underline" href="https://frametango.com/auth" target="_blank" rel="noopener noreferrer">
+          {{ zh ? '前往官网使用 Google 登录' : 'Continue with Google on FrameTango' }}
+        </a>
+        <GoogleButton v-else :key="googleAttempt" :client-id="policy.google_client_id" :busy="busy" @credential="submit('google', $event)" />
         <p>{{ access.auto ? (zh ? '首次通过 Google 验证将自动创建账号。' : 'Your first verified Google sign-in creates a FrameTango account.') : (zh ? '仅限已绑定 Google 的账号。' : 'For accounts already linked to Google.') }}</p>
         <div v-if="!passwordFirst" class="divider">{{ zh ? '或使用密码' : 'Or use a password' }}</div>
       </div>
@@ -193,12 +197,16 @@ async function submit(action, identity) {
       <button type="button" @click="emit('reload')">{{ zh ? '重试' : 'Retry' }}</button>
     </div>
     <template v-else>
+      <p v-if="localPreview">
+        {{ zh ? '本地仅预览表单。登录、注册和找回密码请前往' : 'Local preview only. To sign in, register or reset your password, visit' }}
+        <a class="underline" href="https://frametango.com/auth" target="_blank" rel="noopener noreferrer">frametango.com</a>{{ zh ? '。登录状态仅在官网生效。' : '. You will only be signed in there.' }}
+      </p>
       <div v-if="login && policy.google_enabled && !access.google" role="alert">
         {{ zh ? 'Google 登录尚未就绪，可使用密码登录。' : 'Google sign-in is unavailable. Use your password.' }}
         <button type="button" :disabled="busy" @click="emit('reload')">{{ zh ? '重试' : 'Retry' }}</button>
       </div>
       <form @submit.prevent="submit(mode)">
-        <fieldset :disabled="busy" class="space-y-4">
+        <fieldset :disabled="localPreview || busy" class="space-y-4">
           <label v-if="register">{{ zh ? '用户名' : 'Username' }}
             <input v-model.trim="username" maxlength="64" autocomplete="username" required>
           </label>
