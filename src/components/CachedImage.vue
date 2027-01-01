@@ -1,14 +1,24 @@
 <template>
   <div ref="wrapperRef" class="cached-image-wrapper" :class="wrapperClass" :style="wrapperStyle">
+    <template v-if="privatePath">
+      <PrivateCanvasImage
+        v-if="hasBeenVisible"
+        :src="privatePath"
+        :alt="alt"
+        :class="imgClass"
+        :style="imgStyle"
+        @load="handleLoad"
+      />
+    </template>
     <!-- 模糊占位层（渐进式加载第一阶段） -->
     <div 
-      v-if="progressive && isLoading && blurSrc"
+      v-else-if="progressive && isLoading && blurSrc"
       class="cached-image-blur"
       :style="{ backgroundImage: `url(${blurSrc})` }"
     />
     <!-- 实际图片：lazy 模式下，等有 displaySrc 后才渲染 img，避免 src="" 触发错误 -->
   <img 
-    v-if="displaySrc"
+    v-if="!privatePath && displaySrc"
     ref="imgRef"
     :src="displaySrc"
     :alt="alt"
@@ -43,6 +53,9 @@
 
 import { ref, watch, onMounted, onUnmounted, computed, nextTick } from 'vue'
 import { loadImageWithCache } from '@/utils/imageCache'
+import { getTenantId } from '@/config/tenant'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import PrivateCanvasImage from './canvas/PrivateCanvasImage.vue'
 
 const props = defineProps({
   src: { type: String, default: '' },
@@ -59,6 +72,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['load', 'error', 'cached'])
+const privatePath = computed(() => privateCanvasImagePath(props.src, getTenantId()))
 
 const wrapperRef = ref(null)
 const imgRef = ref(null)
@@ -132,6 +146,7 @@ function shouldCache(url) {
 }
 
 async function loadImage(url) {
+  if (privatePath.value) return
   if (!url) {
     displaySrc.value = props.placeholder
     return
@@ -233,7 +248,7 @@ async function upgradeToFullImage(url) {
 function handleLoad(e) {
   isLoading.value = false
   hasError.value = false
-  const img = imgRef.value
+  const img = e.target
   emit('load', {
     event: e,
     naturalWidth: img?.naturalWidth || 0,

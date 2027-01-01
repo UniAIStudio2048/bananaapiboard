@@ -1,11 +1,13 @@
 // Validate the raw result before any thumbnail or URL normalization.
-// Only the configured site and its www alias may use this gateway.
-export function privateCanvasImagePath(value, tenantId, base = import.meta.env?.VITE_CANVAS_PRIVATE_MEDIA_BASE, origin = globalThis.location?.origin) {
+// Production accepts only the configured site and its www alias.
+export function privateCanvasImagePath(value, tenantId, base = import.meta.env?.VITE_CANVAS_PRIVATE_MEDIA_BASE,
+  origin = globalThis.location?.origin, localFra = import.meta.env?.DEV && import.meta.env.VITE_FRAMETANGO_LOCAL === '1') {
   if (!base || !tenantId || typeof value !== 'string') return ''
   const host = /^https:\/\/([\w.-]+)\/media\/?$/.exec(base)?.[1]
   if (!host) return ''
   const sites = ['https://' + host, 'https://www.' + host]
-  if (origin && !sites.includes(origin)) return ''
+  const local = localFra && host === 'frametango.com' && origin === 'http://127.0.0.1:3002'
+  if (origin && !sites.includes(origin) && !local) return ''
   if (/^\/api\/images\/file\/[\w-]+$/.test(value)) return value
   const site = sites.find(site => value.startsWith(site + '/media/'))
   const path = site ? value.slice(site.length) : value

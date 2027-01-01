@@ -36,3 +36,15 @@ test('root and www share paths but other deployments do not inherit access', () 
     assert.equal(approved(src), '')
   }
 })
+
+test('only the fra dev server can resolve FrameTango images through the local API', () => {
+  const local = 'http://127.0.0.1:3002'
+  const media = 'https://frametango.com/media'
+  const src = 'https://frametango.com' + path
+  assert.equal(privateCanvasImagePath(src, 'tenant', media, local), '')
+  assert.equal(privateCanvasImagePath(src, 'tenant', media, local, true), path)
+  assert.equal(privateCanvasImagePath(src, 'tenant', media, 'http://127.0.0.1:3001', true), '')
+  assert.equal(privateCanvasImagePath(path, 'tenant', base, local, true), '')
+  assert.equal(privateCanvasImagePath(src, 'other', media, local, true), '')
+  assert.equal(privateCanvasImagePath(src + '?url=other', 'tenant', media, local, true), '')
+})

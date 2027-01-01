@@ -4,6 +4,9 @@ import { computed, inject, ref, useId, watch } from 'vue'
 import { FileText, Film, History, Music2 } from '@lucide/vue'
 import { getVideoPosterUrl, toSameOriginUrl } from '@/utils/canvasThumbnail'
 import { useCanvasStore } from '@/stores/canvas'
+import { getTenantId } from '@/config/tenant'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import PrivateCanvasImage from './PrivateCanvasImage.vue'
 import { currentResult, getResultVersions, sameResult, switchNodeResult } from '@/stores/canvas/nodeResultHistory.js'
 
 const props = defineProps({ id: String, data: Object, kind: String })
@@ -87,7 +90,9 @@ function restore(version) {
           <button v-for="(version, index) in versions" :key="index" type="button"
             :aria-pressed="sameResult(current, version.output)" :disabled="busy"
             @click="restore(version)">
-            <img v-if="kind === 'image'" :src="version.output.url" alt="" />
+            <PrivateCanvasImage v-if="kind === 'image' && privateCanvasImagePath(version.output.url, getTenantId())"
+              :src="version.output.url" thumbnail alt="" />
+            <img v-else-if="kind === 'image'" :src="version.output.url" alt="" />
             <img v-else-if="posters[index]" :key="posters[index]" :src="posters[index]" alt=""
               @error="failedPosters.add($event.target.getAttribute('src'))" />
             <video v-else-if="kind === 'video' && !failedVideos.has(version.output.url)"

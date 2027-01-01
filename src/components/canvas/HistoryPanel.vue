@@ -22,7 +22,9 @@ import { AudioLines, Check, Film, History, Image, LayoutGrid, Maximize2, Minimiz
 import { getHistory, getHistoryDetail, deleteHistory, getHistoryRetention } from '@/api/canvas/history'
 import { saveAsset } from '@/api/canvas/assets'
 import { extractVideoFrame } from '@/api/canvas/workflow'
-import { getTenantHeaders, getMediaUrl, getApiUrl } from '@/config/tenant'
+import { getTenantHeaders, getMediaUrl, getApiUrl, getTenantId } from '@/config/tenant'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import PrivateCanvasImage from './PrivateCanvasImage.vue'
 import { useI18n } from '@/i18n'
 import { useTeamStore } from '@/stores/team'
 import { getCachedHistory, cacheHistory, invalidateCache } from '@/utils/historyCache'
@@ -43,6 +45,7 @@ import {
 } from './spaceFilterState'
 
 const { t, currentLanguage } = useI18n()
+const isPrivateImage = url => Boolean(privateCanvasImagePath(url, getTenantId()))
 const teamStore = useTeamStore()
 
 const props = defineProps({
@@ -423,7 +426,7 @@ async function _fetchFromServer(spaceParams, spaceType, teamId, options = {}) {
   }
   
   const preloadUrls = freshData
-    .filter(item => item.type === 'image' && item.url)
+    .filter(item => item.type === 'image' && item.url && !isPrivateImage(item.url))
     .slice(0, 8)
     .map(item => item.url)
   if (preloadUrls.length > 0) {
@@ -918,7 +921,8 @@ async function handleBatchDownload() {
 function handleHistoryClick(item) {
   previewItem.value = item
   showPreview.value = true
-  enrichHistoryMediaDetails(item, { resolveUrl: getMediaUrl }).then(details => {
+  // 私有图由预览组件鉴权加载，避免元数据探测再发送匿名 HEAD 和图片请求。
+  enrichHistoryMediaDetails(item, { resolveUrl: url => isPrivateImage(url) ? '' : getMediaUrl(url) }).then(details => {
     if (previewItem.value?.id === details.id) {
       previewItem.value = details
     }
@@ -1745,7 +1749,7 @@ function handleDragStart(e, item) {
   e.dataTransfer.effectAllowed = 'copy'
   
   // 创建拖拽预览图
-  if (item.type === 'image' && item.thumbnail_url) {
+  if (item.type === 'image' && item.thumbnail_url && !isPrivateImage(item.thumbnail_url)) {
     const img = new Image()
     img.src = item.thumbnail_url
     e.dataTransfer.setDragImage(img, 50, 50)
@@ -2360,9 +2364,10 @@ onUnmounted(() => {
             :class="{ dragging: isDragging }"
           >
             <!-- 图片预览 -->
-            <img 
-              v-if="previewItem.type === 'image'" 
-              :src="getMediaUrl(previewItem.url)" 
+            <component
+              v-if="previewItem.type === 'image'"
+              :is="isPrivateImage(previewItem.url) ? PrivateCanvasImage : 'img'"
+              :src="isPrivateImage(previewItem.url) ? previewItem.url : getMediaUrl(previewItem.url)"
               :alt="previewItem.name"
               class="preview-image"
               :style="{
@@ -2474,9 +2479,10 @@ onUnmounted(() => {
           <div class="delete-modal-title">{{ t('canvas.historyPanel.deleteConfirm') }}</div>
           <div class="delete-modal-desc">{{ translateUi('uiMessages.m1f1a8e3dece2') }}</div>
           <div class="delete-modal-preview" v-if="deleteTarget">
-            <img 
-              v-if="deleteTarget.type === 'image' && getPreviewContent(deleteTarget)" 
-              :src="getPreviewContent(deleteTarget)" 
+            <component
+              v-if="deleteTarget.type === 'image' && getPreviewContent(deleteTarget)"
+              :is="isPrivateImage(deleteTarget.url) ? PrivateCanvasImage : 'img'"
+              :src="isPrivateImage(deleteTarget.url) ? deleteTarget.url : getPreviewContent(deleteTarget)"
               :alt="deleteTarget.name"
             />
             <div v-else class="preview-placeholder">

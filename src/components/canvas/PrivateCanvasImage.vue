@@ -6,7 +6,7 @@ import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
 import { enqueueCanvasImage } from '@/utils/canvasMediaBudget'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps({ src: String })
+const props = defineProps({ src: String, thumbnail: Boolean })
 const display = ref('')
 const failed = ref(false)
 const retry = ref(0)
@@ -45,7 +45,11 @@ watch([() => props.src, retry], ([src], _, cleanup) => {
       checkSession()
       if (controller.signal.aborted) return
       // Native Fetch strips Authorization on a cross-origin storage redirect.
-      const response = await fetch(new URL(path, window.location.origin), {
+      // Local Vite proxies /api but does not serve the production /media gateway.
+      const requestPath = import.meta.env.DEV && import.meta.env.VITE_FRAMETANGO_LOCAL === '1' && path.startsWith('/media/')
+        ? '/api/images/download?url=' + encodeURIComponent('https://frametango.com' + path)
+        : path
+      const response = await fetch(new URL(requestPath, window.location.origin), {
         credentials: 'omit',
         headers: { Authorization: 'Bearer ' + token },
         signal: controller.signal, cache: 'no-store', referrerPolicy: 'no-referrer'
@@ -67,7 +71,8 @@ watch([() => props.src, retry], ([src], _, cleanup) => {
 </script>
 
 <template>
-  <button v-if="failed" type="button" class="private-image-error nodrag" @click.stop="retry++">
+  <span v-if="failed && thumbnail">{{ t('uiMessages.m572993f5820a') }}</span>
+  <button v-else-if="failed" type="button" class="private-image-error nodrag" @click.stop="retry++">
     {{ t('uiMessages.m572993f5820a') }} · {{ t('common.retry') }}
   </button>
   <img v-else-if="display" :key="display" v-bind="$attrs" :src="display" @error="failed = true" />
