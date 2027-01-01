@@ -344,7 +344,7 @@ function handleSmsAuthenticated() {
 
       <!-- 登录/注册卡片 -->
       <div v-if="$frameTango" class="card p-8">
-        <component :is="'FrameAuthForm'" :access="authOptions" :policy="policy" :loading="policyLoading" :failed="policyError" :invite-code="inviteCode"
+        <component :is="'FrameAuthForm'" public-page :access="authOptions" :policy="policy" :loading="policyLoading" :failed="policyError" :invite-code="inviteCode"
           @mode="frameMode = $event" @reload="loadAuthPolicy" @authenticated="handleSmsAuthenticated" />
       </div>
       <div v-else class="card p-8">

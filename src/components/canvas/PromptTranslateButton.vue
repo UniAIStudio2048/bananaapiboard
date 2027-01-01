@@ -1,7 +1,7 @@
 <script setup>
 import { t as translateUi } from '@/i18n'
 
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { showToast } from '@/composables/useCanvasDialog'
 import { translatePrompt } from '@/api/canvas/prompt-translation'
 
@@ -13,24 +13,6 @@ const props = defineProps({
 const emit = defineEmits(['translated'])
 const loading = ref(false)
 const isDisabled = computed(() => props.disabled || loading.value || !props.text.trim())
-const lightIconUrl = 'https://filescos.nananobanana.cn/_global_/ui-assets/canvas-icons/6cf6f931-a6b1-4ce4-b566-2949c0c8980f.png'
-const darkIconUrl = 'https://filescos.nananobanana.cn/_global_/ui-assets/canvas-icons/d417c9eb-d6e4-4b86-8470-20e5bc070c94.png'
-const isLightTheme = ref(false)
-const translationIconSrc = computed(() => isLightTheme.value ? lightIconUrl : darkIconUrl)
-let themeClassObserver = null
-
-onMounted(() => {
-  const root = document.documentElement
-  const syncTheme = () => {
-    isLightTheme.value = root.classList.contains('canvas-theme-light')
-  }
-
-  syncTheme()
-  themeClassObserver = new MutationObserver(syncTheme)
-  themeClassObserver.observe(root, { attributes: true, attributeFilter: ['class'] })
-})
-
-onUnmounted(() => themeClassObserver?.disconnect())
 
 async function handleTranslate() {
   if (isDisabled.value) return
@@ -60,7 +42,17 @@ async function handleTranslate() {
     @click.stop="handleTranslate"
   >
     <span v-if="loading" class="prompt-translate-loading" aria-hidden="true">…</span>
-    <img v-else class="prompt-translate-icon" :src="translationIconSrc" alt="" draggable="false" aria-hidden="true">
+    <svg
+      v-else
+      class="prompt-translate-icon"
+      viewBox="0 0 352 352"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M120 34h26v32h93v24h-40q-14 47-49 87l35 34-10 25-42-41-67 66-18-19 67-65q-23-26-40-61h28q13 24 30 43 26-30 39-69H28V66h92Z" />
+      <path fill-rule="evenodd" d="M231 142h29l60 161h-27l-16-42h-63l-15 42h-27Zm15 27-25 70h50Z" />
+    </svg>
   </button>
 </template>
 
@@ -96,12 +88,12 @@ async function handleTranslate() {
   height: 22px;
   display: block;
   flex: 0 0 22px;
-  object-fit: contain;
   pointer-events: none;
 }
 
 :root.canvas-theme-light .prompt-translate-button {
   border: 1px solid #d1d5db;
+  color: #1f2937;
   background: #fff;
 }
 

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { createReusableTemplate } from '@vueuse/core'
 import { completeSmsAuthentication } from '@/api/sms'
 import { getTenantHeaders } from '@/config/tenant'
 import { trackSignup } from '@/utils/siteAnalytics'
@@ -11,11 +12,14 @@ import { checkResult } from './authOptions'
 import { verifyHuman } from './providers'
 import GoogleButton from './GoogleButton.vue'
 
-const props = defineProps({ policy: Object, access: Object, loading: Boolean, failed: Boolean, inviteCode: String })
+const props = defineProps({ publicPage: Boolean, policy: Object, access: Object, loading: Boolean, failed: Boolean, inviteCode: String })
 const emit = defineEmits(['authenticated', 'reload', 'mode'])
 const zh = computed(() => language.value === 'zh-CN')
 const mode = ref('login')
 const login = computed(() => mode.value === 'login')
+const publicLogin = computed(() => props.publicPage && login.value)
+const passwordFirst = computed(() => publicLogin.value && props.access.google)
+const [DefineSignInOptions, SignInOptions] = createReusableTemplate()
 const register = computed(() => mode.value === 'register')
 const account = ref('')
 const username = ref('')
@@ -169,23 +173,27 @@ async function submit(action, identity) {
 
 <template>
   <div class="frame-access">
-    <nav class="links" :aria-label="zh ? '政策与条款' : 'Policies'">
-      <a :href="zh ? '/privacy#zh' : '/privacy'" target="_blank" rel="noopener noreferrer">{{ zh ? '隐私政策' : 'Privacy Policy' }}</a>
-      <a :href="zh ? '/terms#zh' : '/terms'" target="_blank" rel="noopener noreferrer">{{ zh ? '服务条款' : 'Terms of Service' }}</a>
-    </nav>
+    <DefineSignInOptions>
+      <div v-if="passwordFirst" class="divider">{{ zh ? '或' : 'or' }}</div>
+      <nav class="links" :aria-label="zh ? '政策与条款' : 'Policies'">
+        <a :href="zh ? '/privacy#zh' : '/privacy'" target="_blank" rel="noopener noreferrer">{{ zh ? '隐私政策' : 'Privacy Policy' }}</a>
+        <a :href="zh ? '/terms#zh' : '/terms'" target="_blank" rel="noopener noreferrer">{{ zh ? '服务条款' : 'Terms of Service' }}</a>
+      </nav>
+      <div v-if="login && access.google" class="space-y-3">
+        <p>{{ zh ? '我们使用 Google 账号标识和已验证的邮箱登录，绑定后会保存账号标识和邮箱。' : 'We use your Google ID and verified email to sign you in and keep both for linked accounts.' }}</p>
+        <GoogleButton :key="googleAttempt" :client-id="policy.google_client_id" :busy="busy" @credential="submit('google', $event)" />
+        <p>{{ access.auto ? (zh ? '首次通过 Google 验证将自动创建账号。' : 'Your first verified Google sign-in creates a FrameTango account.') : (zh ? '仅限已绑定 Google 的账号。' : 'For accounts already linked to Google.') }}</p>
+        <div v-if="!passwordFirst" class="divider">{{ zh ? '或使用密码' : 'Or use a password' }}</div>
+      </div>
+    </DefineSignInOptions>
+    <SignInOptions v-if="!passwordFirst" />
     <div v-if="loading" role="status">{{ zh ? '正在加载登录方式…' : 'Loading sign-in options…' }}</div>
     <div v-else-if="failed || access.blocked" role="alert">
       {{ zh ? '登录配置或人机验证暂不可用，请稍后重试。' : 'Sign-in settings or human verification are unavailable. Try again shortly.' }}
       <button type="button" @click="emit('reload')">{{ zh ? '重试' : 'Retry' }}</button>
     </div>
     <template v-else>
-      <div v-if="login && access.google" class="space-y-3">
-        <p>{{ zh ? '我们使用 Google 账号标识和已验证的邮箱登录，绑定后会保存账号标识和邮箱。' : 'We use your Google ID and verified email to sign you in and keep both for linked accounts.' }}</p>
-        <GoogleButton :key="googleAttempt" :client-id="policy.google_client_id" :busy="busy" @credential="submit('google', $event)" />
-        <p>{{ access.auto ? (zh ? '首次通过 Google 验证将自动创建账号。' : 'Your first verified Google sign-in creates a FrameTango account.') : (zh ? '仅限已绑定 Google 的账号。' : 'For accounts already linked to Google.') }}</p>
-        <div class="divider">{{ zh ? '或使用密码' : 'Or use a password' }}</div>
-      </div>
-      <div v-else-if="login && policy.google_enabled" role="alert">
+      <div v-if="login && policy.google_enabled && !access.google" role="alert">
         {{ zh ? 'Google 登录尚未就绪，可使用密码登录。' : 'Google sign-in is unavailable. Use your password.' }}
         <button type="button" :disabled="busy" @click="emit('reload')">{{ zh ? '重试' : 'Retry' }}</button>
       </div>
@@ -220,8 +228,9 @@ async function submit(action, identity) {
           <button type="submit" class="primary">{{ login ? (zh ? '登录' : 'Sign in') : register ? (zh ? '注册' : 'Create account') : (zh ? '重置密码' : 'Reset password') }}</button>
         </fieldset>
       </form>
-      <div v-if="policy.turnstile_enabled" class="verification">
-        <p>{{ zh ? '提交时将进行 Cloudflare Turnstile 人机验证。' : 'Cloudflare Turnstile verifies you are human when you submit.' }}</p>
+      <SignInOptions v-if="passwordFirst" />
+      <div v-if="policy.turnstile_enabled" v-show="!publicLogin || verifying" class="verification">
+        <p v-if="!publicLogin">{{ zh ? '提交时将进行 Cloudflare Turnstile 人机验证。' : 'Cloudflare Turnstile verifies you are human when you submit.' }}</p>
         <div v-show="verifying" ref="challenge" />
       </div>
       <div v-if="busy" role="status">{{ zh ? '处理中…' : 'Working…' }}</div>

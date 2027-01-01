@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { legalPage } from './frameTangoLegal.mjs'
 import { pages as studioPages } from '../src/frameTango/publicPages.js'
 import { metricsBoundary } from './frameTangoMetrics.mjs'
@@ -247,6 +248,8 @@ function boardSource(source, file) {
 }
 
 export function frameTango(app) {
+  // The tenant loader updates the first icon. Keep its ICO fallback and the versioned SVG separate.
+  const icons = '<link rel="icon" href="/favicon.ico">\n    <link rel="icon" type="image/svg+xml" sizes="any" href="/assets/ft-mark-v1.svg">'
   let metrics = metricsBoundary({})
   return {
     configResolved(config) { metrics = metricsBoundary(config.env) },
@@ -266,8 +269,12 @@ export function frameTango(app) {
     },
     generateBundle() {
       if (app !== 'bananaapiboard') return
+      for (const fileName of ['favicon.ico', 'assets/ft-mark-v1.svg']) {
+        const source = readFileSync(new URL('../src/frameTango/' + fileName.split('/').at(-1), import.meta.url))
+        this.emitFile({ type: 'asset', fileName, source })
+      }
       for (const page of ['privacy', 'terms']) {
-        const source = legalPage(page)
+        const source = legalPage(page).replace('</head>', icons + '\n</head>')
         // Vite preview resolves /name.html, nginx resolves /name/index.html.
         for (const fileName of [page + '.html', page + '/index.html']) {
           this.emitFile({ type: 'asset', fileName, source })
@@ -287,6 +294,7 @@ export function frameTango(app) {
     },
     transformIndexHtml(html) {
       if (app === 'bananaapiboard') {
+        html = html.replace('<link rel="icon" href="/favicon.ico">', icons)
         const { seo } = copy.en
         html = html.replace('</body>', `<noscript>
     <main style="max-width:44rem;margin:auto;padding:3rem 6vw;line-height:1.7">

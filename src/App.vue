@@ -3,7 +3,7 @@ import { t as translateUi } from '@/i18n'
 
 import SignupSurveyDialog from '@/components/auth/SignupSurveyDialog.vue'
 import CheckoutDialog from '@/components/payment/CheckoutDialog.vue'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { clearAuthSession, getMe } from '@/api/client'
 import { getTheme, toggleTheme as toggleThemeUtil } from '@/utils/theme'
@@ -11,8 +11,10 @@ import { getTenantHeaders, getBrand, loadBrandConfig, getApiUrl, loadModelEntitl
 import { useCurrencyDisplay } from '@/utils/currencyDisplay'
 import NotificationBar from '@/components/NotificationBar.vue'
 import EduImpersonationBanner from '@/components/edu/EduImpersonationBanner.vue'
-import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
-import IconSet from '@/components/common/IconSet.vue'
+import {
+  Check, ChevronDown, CircleUserRound, Copy, Ellipsis, Film, Gem, Globe, Image as ImageIcon,
+  LayoutDashboard, LogIn, LogOut, Moon, PanelsTopLeft, PenLine, Settings, Sparkles, Sun, Ticket, Users
+} from '@lucide/vue'
 import { formatPoints } from '@/utils/format'
 import { getPermanentUserPoints, getAllocatedPermanentPoints, getDisplayedPackagePoints } from '@/utils/points'
 import { useI18n } from '@/i18n'
@@ -20,7 +22,7 @@ import { useCanvasStore } from '@/stores/canvas'
 import { clearWorkflowSession } from '@/stores/canvas/workflowAutoSave'
 import { bindCanvasAuthSession } from '@/stores/canvas/canvasAuthSession'
 
-const { t, currentLanguage } = useI18n()
+const { t, currentLanguage, setLanguage, LANGUAGES, LANGUAGE_CODES } = useI18n()
 
 const me = ref(null)
 const { formatMoney } = useCurrencyDisplay()
@@ -28,16 +30,14 @@ const route = useRoute()
 const router = useRouter()
 const canvasStore = useCanvasStore()
 onUnmounted(bindCanvasAuthSession(canvasStore))
-const isMenuOpen = ref(false)
-const isUserMenuOpen = ref(false)
-const isGenerateMenuOpen = ref(false) // 生成菜单下拉状态
+const navRow = ref(null)
+const menu = ref('')
 const currentTheme = ref(getTheme())
-const isWidescreenMode = ref(false)
 const inviteCode = computed(() => me.value?.invite_code || '')
 const copySuccess = ref(false)
 
 // 品牌配置（动态加载）
-const brandConfig = ref(getBrand())
+const brandConfig = ref(null)
 
 // 备案号配置
 const icpConfig = ref({
@@ -111,17 +111,19 @@ onMounted(async () => {
     (async () => {
       // 加载并更新品牌配置
       try {
+        const initialBrand = getBrand()
         const brand = await loadBrandConfig(true)  // 强制重新加载
-        brandConfig.value = brand
+        // 独立品牌首次加载失败时，避免展示共享配置中的国内默认名称。
+        const unconfigured = import.meta.env.VITE_FRAMETANGO === '1' && brand === initialBrand && !localStorage.getItem('brand_config_last_update')
+        brandConfig.value = unconfigured ? {} : brand
         console.log('[App] 品牌配置已更新:', brand.name, brand.logo)
       } catch (e) {
+        brandConfig.value = import.meta.env.VITE_FRAMETANGO === '1' ? {} : getBrand()
         console.error('[App] 品牌配置加载失败:', e)
       }
     })()
   ])
   
-  // 点击外部关闭下拉菜单
-  document.addEventListener('click', closeMenus)
   // 监听主题变化（从其他页面切换时同步）
   const handleThemeChange = () => {
     currentTheme.value = getTheme()
@@ -129,37 +131,73 @@ onMounted(async () => {
   window.addEventListener('storage', handleThemeChange)
   // 自定义事件监听（同页面切换）
   window.addEventListener('theme-changed', handleThemeChange)
-  
-  // 监听布局模式变化
-  const handleLayoutModeChange = (e) => {
-    isWidescreenMode.value = e.detail === 'widescreen'
-  }
-  window.addEventListener('layout-mode-changed', handleLayoutModeChange)
-  
-  // 初始化时检查 localStorage
-  const savedLayoutMode = localStorage.getItem('layoutMode')
-  isWidescreenMode.value = savedLayoutMode === 'widescreen'
 })
 
 onUnmounted(() => {
-  document.removeEventListener('click', closeMenus)
   window.removeEventListener('user-info-updated', refreshUserInfo)
   window.removeEventListener('auth-session-updated', refreshUserInfo)
 })
 
 // 生成下拉菜单项
 const generateMenuItems = computed(() => [
-  { path: '/text', label: t('nav.textGenerate'), icon: '✍️' },
-  { path: '/generate', label: t('nav.imageGenerate'), icon: '🎨' },
-  { path: '/video', label: t('nav.videoGenerate'), icon: '🎬' },
-  { path: '/canvas', label: t('nav.canvasBeta'), icon: '🎯' },
+  { path: '/text', label: t('nav.textGenerate'), icon: PenLine },
+  { path: '/generate', label: t('nav.imageGenerate'), icon: ImageIcon },
+  { path: '/video', label: t('nav.videoGenerate'), icon: Film },
+  { path: '/canvas', label: t('nav.canvasBeta'), icon: PanelsTopLeft },
 ])
+const currentGenerate = computed(() => generateMenuItems.value.find(item => item.path === route.path))
+const themeLabel = computed(() => t(currentTheme.value === 'dark' ? 'nav.switchToLightMode' : 'nav.switchToDarkMode'))
 
-const navItems = [
-  // 其他导航项可以在这里添加
-]
+function toggleMenu(name) {
+  menu.value = menu.value === name ? '' : name
+}
 
-const isActive = (path) => route.path === path
+function dismissMenu() {
+  if (!menu.value) return
+  navRow.value?.querySelector('[aria-expanded="true"]')?.focus()
+  menu.value = ''
+}
+
+// 用实际文本宽度选取能容纳的最完整布局。浮层不参与行宽计算。
+function fitNavigation() {
+  const row = navRow.value
+  if (!row) return
+  const available = row.parentElement.getBoundingClientRect().width
+  const previous = row.dataset.layout
+  row.dataset.layout = 'full'
+  row.classList.remove('symbol-only')
+  // 过长的名称在账户菜单中完整显示，顶栏只保留标识。
+  if (row.querySelector('.brand-name')?.offsetWidth > available * 0.3) row.classList.add('symbol-only')
+  for (const layout of ['full', 'more', 'compact', 'slim', 'mobile', 'phone']) {
+    if (layout === 'more' && !me.value) continue
+    row.dataset.layout = layout
+    if (row.getBoundingClientRect().width <= available) break
+  }
+  if (previous !== row.dataset.layout) menu.value = ''
+}
+
+watch(navRow, (row, _, onCleanup) => {
+  if (!row) return
+  const observer = new ResizeObserver(fitNavigation)
+  observer.observe(row.parentElement)
+  const closeOutside = event => {
+    if (!menu.value) return
+    const active = row.querySelector('[aria-expanded="true"]')?.closest('.dropdown')
+    if (!active?.contains(event.target)) menu.value = ''
+  }
+  document.addEventListener('pointerdown', closeOutside, true)
+  document.addEventListener('focusin', closeOutside)
+  document.fonts.addEventListener('loadingdone', fitNavigation)
+  onCleanup(() => {
+    observer.disconnect()
+    document.removeEventListener('pointerdown', closeOutside, true)
+    document.removeEventListener('focusin', closeOutside)
+    document.fonts.removeEventListener('loadingdone', fitNavigation)
+    menu.value = ''
+  })
+}, { flush: 'post' })
+
+watch([navRow, brandConfig, me, currentGenerate, currentLanguage], fitNavigation, { flush: 'post' })
 
 function logout() {
   clearAuthSession()
@@ -170,32 +208,9 @@ function logout() {
   sessionStorage.removeItem('canvas_last_user_id')
   canvasStore.closeAllTabs()
   me.value = null
-  isUserMenuOpen.value = false
+  menu.value = ''
   router.push('/')
 }
-
-function closeMenus(e) {
-  // 如果点击的不是用户菜单按钮和下拉框，则关闭
-  if (!e.target.closest('.user-menu-container')) {
-    isUserMenuOpen.value = false
-  }
-  // 如果点击的不是生成菜单按钮和下拉框，则关闭
-  if (!e.target.closest('.generate-menu-container')) {
-    isGenerateMenuOpen.value = false
-  }
-}
-
-// 获取当前生成模式的标签
-const currentGenerateLabel = computed(() => {
-  const currentItem = generateMenuItems.value.find(item => item.path === route.path)
-  return currentItem ? currentItem.label : t('nav.generate')
-})
-
-// 获取当前生成模式的图标
-const currentGenerateIcon = computed(() => {
-  const currentItem = generateMenuItems.value.find(item => item.path === route.path)
-  return currentItem ? currentItem.icon : '🎨'
-})
 
 function openVoucherModal() {
   // 触发自定义事件，通知Home组件打开兑换券模态框
@@ -240,428 +255,139 @@ const isIcpFooterVisible = computed(() => {
   <div class="min-h-screen flex flex-col">
     <EduImpersonationBanner />
     <!-- 导航栏 - 落地页、画布页、工作流页和社区页面不显示 -->
-    <nav v-if="isGlobalNavVisible" class="glass sticky top-0 z-50 border-b border-slate-200/50 dark:border-dark-600/50">
-      <div class="mx-auto" 
-        :class="isWidescreenMode && route.path === '/' ? 'px-0' : 'max-w-7xl px-4 sm:px-6 lg:px-8'">
-        <div class="flex justify-between items-center min-h-16 py-2 gap-2 sm:gap-4"
-          :class="isWidescreenMode && route.path === '/' ? 'px-4' : ''">
-          <!-- Logo -->
-          <div class="relative z-10 flex items-center gap-1.5 lg:gap-2 shrink-0 min-w-[150px] max-w-[170px] xl:max-w-[200px] pr-1">
-            <!-- 品牌Logo图片（如果已配置） -->
-            <img 
-              v-if="brandConfig.logo && brandConfig.logo !== '/logo.png'" 
-              :src="brandConfig.logo" 
-              :alt="brandConfig.name"
-              class="w-8 h-8 lg:w-10 lg:h-10 object-contain rounded-lg shrink-0"
-            />
-            <!-- 默认Logo（如果没有配置自定义Logo） -->
-            <div v-else class="w-8 h-8 bg-gradient-to-br from-yellow-400 to-yellow-500 rounded-lg flex items-center justify-center shrink-0">
-              <span v-if="$frameTango" class="font-semibold" aria-hidden="true">FT</span>
-              <span v-else class="text-2xl">🍌</span>
-            </div>
-            <!-- 品牌名称 -->
-            <span class="brand-name text-sm lg:text-base xl:text-xl font-bold gradient-text truncate">{{ brandConfig.name || 'Nanobanana' }}</span>
+    <nav v-if="isGlobalNavVisible" class="app-nav" @keydown.esc="dismissMenu">
+      <div class="nav-space">
+        <div ref="navRow" class="nav-row" data-layout="phone">
+          <div class="brand" :title="brandConfig?.name">
+            <template v-if="brandConfig">
+              <img v-if="brandConfig.logo && brandConfig.logo !== '/logo.png'" :src="brandConfig.logo" :alt="brandConfig.name" />
+              <span v-else-if="$frameTango" class="brand-mark">FT</span>
+              <img v-else src="/logo.svg" :alt="brandConfig.name" />
+              <span class="brand-name">{{ brandConfig.name }}</span>
+            </template>
           </div>
 
-          <!-- 桌面端导航 -->
-          <div
-            class="desktop-nav items-center gap-0.5 xl:gap-1 min-w-0 flex-1 justify-end overflow-visible flex-nowrap"
-          >
-            <!-- 生成下拉菜单 -->
-            <div class="relative generate-menu-container">
-              <button
-                @click.stop="isGenerateMenuOpen = !isGenerateMenuOpen"
-                class="nav-link flex items-center"
-                :class="{ active: isActive('/') || isActive('/video') }"
-              >
-                <span class="mr-0 xl:mr-1">{{ currentGenerateIcon }}</span>
-                <span class="hidden xl:inline">{{ currentGenerateLabel }}</span>
-                <svg class="w-4 h-4 ml-1 transition-transform" :class="{ 'rotate-180': isGenerateMenuOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                </svg>
-              </button>
+          <div class="creation dropdown">
+            <button class="nav-action" :aria-expanded="menu === 'create'" aria-controls="creation-links"
+              :class="{ selected: currentGenerate }" @click="toggleMenu('create')">
+              <component :is="currentGenerate?.icon || ImageIcon" />
+              <span>{{ currentGenerate?.label || t('nav.generate') }}</span>
+              <ChevronDown class="caret" />
+            </button>
+            <div v-if="menu === 'create'" id="creation-links" class="popup">
+              <RouterLink v-for="item in generateMenuItems" :key="item.path" :to="item.path" @click="menu = ''">
+                <component :is="item.icon" />{{ item.label }}
+              </RouterLink>
+            </div>
+          </div>
 
-              <!-- 下拉菜单 -->
-              <div
-                v-if="isGenerateMenuOpen"
-                class="absolute left-0 mt-2 w-48 bg-white dark:bg-dark-700 rounded-xl shadow-xl border border-slate-200 dark:border-dark-600 py-2 z-50 animate-slide-up"
-              >
-                <RouterLink
-                  v-for="item in generateMenuItems"
-                  :key="item.path"
-                  :to="item.path"
-                  class="flex items-center px-4 py-2 text-sm transition-colors"
-                  :class="isActive(item.path) ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-400 font-medium' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-600'"
-                  @click="isGenerateMenuOpen = false"
-                >
-                  <span class="mr-3">{{ item.icon }}</span>
-                  {{ item.label }}
-                </RouterLink>
+          <RouterLink class="nav-action inspiration" to="/inspiration" @click="menu = ''">
+            <Sparkles />{{ translateUi('uiMessages.m9ab5493d9a33') }}
+          </RouterLink>
+          <div class="secondary dropdown">
+            <button class="nav-action more-trigger" :aria-expanded="menu === 'more'" :aria-label="t('common.more')"
+              aria-controls="more-links" @click="toggleMenu('more')">
+              <Ellipsis /><span>{{ t('common.more') }}</span>
+            </button>
+            <div id="more-links" class="more-links" :class="{ open: menu === 'more' }">
+              <RouterLink class="nav-action extra-inspiration" to="/inspiration" @click="menu = ''">
+                <Sparkles />{{ translateUi('uiMessages.m9ab5493d9a33') }}
+              </RouterLink>
+              <RouterLink v-if="me && !me.is_subuser && me.has_subusers" to="/subuser" class="nav-action" @click="menu = ''">
+                <Users />{{ translateUi('uiMessages.md19c97e3879d') }}
+              </RouterLink>
+              <RouterLink v-if="me" to="/packages" class="nav-action" @click="menu = ''">
+                <Gem />{{ t('nav.packages') }}
+              </RouterLink>
+              <button v-if="me" class="nav-action" @click="menu = ''; openVoucherModal()">
+                <Ticket />{{ t('nav.voucher') }}
+              </button>
+              <div class="mobile-settings">
+                <label class="nav-action">
+                  <Globe />{{ LANGUAGES[currentLanguage].nativeName }}
+                  <select :aria-label="t('common.language')" :value="currentLanguage" @change="setLanguage($event.target.value)">
+                    <option v-for="code in LANGUAGE_CODES" :key="code" :value="code">{{ LANGUAGES[code].nativeName }}</option>
+                  </select>
+                  <ChevronDown class="caret" />
+                </label>
+                <button class="nav-action" @click="toggleTheme">
+                  <component :is="currentTheme === 'dark' ? Sun : Moon" />{{ themeLabel }}
+                </button>
               </div>
             </div>
-            
-            <RouterLink
-              v-for="item in navItems"
-              :key="item.path"
-              :to="item.path"
-              class="nav-link"
-              :class="{ active: isActive(item.path) }"
-            >
-              <span class="mr-2">{{ item.icon }}</span>
-              {{ item.label }}
-            </RouterLink>
+          </div>
 
-            <!-- 灵感中心入口 -->
-            <RouterLink
-              to="/inspiration"
-              class="nav-link flex items-center"
-              :class="{ active: isActive('/inspiration') }"
-            >
-              <IconSet name="sparkles" :size="16" class="mr-0 xl:mr-1" />
-              <span class="hidden xl:inline">{{ translateUi('uiMessages.m9ab5493d9a33') }}</span>
-            </RouterLink>
-
-            <RouterLink v-if="me && !me.is_subuser && me.has_subusers" to="/subuser" class="nav-link flex items-center"><span class="hidden xl:inline">{{ translateUi('uiMessages.md19c97e3879d') }}</span><span class="xl:hidden">{{ translateUi('uiMessages.m5fde729c34a1') }}</span></RouterLink>
-            <!-- 购买套餐入口 -->
-            <RouterLink
-              v-show="me"
-              to="/packages"
-              class="nav-link flex items-center"
-            >
-              <span class="mr-0 xl:mr-1">💎</span>
-              <span class="hidden xl:inline">{{ t('nav.packages') }}</span>
-            </RouterLink>
-            
-            <!-- 兑换券入口 -->
-            <button
-              v-show="me"
-              @click="openVoucherModal"
-              class="nav-link flex items-center"
-            >
-              <span class="mr-0 xl:mr-1">🎫</span>
-              <span class="hidden xl:inline">{{ t('nav.voucher') }}</span>
-            </button>
-            
-            <!-- 积分和余额显示 -->
-            <div v-if="me" class="ml-0.5 lg:ml-1 flex items-center gap-1 shrink-0 flex-nowrap">
-              <!-- 套餐积分 -->
-              <div class="px-2 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 rounded-full text-white text-sm font-medium shadow-lg hover:shadow-xl transition-shadow whitespace-nowrap shrink-0" :title="t('user.packagePointsDesc')">
-                <span class="mr-1">💎</span>
-                {{ formatPoints(getDisplayedPackagePoints(me)) }} <span class="hidden xl:inline">{{ t('user.points') }}</span>
+          <div class="account">
+            <div v-if="me" class="balances">
+              <div :title="t('user.packagePointsDesc')">
+                <span>{{ t('user.packagePoints') }}</span>
+                <strong>{{ formatPoints(getDisplayedPackagePoints(me)) }}</strong>
               </div>
-              <!-- 永久积分 -->
-              <div class="px-2 py-1.5 bg-gradient-to-r from-purple-500 to-purple-600 rounded-full text-white text-sm font-medium shadow-lg hover:shadow-xl transition-shadow whitespace-nowrap shrink-0" :title="me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(getAllocatedPermanentPoints(me)) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc')">
-                <span class="mr-1">⭐</span>
-                {{ formatPoints(getPermanentUserPoints(me)) }} <span class="hidden xl:inline">{{ t('user.points') }}</span>
+              <div :title="me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(getAllocatedPermanentPoints(me)) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc')">
+                <span>{{ t('user.permanentPoints') }}</span>
+                <strong>{{ formatPoints(getPermanentUserPoints(me)) }}</strong>
               </div>
-              <!-- 余额 -->
-              <div class="px-2 py-1.5 bg-gradient-to-r from-green-500 to-green-600 rounded-full text-white text-sm font-medium shadow-lg whitespace-nowrap shrink-0">
-                <span class="mr-1">💰</span>
-                {{ formatMoney(me.balance || 0) }}
+              <div>
+                <span>{{ t('user.balance') }}</span>
+                <strong>{{ formatMoney(me.balance || 0) }}</strong>
               </div>
             </div>
-
-            <!-- 语言切换 -->
-            <LanguageSwitcher :isDark="currentTheme === 'dark'" />
-            
-            <!-- 主题切换按钮 -->
-            <button
-              @click="toggleTheme"
-              class="ml-1 p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-600 transition-colors"
-              :title="currentTheme === 'dark' ? t('nav.switchToLightMode') : t('nav.switchToDarkMode')"
-            >
-              <span v-if="currentTheme === 'dark'" class="text-xl">🌙</span>
-              <span v-else class="text-xl">☀️</span>
+            <label class="nav-action language" @click="menu = ''">
+              <Globe /><span>{{ LANGUAGES[currentLanguage].nativeName }}</span>
+              <select :aria-label="t('common.language')" :value="currentLanguage" @change="setLanguage($event.target.value)">
+                <option v-for="code in LANGUAGE_CODES" :key="code" :value="code">{{ LANGUAGES[code].nativeName }}</option>
+              </select>
+            </label>
+            <button class="nav-action theme" @click="menu = ''; toggleTheme()" :title="themeLabel" :aria-label="themeLabel">
+              <component :is="currentTheme === 'dark' ? Sun : Moon" />
             </button>
-
-            <!-- 我的菜单（下拉） -->
-            <div class="relative ml-2 user-menu-container">
-              <button
-                @click.stop="isUserMenuOpen = !isUserMenuOpen"
-                class="nav-link flex items-center"
-                :class="{ active: isActive('/user') || isActive('/adminboard') }"
-              >
-                <span class="mr-2">⚡</span>
-                {{ t('nav.my') }}
-                <svg class="w-4 h-4 ml-1 transition-transform" :class="{ 'rotate-180': isUserMenuOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                </svg>
+            <div class="profile dropdown">
+              <button class="nav-action" :class="{ selected: ['/user', '/adminboard'].includes(route.path) }"
+                :aria-expanded="menu === 'user'" aria-controls="profile-links"
+                :aria-label="t('nav.my')" @click="toggleMenu('user')">
+                <CircleUserRound /><span>{{ t('nav.my') }}</span><ChevronDown class="caret" />
               </button>
-
-              <!-- 下拉菜单 -->
-              <div
-                v-if="isUserMenuOpen"
-                class="absolute right-0 mt-2 w-56 bg-white dark:bg-dark-700 rounded-xl shadow-xl border border-slate-200 dark:border-dark-600 py-2 z-50 animate-slide-up"
-              >
-                <!-- 已登录状态 -->
+              <div v-if="menu === 'user'" id="profile-links" class="popup">
+                <div class="profile-info">
+                  <strong>{{ brandConfig?.name }}</strong>
+                  <template v-if="me">
+                    <div>{{ me.username }}</div>
+                    <div>{{ me.email }}</div>
+                  </template>
+                </div>
                 <template v-if="me">
-                  <div class="px-4 py-3 border-b border-slate-200 dark:border-dark-600">
-                    <p class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ me.username }}</p>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ me.email }}</p>
+                  <div class="balances account-details">
+                    <div>
+                      <span>{{ t('user.packagePoints') }}</span>
+                      <strong>{{ formatPoints(getDisplayedPackagePoints(me)) }}</strong>
+                      <small>{{ t('user.packagePointsDesc') }}</small>
+                    </div>
+                    <div>
+                      <span>{{ t('user.permanentPoints') }}</span>
+                      <strong>{{ formatPoints(getPermanentUserPoints(me)) }}</strong>
+                      <small>{{ me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(getAllocatedPermanentPoints(me)) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc') }}</small>
+                    </div>
+                    <div>
+                      <span>{{ t('user.balance') }}</span>
+                      <strong>{{ formatMoney(me.balance || 0) }}</strong>
+                    </div>
                   </div>
-                  
-                  <RouterLink
-                    to="/user"
-                    class="flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-600 transition-colors"
-                    @click="isUserMenuOpen = false"
-                  >
-                    <span class="mr-3">👤</span>
-                    {{ t('nav.user') }}
+                  <RouterLink to="/user" @click="menu = ''"><Settings />{{ t('nav.user') }}</RouterLink>
+                  <RouterLink v-if="me.id" :to="`/community/users/${me.id}`" @click="menu = ''">
+                    <ImageIcon />{{ translateUi('uiMessages.md00c2ec8124f') }}
                   </RouterLink>
-                  
-                  <RouterLink
-                    v-if="me?.id"
-                    :to="`/community/users/${me.id}`"
-                    class="flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-600 transition-colors"
-                    @click="isUserMenuOpen = false"
-                  >
-                    <span class="mr-3">🎨</span>
-                    {{ translateUi('uiMessages.md00c2ec8124f') }}
-                  </RouterLink>
-                  
-                  <button
-                    @click="copyInviteLink"
-                    class="w-full flex items-center px-4 py-2 text-sm transition-colors"
-                    :class="copySuccess ? 'text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-600'"
-                  >
-                    <span class="mr-3">{{ copySuccess ? '✅' : '🎉' }}</span>
+                  <button @click="copyInviteLink">
+                    <component :is="copySuccess ? Check : Copy" />
                     {{ copySuccess ? t('nav.copySuccess') : t('nav.copyInviteLink') }}
                   </button>
-                  
-                  <RouterLink
-                    v-if="me.role === 'admin'"
-                    to="/adminboard"
-                    class="flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-600 transition-colors"
-                    @click="isUserMenuOpen = false"
-                  >
-                    <span class="mr-3">🔧</span>
-                    {{ t('nav.admin') }}
+                  <RouterLink v-if="me.role === 'admin'" to="/adminboard" @click="menu = ''">
+                    <LayoutDashboard />{{ t('nav.admin') }}
                   </RouterLink>
-                  
-                  <div class="border-t border-slate-200 dark:border-dark-600 my-2"></div>
-                  
-                  <button
-                    @click="logout"
-                    class="w-full flex items-center px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                  >
-                    <span class="mr-3">🚪</span>
-                    {{ t('nav.logout') }}
-                  </button>
+                  <button @click="logout"><LogOut />{{ t('nav.logout') }}</button>
                 </template>
-
-                <!-- 未登录状态 -->
-                <template v-else>
-                  <RouterLink
-                    to="/"
-                    class="flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-600 transition-colors"
-                    @click="isUserMenuOpen = false"
-                  >
-                    <span class="mr-3">🔑</span>
-                    {{ t('nav.loginOrRegister') }}
-                  </RouterLink>
-                </template>
+                <RouterLink v-else to="/" @click="menu = ''"><LogIn />{{ t('nav.loginOrRegister') }}</RouterLink>
               </div>
             </div>
-          </div>
-
-          <!-- 移动端菜单按钮 -->
-          <div class="mobile-nav-toggle">
-            <button
-              @click="isMenuOpen = !isMenuOpen"
-              class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-600 transition-colors"
-            >
-              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
-              </svg>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 移动端菜单 -->
-      <div
-        v-if="isMenuOpen"
-        class="mobile-nav-menu glass border-t border-slate-200/50 dark:border-dark-600/50"
-      >
-        <div class="px-4 py-3 space-y-2">
-          <!-- 生成菜单项 -->
-          <div class="space-y-1">
-            <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 px-2">{{ t('nav.generate') }}</div>
-            <RouterLink
-              v-for="item in generateMenuItems"
-              :key="item.path"
-              :to="item.path"
-              class="block nav-link"
-              :class="{ active: isActive(item.path) }"
-              @click="isMenuOpen = false"
-            >
-              <span class="mr-2">{{ item.icon }}</span>
-              {{ item.label }}
-            </RouterLink>
-          </div>
-          
-          <RouterLink
-            v-for="item in navItems"
-            :key="item.path"
-            :to="item.path"
-            class="block nav-link"
-            :class="{ active: isActive(item.path) }"
-            @click="isMenuOpen = false"
-          >
-            <span class="mr-2">{{ item.icon }}</span>
-            {{ item.label }}
-          </RouterLink>
-
-          <!-- 移动端灵感中心入口 -->
-          <RouterLink
-            to="/inspiration"
-            class="block nav-link"
-            :class="{ active: isActive('/inspiration') }"
-            @click="isMenuOpen = false"
-          >
-            <span class="mr-2 inline-flex align-middle"><IconSet name="sparkles" :size="18" /></span>
-            <span class="align-middle">{{ translateUi('uiMessages.m9ab5493d9a33') }}</span>
-          </RouterLink>
-
-          <RouterLink v-if="me && !me.is_subuser && me.has_subusers" to="/subuser" class="block nav-link" @click="isMenuOpen = false">{{ translateUi('uiMessages.md19c97e3879d') }}</RouterLink>
-          <!-- 移动端购买套餐入口 -->
-          <RouterLink
-            v-if="me"
-            to="/packages"
-            class="block nav-link"
-            :class="{ active: isActive('/packages') }"
-            @click="isMenuOpen = false"
-          >
-            <span class="mr-2">💎</span>
-            {{ t('nav.packages') }}
-          </RouterLink>
-          
-          <!-- 移动端兑换券入口 -->
-          <button
-            v-if="me"
-            @click="openVoucherModal(); isMenuOpen = false"
-            class="w-full text-left nav-link"
-          >
-            <span class="mr-2">🎫</span>
-            {{ t('nav.voucher') }}
-          </button>
-          
-          <!-- 移动端积分和余额显示 -->
-          <div v-if="me" class="pt-2 mt-2 border-t border-slate-200/50 dark:border-dark-600/50 space-y-2">
-            <div class="px-3 py-2 bg-gradient-to-r from-amber-500 to-amber-600 rounded-lg text-white text-sm font-medium shadow-lg">
-              <div class="flex items-center justify-between">
-                <span><span class="mr-1">💎</span>{{ t('user.packagePoints') }}</span>
-                <span class="font-bold">{{ formatPoints(getDisplayedPackagePoints(me)) }}</span>
-              </div>
-              <div class="text-xs opacity-90 mt-1">
-                {{ t('user.packagePointsDesc') }}
-              </div>
-            </div>
-            <div class="px-3 py-2 bg-gradient-to-r from-purple-500 to-purple-600 rounded-lg text-white text-sm font-medium shadow-lg">
-              <div class="flex items-center justify-between">
-                <span><span class="mr-1">⭐</span>{{ t('user.permanentPoints') }}</span>
-                <span class="font-bold">{{ formatPoints(getPermanentUserPoints(me)) }}</span>
-              </div>
-              <div class="text-xs opacity-90 mt-1">
-                {{ me.is_subuser ? translateUi('uiMessages.m9229b2cc669b') + formatPoints(getAllocatedPermanentPoints(me)) + translateUi('uiMessages.m2e2c4536620a') : t('user.permanentPointsDesc') }}
-              </div>
-            </div>
-            <div class="px-3 py-2 bg-gradient-to-r from-green-500 to-green-600 rounded-lg text-white text-sm font-medium shadow-lg">
-              <div class="flex items-center justify-between">
-                <span><span class="mr-1">💰</span>{{ t('user.balance') }}</span>
-                <span class="font-bold">{{ formatMoney(me.balance || 0) }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 移动端语言和主题切换 -->
-          <div class="pt-2 mt-2 border-t border-slate-200/50 dark:border-dark-600/50 space-y-2">
-            <!-- 语言切换 -->
-            <div class="px-2">
-              <LanguageSwitcher :isDark="currentTheme === 'dark'" />
-            </div>
-            
-            <button
-              @click="toggleTheme"
-              class="w-full flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-dark-600 transition-colors"
-            >
-              <span class="mr-3">{{ currentTheme === 'dark' ? '🌙' : '☀️' }}</span>
-              {{ currentTheme === 'dark' ? t('nav.darkMode') : t('nav.lightMode') }}
-            </button>
-          </div>
-
-          <!-- 移动端我的菜单 -->
-          <div class="pt-2 mt-2 border-t border-slate-200/50 dark:border-dark-600/50">
-            <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2 px-2">{{ t('nav.my') }}</div>
-            
-            <!-- 已登录状态 -->
-            <template v-if="me">
-              <div class="px-3 py-2 bg-slate-100 dark:bg-dark-600 rounded-lg mb-2">
-                <p class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ me.username }}</p>
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ me.email }}</p>
-              </div>
-              
-              <RouterLink
-                to="/user"
-                class="block nav-link"
-                :class="{ active: isActive('/user') }"
-                @click="isMenuOpen = false"
-              >
-                <span class="mr-2">👤</span>
-                {{ t('nav.user') }}
-              </RouterLink>
-              
-              <RouterLink
-                v-if="me?.id"
-                :to="`/community/users/${me.id}`"
-                class="block nav-link"
-                @click="isMenuOpen = false"
-              >
-                <span class="mr-2">🎨</span>
-                {{ translateUi('uiMessages.md00c2ec8124f') }}
-              </RouterLink>
-              
-              <button
-                @click="copyInviteLink"
-                class="w-full text-left nav-link transition-colors"
-                :class="copySuccess ? 'text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20' : ''"
-              >
-                <span class="mr-2">{{ copySuccess ? '✅' : '🎉' }}</span>
-                {{ copySuccess ? t('nav.copySuccess') : t('nav.copyInviteLink') }}
-              </button>
-              
-              <RouterLink
-                v-if="me.role === 'admin'"
-                to="/adminboard"
-                class="block nav-link"
-                :class="{ active: isActive('/adminboard') }"
-                @click="isMenuOpen = false"
-              >
-                <span class="mr-2">🔧</span>
-                {{ t('nav.admin') }}
-              </RouterLink>
-              
-              <button
-                @click="logout(); isMenuOpen = false"
-                class="w-full text-left nav-link text-red-600 dark:text-red-400 mt-2"
-              >
-                <span class="mr-2">🚪</span>
-                {{ t('nav.logout') }}
-              </button>
-            </template>
-
-            <!-- 未登录状态 -->
-            <template v-else>
-              <RouterLink
-                to="/"
-                class="block nav-link"
-                :class="{ active: isActive('/') }"
-                @click="isMenuOpen = false"
-              >
-                <span class="mr-2">🔑</span>
-                {{ t('nav.loginOrRegister') }}
-              </RouterLink>
-            </template>
           </div>
         </div>
       </div>
@@ -736,58 +462,133 @@ const isIcpFooterVisible = computed(() => {
 </template>
 
 <style scoped>
-.nav-link {
-  @apply px-2 lg:px-3 xl:px-4 py-2 rounded-lg font-medium transition-all duration-200 whitespace-nowrap shrink-0;
-  @apply text-slate-600 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-400;
-  @apply hover:bg-primary-50 dark:hover:bg-primary-900/20;
+.app-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding-inline: clamp(8px, 2vw, 32px);
+  background: var(--theme-surface-1);
+  box-shadow: 0 1px var(--theme-hairline);
+  color: var(--theme-text-secondary);
+  font: 500 13px/1.4 system-ui, sans-serif;
 }
 
-.nav-link.active {
-  @apply bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400;
+.nav-space { max-width: 1600px; margin-inline: auto; }
+.nav-row, .brand, .account, .balances, .more-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
-
-.brand-name {
-  min-width: 0;
-  line-height: 1.2;
+.nav-row { height: 64px; width: max-content; min-width: 100%; white-space: nowrap; }
+.brand {
+  gap: 9px;
+  padding-inline-end: 20px;
+  margin-inline-end: 12px;
+  border-inline-end: 1px solid var(--theme-hairline);
+  color: var(--theme-text-primary);
+  font-size: 16px;
+  font-weight: 700;
 }
+.brand img, .brand-mark { width: 32px; height: 32px; object-fit: contain; }
+.brand-mark { display: grid; place-items: center; border-radius: 9px; color: var(--theme-surface-1); background: var(--theme-text-primary); }
+.symbol-only .brand-name { display: none; }
+.account { margin-inline-start: auto; padding-inline-start: 20px; }
+.nav-action, .popup > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 11px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.app-nav :deep(svg) { width: 17px; height: 17px; flex: none; stroke-width: 1.8; }
+.app-nav .caret { width: 14px; height: 14px; }
+.app-nav [aria-expanded="true"] .caret { transform: rotate(180deg); }
+.app-nav :is(a, button, label):hover,
+.app-nav :is([aria-current="page"], [aria-expanded="true"]) {
+  background: var(--theme-surface-3);
+  color: var(--theme-text-primary);
+}
+.nav-action.selected {
+  color: var(--theme-text-primary);
+  background: var(--theme-surface-3);
+  font-weight: 600;
+}
+.creation .selected:is(:hover, [aria-expanded="true"]) { box-shadow: inset 0 0 0 1px var(--theme-hairline-strong); }
+.app-nav :is(button, a):focus-visible, label:focus-within {
+  outline: 2px solid var(--theme-text-primary);
+  outline-offset: -2px;
+}
+label { position: relative; }
+select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 
-.desktop-nav {
+.balances { gap: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.balances > div { padding-inline: 16px; border-inline-end: 1px solid var(--theme-hairline); }
+.balances strong { display: block; font-size: 14px; font-weight: 600; color: var(--theme-text-primary); white-space: nowrap; }
+.dropdown { position: relative; }
+.popup, [data-layout]:not([data-layout="full"]) .more-links {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-start: 0;
+  width: min(260px, 100vw - 24px);
+  max-height: calc(100vh - 76px);
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--theme-surface-1);
+  border: 1px solid var(--theme-hairline);
+  border-radius: 12px;
+  box-shadow: 0 8px 26px rgb(0 0 0 / 12%);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.nav-row[data-layout="slim"] .more-links { inset-inline-start: auto; inset-inline-end: 0; }
+.profile .popup { inset-inline-start: auto; inset-inline-end: 0; width: min(316px, 100vw - 20px); }
+.popup > :is(a, button), [data-layout]:not([data-layout="full"]) .more-links .nav-action {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: start;
+  padding-block: 8px;
+  gap: 10px;
+}
+.profile-info, .account-details { padding: 10px; border-bottom: 1px solid var(--theme-hairline); }
+.profile-info strong { color: var(--theme-text-primary); }
+.account-details { display: grid; gap: 8px; }
+.account-details > div { display: flex; flex-wrap: wrap; align-items: center; padding: 0; border: 0; column-gap: 8px; }
+.account-details strong { margin-inline-start: auto; }
+.account-details small { flex-basis: 100%; font-size: 12px; }
+
+/* 从完整导航逐级收纳。仅浮层脱离文档流。 */
+[data-layout="full"] .more-trigger,
+:is([data-layout="full"], [data-layout="more"]) .extra-inspiration,
+.mobile-settings { display: none; }
+[data-layout]:not([data-layout="full"]) .more-links { display: none; }
+[data-layout]:not([data-layout="full"]) .more-links.open { display: block; }
+
+.nav-row:not([data-layout="full"], [data-layout="more"]) :is(.inspiration, .language span, .profile > button span, .profile > button .caret) {
   display: none;
 }
-
-.mobile-nav-toggle {
-  display: block;
-}
-
-.mobile-nav-menu {
-  display: block;
-}
-
-@media (min-width: 1024px) {
-  .desktop-nav {
-    display: flex;
-  }
-
-  .mobile-nav-toggle,
-  .mobile-nav-menu {
-    display: none;
-  }
-}
-
-.animate-slide-up {
-  animation: slideUp 0.2s ease-out;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+:is([data-layout="slim"], [data-layout="mobile"], [data-layout="phone"]) .account > .balances { display: none; }
+:is([data-layout="mobile"], [data-layout="phone"]) :is(.language, .theme, .more-trigger span) { display: none; }
+:is([data-layout="mobile"], [data-layout="phone"]) .mobile-settings { display: block; border-top: 1px solid var(--theme-hairline); }
+:is([data-layout="mobile"], [data-layout="phone"]) .secondary { margin-inline-start: auto; }
+:is([data-layout="mobile"], [data-layout="phone"]) .account { margin: 0; padding: 0; }
+:is([data-layout="mobile"], [data-layout="phone"]) .brand { font-size: 14px; padding: 0; margin-inline-end: 6px; border: 0; gap: 6px; }
+:is([data-layout="mobile"], [data-layout="phone"]) .nav-action { padding-inline: 7px; gap: 5px; }
+[data-layout="phone"] { width: 100%; }
+[data-layout="phone"] .brand-name { display: none; }
+[data-layout="phone"] .creation { min-width: 0; }
+[data-layout="phone"] .creation button { max-width: 100%; white-space: normal; line-height: 1.2; }
+@media (max-width: 740px) {
+  .dropdown { position: static; }
+  .app-nav .nav-row .dropdown :is(.popup, .more-links.open) {
+    inset-inline: 8px;
+    inset-block-start: calc(100% + 4px);
+    width: auto;
   }
 }
-
-/* 页面转场已禁用，直接硬切 */
 </style>
