@@ -1,5 +1,9 @@
 <script setup>
-import { t as translateUi } from '@/i18n'
+import { currentLanguage as uiLanguage, t as translateUi } from '@/i18n'
+import CryptoPayment from '@/frameTango/CryptoPayment.vue'
+import { isFrameCheckout, paymentGroups, statusPath } from '@/frameTango/cryptoCheckout'
+import { cryptoLabels } from '@/frameTango/cryptoLabels'
+import { ui as localize } from '@/frameTango/ui'
 
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import QRCode from 'qrcode'
@@ -26,6 +30,16 @@ const controller = createCheckoutController({ api: checkoutApi, onChange: value 
   closeCheckout(order)
 } })
 const attempt = computed(() => state.value.attempt)
+const groups = computed(() => paymentGroups(state.value.methods, isFrameCheckout))
+const words = computed(() => cryptoLabels(uiLanguage.value))
+const selectedCrypto = computed(() => groups.value.crypto.find(m => m.id === state.value.selected))
+const inlineCrypto = computed(() => attempt.value?.module === 'Bitcart' && isFrameCheckout &&
+  (selectedCrypto.value || statusPath(attempt.value.pay_url) || attempt.value.pay_url === 'https://frametango.com/pay/crypto/busy'))
+function displayName(name) {
+  if (!isFrameCheckout) return name
+  if (name === '账户充值') return translateUi('user.accountRecharge')
+  return localize(name)
+}
 const isBank = computed(() => attempt.value?.module === 'BankTransfer')
 const expired = computed(() => !isBank.value && attempt.value && Number(attempt.value.expires_at) <= now.value)
 const remaining = computed(() => {
@@ -43,7 +57,7 @@ function dismiss() { controller.close(); closeCheckout() }
 function trapKey(event) {
   if (event.key === 'Escape') { event.preventDefault(); dismiss() }
   if (event.key !== 'Tab') return
-  const items = [...(card.value?.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]') || [])]
+  const items = [...(card.value?.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex="0"]') || [])]
   if (!items.length) return
   const first = items[0], last = items[items.length - 1]
   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
@@ -92,7 +106,7 @@ watch(checkoutRequest, async request => {
 async function renderQr() {
   const value = attempt.value?.qr_code || attempt.value?.pay_url
   const version = ++imageVersion; image.value = ''; svg.value = ''; qrError.value = ''
-  if (!value) return
+  if (!value || inlineCrypto.value) return
   try {
     if (/^data:image\/(png|jpeg|webp);base64,/i.test(value)) { image.value = value; return }
     // Only insert geometry generated locally by qrcode, never HTML supplied by the gateway.
@@ -108,12 +122,19 @@ onBeforeUnmount(() => { controller.close(); clearInterval(clock); submissionAbor
   <Teleport to="body">
     <div v-if="checkoutRequest" class="checkout-overlay" :class="{ 'checkout-canvas': canvasMode }" @click.self="dismiss" @keydown="trapKey">
       <section ref="card" role="dialog" aria-modal="true" aria-labelledby="checkout-title" tabindex="-1" class="checkout-card">
-        <header class="checkout-header"><div><h2 id="checkout-title">{{ title }}</h2><p>{{ isBank ? translateUi('uiMessages.meb076395c018') : translateUi('uiMessages.m03fd75724446') }}</p></div><button class="checkout-close" :aria-label="translateUi('uiMessages.m8e7ad9aaae6f')" @click="dismiss">×</button></header>
+        <header class="checkout-header"><div><h2 id="checkout-title">{{ displayName(title) }}</h2><p v-if="!inlineCrypto">{{ isBank ? translateUi('uiMessages.meb076395c018') : translateUi('uiMessages.m03fd75724446') }}</p></div><button class="checkout-close" :aria-label="translateUi('uiMessages.m8e7ad9aaae6f')" @click="dismiss">×</button></header>
         <div class="checkout-content">
           <div class="checkout-methods" role="group" :aria-label="translateUi('user.paymentMethod')">
-            <button v-for="method in state.methods" :key="method.id" :disabled="state.busy || locked || submitting" :aria-pressed="state.selected === method.id" :class="{ selected: state.selected === method.id }" @click="controller.choose(method.id)">
-              <img v-if="method.icon_url" :src="method.icon_url" alt="" />{{ method.name }}<span v-if="state.selected === method.id" aria-hidden="true"> ✓</span>
+            <button v-for="method in groups.regular" :key="method.id" :disabled="state.busy || locked || submitting" :aria-pressed="state.selected === method.id" :class="{ selected: state.selected === method.id }" @click="controller.choose(method.id)">
+              <img v-if="method.icon_url" :src="method.icon_url" alt="" />{{ isFrameCheckout && method.module === 'Wallet' ? translateUi('user.balance') : method.name }}<span v-if="state.selected === method.id" aria-hidden="true"> ✓</span>
             </button>
+            <label v-if="groups.crypto.length" class="checkout-crypto" :class="{ selected: selectedCrypto }">
+              <span>{{ words.crypto }}</span>
+              <select :aria-label="words.choose" :value="selectedCrypto?.id || ''" :disabled="state.busy || locked || submitting" @change="controller.choose($event.target.value)">
+                <option disabled value="">{{ words.choose }}</option>
+                <option v-for="method in groups.crypto" :key="method.id" :value="method.id">{{ method.name }}</option>
+              </select>
+            </label>
           </div>
           <p v-if="!state.busy && !state.methods.length && !attempt" class="checkout-hint">{{ translateUi('uiMessages.mbd4bbcb8d5ab') }}</p>
           <p v-if="state.error" role="alert" class="checkout-error">{{ state.error }}</p>
@@ -126,14 +147,16 @@ onBeforeUnmount(() => { controller.close(); clearInterval(clock); submissionAbor
               <form v-else @submit.prevent="submit"><h3>{{ translateUi('uiMessages.mf7bd43edec10') }}</h3><p v-if="submission?.status === 'rejected'" class="checkout-error">{{ translateUi('uiMessages.m6453bab687cd', { value1: (submission.note) }) }}</p><label>{{ translateUi('uiMessages.m2869cdcdc39a') }}<input v-model="payer" maxlength="255" required autocomplete="name" /></label><label>{{ translateUi('uiMessages.md6981829142a') }}<input v-model="phone" type="tel" maxlength="40" required autocomplete="tel" /></label><label>{{ translateUi('uiMessages.m934a02cb7fdb') }}<input type="file" accept="image/jpeg,image/png,application/pdf" required @change="receipt = $event.target.files[0]" /></label><p class="checkout-hint">{{ translateUi('uiMessages.m259ca54966b2') }}</p><button class="checkout-primary" :disabled="submitting">{{ submitting ? translateUi('uiMessages.m26ef00b7d061') : translateUi('uiMessages.m034829aca81d') }}</button></form>
             </div>
           </template>
+          <CryptoPayment v-else-if="inlineCrypto" :key="attempt.id + ':' + attempt.pay_url" :attempt="attempt"
+            :method-name="selectedCrypto?.name" :order-amount="'USD $' + (amount / 100).toFixed(2)" @refresh="controller.refresh" />
           <div v-else-if="attempt" class="checkout-pay-grid">
             <div class="checkout-qr"><div v-if="svg" class="checkout-qr-svg" role="img" :aria-label="translateUi('uiMessages.m9739c55bbbf4')" v-html="svg"></div><img v-else-if="image && !qrError" :key="image" :src="image" :alt="translateUi('uiMessages.m9739c55bbbf4')" @error="qrError = '二维码显示失败，请重试'" /><div v-else class="checkout-qr-placeholder"><template v-if="qrError"><span role="alert">{{ qrError }}</span><button class="checkout-qr-retry" @click="renderQr">{{ translateUi('uiMessages.me4af0166c5d4') }}</button></template><template v-else>{{ attempt.status === 'creating' ? translateUi('uiMessages.m979e82841492') : (attempt.qr_code || attempt.pay_url ? translateUi('uiMessages.mef27938ce7e1') : translateUi('uiMessages.me642a8cb0817')) }}</template></div><div v-if="expired || attempt.status === 'creating' || (!attempt.qr_code && !attempt.pay_url)" class="checkout-qr-cover"><strong>{{ expired ? translateUi('uiMessages.mdbcac8ae7d65') : translateUi('uiMessages.m8c32d7388042') }}</strong><button @click="controller.refresh">{{ expired ? translateUi('uiMessages.m19532876db9e') : translateUi('uiMessages.m42d47a69b5f2') }}</button></div></div>
             <div class="checkout-payment-info"><div class="checkout-amount">{{ formatMoney(amount) }}</div><p v-if="attempt.balance_fen > 0" class="checkout-hint">{{ translateUi('uiMessages.me643dcd8eb21', { value1: (formatMoney(attempt.balance_fen)) }) }}</p><p v-if="state.order?.balance_fen !== undefined && attempt.balance_fen > state.order.balance_fen" class="checkout-error">{{ translateUi('uiMessages.mc47d312556a8', { value1: (formatMoney(attempt.balance_fen - state.order.balance_fen)) }) }}</p><p>{{ attempt.qr_code ? translateUi('uiMessages.md362ce60f94f') : translateUi('uiMessages.meb754e9770f5') }}</p><p v-if="!expired" class="checkout-hint">{{ translateUi('uiMessages.m7ea0bcb55958', { value1: (remaining) }) }}</p><a v-if="attempt.pay_url && !expired" class="checkout-mobile-link" :href="attempt.pay_url" target="_blank" rel="noopener noreferrer">{{ translateUi('uiMessages.m304e20af30ca') }}</a><p class="checkout-hint">{{ translateUi('uiMessages.m85533079475b') }}</p></div>
           </div>
           <p v-else-if="state.methods.length" class="checkout-empty">{{ translateUi('uiMessages.m87e96b1a3f3f') }}</p>
           <p v-if="receiptError" role="status" class="checkout-hint">{{ receiptError }}</p>
-          <footer class="checkout-footer"><button class="checkout-text" @click="loadHistory">{{ showHistory ? translateUi('uiMessages.m560325f6041c') : translateUi('uiMessages.m4cc7dbaaa068') }}</button><span v-if="state.order">{{ translateUi('uiMessages.m91322e4a3dd3', { value1: (state.order.id) }) }}</span></footer>
-          <div v-if="showHistory" class="checkout-history"><p v-if="historyError" role="alert">{{ historyError }}</p><p v-else-if="!history.length">{{ translateUi('uiMessages.m2755c543af34') }}</p><button v-for="order in history" :key="order.id" :disabled="order.status === 'paid'" @click="resume(order)"><span>{{ order.title }} · {{ formatMoney(order.total_fen) }}</span><span>{{ labels[order.display_status || order.status] || order.status }}{{ order.status !== 'paid' ? translateUi('uiMessages.m40dadcadbcc7') : '' }}</span></button></div>
+          <footer class="checkout-footer"><button class="checkout-text" @click="loadHistory">{{ showHistory ? translateUi('uiMessages.m560325f6041c') : groups.crypto.length ? words.history : translateUi('uiMessages.m4cc7dbaaa068') }}</button><span v-if="state.order">{{ translateUi('uiMessages.m91322e4a3dd3', { value1: (state.order.id) }) }}</span></footer>
+          <div v-if="showHistory" class="checkout-history"><p v-if="historyError" role="alert">{{ historyError }}</p><p v-else-if="!history.length">{{ translateUi('uiMessages.m2755c543af34') }}</p><button v-for="order in history" :key="order.id" :disabled="order.status === 'paid'" @click="resume(order)"><span>{{ displayName(order.title) }} · {{ formatMoney(order.total_fen) }}</span><span>{{ labels[order.display_status || order.status] || order.status }}{{ order.status !== 'paid' ? translateUi('uiMessages.m40dadcadbcc7') : '' }}</span></button></div>
         </div>
       </section>
     </div>
@@ -141,6 +164,13 @@ onBeforeUnmount(() => { controller.close(); clearInterval(clock); submissionAbor
 </template>
 
 <style scoped>
+.checkout-crypto{display:flex;align-items:center;gap:12px;border:1px solid var(--border-color);border-radius:9px;background:var(--bg-tertiary);padding:0 12px;min-width:0;max-width:100%;font-size:14px}
+.checkout-crypto.selected,.checkout-crypto:focus-within{border-color:currentColor}
+.checkout-crypto span{font-weight:600;flex:none}
+.checkout-crypto select{min-width:0;flex:1;color:inherit;font:inherit;background:var(--bg-tertiary);cursor:pointer;border:0;border-inline-start:1px solid var(--border-color);padding:0 8px;min-height:42px}
+.checkout-crypto select:disabled{opacity:.6;cursor:default}
+.checkout-crypto select:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+@media(max-width:600px){.checkout-crypto{width:100%;display:block;padding:9px 12px 0}.checkout-crypto span{opacity:.75;font-size:12px}.checkout-crypto select{width:100%;display:block;border:0;padding:0}}
 .checkout-overlay{--text-primary:#f5f5f5;--bg-primary:#111;--bg-secondary:#181818;--bg-tertiary:#242424;--bg-hover:#ffffff16;--border-color:#ffffff24;position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);color:var(--text-primary,#f5f5f5)}
 .checkout-card{width:min(760px,100%);max-height:90vh;max-height:90dvh;overflow:auto;background:var(--bg-secondary,#181818);border:1px solid var(--border-color,rgba(255,255,255,.12));border-radius:20px;box-shadow:0 20px 70px #0006;outline:none}
 .checkout-header{display:flex;justify-content:space-between;align-items:flex-start;padding:26px 28px 20px;border-bottom:1px solid var(--border-color,#ffffff14)}
