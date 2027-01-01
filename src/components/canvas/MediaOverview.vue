@@ -5,6 +5,9 @@ import { Image as ImageIcon, Video } from '@lucide/vue'
 import { useNodeVisibility } from '@/composables/useNodeVisibility'
 import { canvasDisplayUrl } from '@/utils/canvasMediaBudget'
 import { getCanvasWebpThumbnailUrl, getOriginalImageUrl, toSameOriginUrl } from '@/utils/canvasThumbnail'
+import PrivateCanvasImage from './PrivateCanvasImage.vue'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import { getTenantId } from '@/config/tenant'
 import { loadOverviewImage } from './loadOverviewImage.js'
 import { getOverviewLayout } from './mediaOverviewLayout.js'
 
@@ -52,7 +55,10 @@ onBeforeUnmount(() => stopLoading?.())
   <div ref="root" class="media-overview" :class="{ 'is-placeholder': !preview }" :data-image-node="video ? null : ''"
     :data-layout="previewLayout?.type" :style="{ width: width + 'px', height: previewLayout ? 'auto' : height + 'px' }">
     <Handle id="input" type="target" :position="Position.Left" class="node-handle node-handle-hidden" />
-    <img v-if="isVisible && preview" ref="image" :alt="data.title || ''" decoding="async"
+    <PrivateCanvasImage v-if="isVisible && privateCanvasImagePath(source, getTenantId())"
+      :src="source" :alt="data.title || ''" :style="{ aspectRatio: previewLayout?.aspectRatio }"
+      @load="loadedSource = source" />
+    <img v-else-if="isVisible && preview" ref="image" :alt="data.title || ''" decoding="async"
       :style="{ aspectRatio: previewLayout?.aspectRatio }"
       @load="loadedSource = source" />
     <component v-else-if="!preview" :is="video ? Video : ImageIcon" :size="56" aria-hidden="true" />

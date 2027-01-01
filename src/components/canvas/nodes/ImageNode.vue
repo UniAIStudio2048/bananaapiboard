@@ -52,7 +52,7 @@ import { formatPoints } from '@/utils/format'
 import { getUserNodeRate } from '@/utils/userGroupRate'
 import { getTotalUserPoints } from '@/utils/points'
 import { resolveImageNodeAspectRatio } from '@/utils/aspectRatio'
-import { getApiUrl, getModelDisplayName, isModelEnabled, getAvailableImageModels, getTenantHeaders, getTenantConfigVersion } from '@/config/tenant'
+import { getApiUrl, getTenantId, getModelDisplayName, isModelEnabled, getAvailableImageModels, getTenantHeaders, getTenantConfigVersion } from '@/config/tenant'
 import {
   formatVideoGenerationElapsed,
   getVideoGenerationElapsedSeconds
@@ -110,6 +110,8 @@ import TextReferenceCards from '../TextReferenceCards.vue'
 import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VideoParametersDropdown from '../VideoParametersDropdown.vue'
+import PrivateCanvasImage from '../PrivateCanvasImage.vue'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
 import CanvasNodeImage from '../CanvasNodeImage.vue'
 import ElementEditOverlay from '../ElementEditOverlay.vue'
 import { buildElementEditRequest } from '@/utils/canvasElementEditGeometry.js'
@@ -2090,6 +2092,7 @@ function resolvePanoramaImageUrl(url) {
 // 工具栏预览弹窗
 const showPreviewModal = ref(false)
 const previewImageUrl = ref('')
+const privatePreviewPath = ref('')
 const previewNodeId = ref('')
 const showImageEditMenu = ref(false)
 
@@ -4421,6 +4424,7 @@ function dataUrlToBlob(dataUrl) {
 
 function handleToolbarPreview() {
   if (!currentImageUrl.value) return
+  privatePreviewPath.value = privateCanvasImagePath(currentImageUrl.value, getTenantId())
   previewImageUrl.value = getOriginalImageUrl(currentImageUrl.value)
   previewNodeId.value = props.id
   showPreviewModal.value = true
@@ -4428,6 +4432,7 @@ function handleToolbarPreview() {
 
 function closePreviewModal() {
   showPreviewModal.value = false
+  privatePreviewPath.value = ''
   previewImageUrl.value = ''
   previewNodeId.value = ''
   resetPreviewState()
@@ -4438,6 +4443,7 @@ function switchCanvasPreviewImage(offset) {
   const nextItem = canvasPreviewImages.value[nextIndex]
   if (!nextItem) return
   previewNodeId.value = nextItem.id
+  privatePreviewPath.value = privateCanvasImagePath(nextItem.url, getTenantId())
   previewImageUrl.value = getOriginalImageUrl(nextItem.url)
   resetPreviewState()
 }
@@ -4684,6 +4690,7 @@ const mediaResolutionText = computed(() => {
 watch(() => canvasStore.selectedNodeId === props.id ? currentImageUrl.value : '', async src => {
   if (!src || layerComposition.value || mediaResolutionText.value) return
   const url = getOriginalImageUrl(src)
+  if (privateCanvasImagePath(url, getTenantId())) return
   const size = await loadImageNaturalSize(url)
   if (size && src === currentImageUrl.value) measuredImageSize.value = { url, ...size }
 }, { immediate: true })
@@ -7016,7 +7023,18 @@ async function handleGenerateSingle() {
   }
 }
 
-function handleOutputImageError(event, imgUrl, index) {
+function handlePrivateImageLoad(event, url) {
+  const { naturalWidth, naturalHeight } = event.target
+  if (url === currentImageUrl.value) {
+    measuredImageSize.value = { url, width: naturalWidth, height: naturalHeight }
+  }
+  detectPanoramaImage(event, url)
+}
+
+const failedOutputs = ref(new Set())
+watch(outputImages, () => failedOutputs.value.clear())
+
+function handleOutputImageError(event, imgUrl) {
   const img = event.target
   if (!img) return
   // 第一次失败：先尝试回退到原图（缩略图参数失败时最常见原因）
@@ -7029,14 +7047,17 @@ function handleOutputImageError(event, imgUrl, index) {
       return
     }
   }
-  // 第二次失败：原图也加载不出来（极少见），走老的时间戳防缓存重试
-  console.warn(`[ImageNode] 输出图片加载失败: ${imgUrl?.substring(0, 80)}`, { nodeId: props.id, index })
+  // 签名地址不能附加时间戳。重试只重新加载图片，不改动原任务。
   if (imgUrl && !img.dataset.retried) {
     img.dataset.retried = 'true'
+    const src = img.src
     setTimeout(() => {
-      img.src = imgUrl + (imgUrl.includes('?') ? '&' : '?') + '_t=' + Date.now()
+      if (!img.isConnected || img.src !== src) return
+      img.src = /[?#]|^(blob|data):/.test(imgUrl) ? imgUrl : imgUrl + '?_t=' + Date.now()
     }, 1000)
+    return
   }
+  failedOutputs.value.add(imgUrl)
 }
 
 // 重新生成
@@ -8604,6 +8625,12 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
               <div class="failed-text">{{ translateUi('uiMessages.m572993f5820a') }}</div>
               <div class="failed-hint">{{ translateUi('uiMessages.m37a7714ad449') }}</div>
             </div>
+            <PrivateCanvasImage
+              v-else-if="isNodeVisible && privateCanvasImagePath(sourceImages[0], getTenantId())"
+              :src="sourceImages[0]"
+              :alt="translateUi('uiMessages.m4ae1647918cd')"
+              @load="handlePrivateImageLoad($event, sourceImages[0])"
+            />
             <CanvasNodeImage
               v-else-if="isNodeVisible"
               :src="sourcePreviewImages[0]"
@@ -8697,8 +8724,19 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
                 <NodeResultHistory v-if="!props.data.readonly && !showLayerEditor" :id="props.id" :data="props.data" kind="image" />
               </div>
               <template v-for="(img, index) in outputImages.slice(0, 4)" :key="img || index">
+                <div v-if="failedOutputs.has(img)" class="preview-error" role="status">
+                  <span class="error-text">{{ translateUi('uiMessages.m572993f5820a') }}</span>
+                  <button type="button" class="retry-btn nodrag" @click.stop="failedOutputs.delete(img)">{{ translateUi('common.retry') }}</button>
+                </div>
+                <PrivateCanvasImage
+                  v-else-if="isNodeVisible && privateCanvasImagePath(img, getTenantId())"
+                  :src="img"
+                  :alt="translateUi('uiMessages.m4173bd635e70', { value1: (index + 1) })"
+                  class="preview-image"
+                  @load="handlePrivateImageLoad($event, img)"
+                />
                 <CanvasNodeImage
-                  v-if="isNodeVisible"
+                  v-else-if="isNodeVisible"
                   :src="outputPreviewImages[index]"
                   :alt="translateUi('uiMessages.m4173bd635e70', { value1: (index + 1) })"
                   class="preview-image"
@@ -8707,7 +8745,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
                   decoding="async"
                   fetchpriority="low"
                   :auto-fallback="false"
-                  @error="handleOutputImageError($event, img, index)"
+                  @error="handleOutputImageError($event, img)"
                   @load="detectPanoramaImage($event, img)"
                 />
                 <div v-else class="image-placeholder preview-image" />
@@ -9350,8 +9388,9 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             @mousedown="handlePreviewMouseDown"
             :class="{ dragging: previewIsDragging }"
           >
-            <img 
-              :src="previewImageUrl"
+            <component
+              :is="privatePreviewPath ? PrivateCanvasImage : 'img'"
+              :src="privatePreviewPath || previewImageUrl"
               @load="rememberPreviewSize"
               :alt="translateUi('uiMessages.mde078ce976ce')"
               class="preview-image" 
