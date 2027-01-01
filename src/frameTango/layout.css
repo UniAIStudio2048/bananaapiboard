@@ -1,4 +1,15 @@
 html[lang="en"] .ft-login input::placeholder { font-size: 13px; }
+/* Keep translated model suffixes visible in the compact canvas picker. */
+.config-panel .model-selector-custom .model-name,
+.config-panel .model-selector-custom .model-item-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.config-panel .model-selector-custom .model-name {
+  text-wrap: balance;
+  line-height: 1.15;
+}
+
 html[lang="en"] .ft-console :is(.btn, .label, th, aside a) {
   white-space: normal;
   line-height: 1.35;

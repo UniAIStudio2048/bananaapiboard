@@ -2,8 +2,30 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { localizeComponent } from '../../scripts/frameTango.mjs'
-import { english } from './ui.js'
+import { english, ui } from './ui.js'
+import { LANGUAGE_CODES, currentLanguage } from '../i18n/index.js'
 import labels from './labels.json' with { type: 'json' }
+
+test('only the three marked model labels follow the current canvas language', t => {
+  const previous = currentLanguage.value
+  t.after(() => { currentLanguage.value = previous })
+  const names = ['Seedream 5.0 Pro', 'Seedance 2.5', 'Seedance 2.0']
+  for (const lang of LANGUAGE_CODES) {
+    currentLanguage.value = lang
+    for (const name of names) {
+      const source = name + ' · NSFW Support'
+      const label = ui(source)
+      assert.ok(label.startsWith(name + ' · ') && label.includes('NSFW'), lang)
+      assert.equal(label === source, lang === 'en', lang)
+      if (lang === 'zh-CN') assert.equal(label, name + ' · NSFW 支持')
+      assert.equal(ui(label), label)
+      assert.equal(ui(name), name)
+    }
+    for (const other of ['Seedance 2.0 （支持真人角色库）', 'Other · NSFW Support', 'seedance-2.0-stars', null]) {
+      assert.equal(ui(other), lang === 'en' ? english(other) : other)
+    }
+  }
+})
 
 test('display labels are localized without modifying user data or form behavior', () => {
   const source = `<template><button title="保存" @click="submit('保存')">保存</button>

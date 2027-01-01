@@ -18,8 +18,26 @@ const loginMessages = {
   invalid_credentials: '用户名或密码错误'
 }
 
+// The tenant stores the English display name. An unmarked model stays unmarked.
+const modelSupport = {
+  'zh-CN': 'NSFW 支持',
+  'zh-TW': 'NSFW 支援',
+  ja: 'NSFW 対応',
+  ko: 'NSFW 지원',
+  es: 'Soporte NSFW',
+  fr: 'Prise en charge NSFW',
+  de: 'NSFW-Unterstützung',
+  ru: 'Поддержка NSFW',
+  ar: 'دعم NSFW',
+  pt: 'Suporte NSFW',
+  ug: 'NSFW نى قوللايدۇ'
+}
+
 export function ui(text) {
   if (language.value === 'en') return english(text)
+  if (typeof text === 'string' && /^(?:Seedream 5\.0 Pro|Seedance 2\.[05]) · NSFW Support$/.test(text)) {
+    return text.replace('NSFW Support', modelSupport[language.value] ?? 'NSFW Support')
+  }
   return language.value === 'zh-CN' && typeof text === 'string' && Object.hasOwn(loginMessages, text)
     ? loginMessages[text] : text
 }
