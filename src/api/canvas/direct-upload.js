@@ -1,6 +1,7 @@
 import { t as translateUi } from '../../i18n/index.js'
 import { getApiUrl, getTenantHeaders } from '@/config/tenant'
 import { useTeamStore } from '@/stores/team'
+import { compressImage, getImageFileDimensions } from '@/utils/imageCompress'
 import { createCanvasDirectUploader } from '@/utils/canvasDirectUpload'
 import { createCanvasUploadCheckpointStore } from '@/utils/canvasUploadCheckpoint'
 import { createCanvasUploadCancellationRegistry } from './canvasUploadCancellation.js'
@@ -79,6 +80,27 @@ export async function uploadCanvasFile(file, mediaType, options = {}) {
   else options.signal?.addEventListener('abort', abortUpload, { once: true })
 
   try {
+    if (mediaType === 'image') {
+      controller.signal.throwIfAborted()
+      // Canvas would flatten an animated GIF. Send oversized GIFs to Sharp before storage.
+      if (file.type === 'image/gif') {
+        const size = await getImageFileDimensions(file)
+        if (!size || Math.max(size.width, size.height) > 4096 || file.size > 10 * 1024 * 1024) {
+          const body = new FormData()
+          body.append('images', file)
+          const headers = authHeaders()
+          delete headers['Content-Type']
+          const response = await fetch(getApiUrl('/api/images/upload'), {
+            method: 'POST', credentials: 'include', headers, body, signal: controller.signal
+          })
+          const data = await response.json()
+          if (!response.ok || !data.urls?.[0]) throw new Error(data.message || 'canvas_upload_api_failed')
+          return { url: data.urls[0], contentType: file.type, isCloud: /^https?:/.test(data.urls[0]) }
+        }
+      }
+      file = await compressImage(file, { maxLongSide: 4096 })
+      controller.signal.throwIfAborted()
+    }
     const result = await uploader.upload(file, {
       ...currentSpaceOptions(options),
       mediaType,

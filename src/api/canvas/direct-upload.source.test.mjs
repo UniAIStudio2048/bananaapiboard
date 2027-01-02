@@ -32,6 +32,8 @@ function extractFunction(source, name) {
 }
 
 assert.match(direct, /createCanvasDirectUploader/)
+assert.match(extractFunction(direct, 'uploadCanvasFile'), /mediaType === 'image'[\s\S]*?file = await compressImage\(file, \{ maxLongSide: 4096 \}\)[\s\S]*?controller.signal.throwIfAborted\(\)[\s\S]*?uploader.upload\(file,/)
+assert.match(direct, /file.type === 'image\/gif'[\s\S]*?getImageFileDimensions\(file\)[\s\S]*?4096[\s\S]*?\/api\/images\/upload/)
 assert.match(direct, /JSON\.stringify\(options\.body\)/)
 assert.match(direct, /credentials:\s*['"]omit['"]/)
 assert.doesNotMatch(direct, /Authorization[^\n]+directFetch|directFetch[^\n]+Authorization/)
@@ -63,14 +65,14 @@ for (const source of [textNode, videoNode, assetPanel, cameraPanel]) {
   assert.doesNotMatch(source, /getApiUrl\(['"]\/api\/canvas\/upload-temp-image['"]\)/)
 }
 
-assert.match(canvasStore, /function removeNode\(nodeId\)[\s\S]*cancelCanvasUpload\(nodeId, activeTabId\.value\)/)
-assert.match(canvasStore, /function removeNode\(nodeId\)[\s\S]*cancelNodeRetries\(nodeId, activeTabId\.value\)/)
+assert.match(canvasStore, /function removeNode\(nodeId, options = \{\}\)[\s\S]*cancelCanvasUpload\(nodeId, activeTabId\.value\)/)
+assert.match(canvasStore, /function removeNode\(nodeId, options = \{\}\)[\s\S]*cancelNodeRetries\(nodeId, activeTabId\.value\)/)
 assert.match(canvasStore, /function removeNodesBatch\(nodeIds\)[\s\S]*cancelCanvasUpload\(nodeId, activeTabId\.value\)/)
 assert.match(canvasStore, /function removeNodesBatch\(nodeIds\)[\s\S]*cancelNodeRetries\(nodeId, activeTabId\.value\)/)
 assert.doesNotMatch(canvasStore.match(/function switchToTab\(tabId\)[\s\S]*?\n  \}/)?.[0] || '', /cancelCanvasUpload/)
 assert.match(canvasView, /cancelAllCanvasUploads/)
-assert.match(canvasView.match(/onUnmounted\(\(\) => \{[\s\S]*?\n\}\)/)?.[0] || '', /cancelAllCanvasUploads\(\)/)
-assert.match(canvasView.match(/onUnmounted\(\(\) => \{[\s\S]*?\n\}\)/)?.[0] || '', /uploadManager\.cancelAllRetries\(\)/)
+assert.match(canvasView.match(/onUnmounted\(\(\) => \{[\s\S]*?\n\}\)/g).join('\n'), /cancelAllCanvasUploads\(\)/)
+assert.match(canvasView.match(/onUnmounted\(\(\) => \{[\s\S]*?\n\}\)/g).join('\n'), /uploadManager\.cancelAllRetries\(\)/)
 assert.doesNotMatch(uploadManager.match(/async function updateNodeWithCloudUrl\(task\)[\s\S]*?^  \}/m)?.[0] || '', /canvasStore\.nodes\.find/)
 
 for (const [source, functionName, abortAction] of [

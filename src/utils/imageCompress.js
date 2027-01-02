@@ -38,92 +38,48 @@ export function getImageFileDimensions(file) {
  */
 export async function compressImage(file, options = {}) {
   if (!file.type.startsWith('image/')) return file
+  // Animated GIFs are resized by Sharp before model submission to retain all frames.
   if (file.type === 'image/gif') return file
 
+  if (!options.maxLongSide && !options.maxPixels && file.size <= Math.min(options.maxSizeMB || 10, 10) * 1024 * 1024) return file
   const opts = { ...DEFAULT_OPTIONS, ...options }
-  const maxBytes = opts.maxSizeMB * 1024 * 1024
+  const maxBytes = Math.min(opts.maxSizeMB, 10) * 1024 * 1024
+  const maxSide = Math.min(opts.maxLongSide, 4096)
+  const img = new Image()
+  const url = URL.createObjectURL(file)
+  try {
+    await new Promise((resolve, reject) => {
+      img.onload = resolve
+      img.onerror = () => reject(new Error('无法读取图片，请更换图片后重试'))
+      img.src = url
+    })
+    const width = img.naturalWidth || img.width
+    const height = img.naturalHeight || img.height
+    let scale = Math.min(1, maxSide / Math.max(width, height))
+    if (opts.maxPixels > 0) scale = Math.min(scale, Math.sqrt(opts.maxPixels / (width * height)))
+    if (scale === 1 && file.size <= maxBytes) return file
 
-  return new Promise((resolve) => {
-    const img = new Image()
-    const url = URL.createObjectURL(file)
-
-    img.onload = () => {
-      URL.revokeObjectURL(url)
-
-      let { width, height } = img
-      const pixelCount = width * height
-      if (opts.maxPixels && pixelCount > opts.maxPixels) {
-        const ratio = Math.sqrt(opts.maxPixels / pixelCount)
-        width = Math.max(1, Math.floor(width * ratio))
-        height = Math.max(1, Math.floor(height * ratio))
-        while (width * height > opts.maxPixels) width -= 1
+    const canvas = document.createElement('canvas')
+    const outputType = opts.preservePng && file.type === 'image/png' ? 'image/png'
+      : file.type === 'image/webp' ? 'image/webp' : opts.mimeType
+    for (let attempt = 0; attempt < 10; attempt++) {
+      canvas.width = Math.max(1, Math.floor(width * scale))
+      canvas.height = Math.max(1, Math.floor(height * scale))
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+      const quality = Math.max(opts.minQuality, opts.quality - attempt * 0.08)
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, outputType, quality))
+      if (!blob) break
+      if (blob.size <= maxBytes) {
+        const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type.split('/')[1]
+        const name = blob.type === file.type ? file.name : file.name.replace(/\.[^.]+$/, '') + '.' + ext
+        return new File([blob], name, { type: blob.type, lastModified: file.lastModified })
       }
-
-      const longSide = Math.max(width, height)
-      if (longSide > opts.maxLongSide) {
-        const ratio = opts.maxLongSide / longSide
-        width = Math.round(width * ratio)
-        height = Math.round(height * ratio)
-      }
-
-      if (file.size < maxBytes && (!opts.maxPixels || pixelCount <= opts.maxPixels)) {
-        resolve(file)
-        return
-      }
-
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      canvas.getContext('2d').drawImage(img, 0, 0, width, height)
-
-      const outputType = opts.preservePng && file.type === 'image/png' ? 'image/png' : opts.mimeType
-
-      const tryCompress = (q) => new Promise((res) => {
-        canvas.toBlob((blob) => res(blob), outputType, outputType === 'image/png' ? undefined : q)
-      })
-
-      ;(async () => {
-        let quality = opts.quality
-        let blob = await tryCompress(quality)
-
-        while (blob && blob.size > maxBytes && quality > opts.minQuality) {
-          quality -= 0.08
-          blob = await tryCompress(quality)
-        }
-
-        if (blob && blob.size > maxBytes) {
-          let scale = 0.8
-          while (blob && blob.size > maxBytes && scale > 0.3) {
-            canvas.width = Math.round(width * scale)
-            canvas.height = Math.round(height * scale)
-            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-            blob = await tryCompress(0.8)
-            scale -= 0.1
-          }
-        }
-
-        if (!blob || blob.size >= file.size) {
-          resolve(file)
-          return
-        }
-
-        const compressed = new File([blob], file.name, {
-          type: outputType,
-          lastModified: file.lastModified
-        })
-
-        console.log(`[compress] ${file.name}: ${(file.size/1024/1024).toFixed(1)}MB → ${(compressed.size/1024/1024).toFixed(1)}MB (${Math.round((1 - compressed.size/file.size) * 100)}% 减少)`)
-        resolve(compressed)
-      })()
+      scale *= Math.min(0.9, Math.sqrt(maxBytes / blob.size) * 0.95)
     }
-
-    img.onerror = () => {
-      URL.revokeObjectURL(url)
-      resolve(file)
-    }
-
-    img.src = url
-  })
+    throw new Error('图片压缩失败，请更换图片后重试')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 /**
