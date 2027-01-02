@@ -4,11 +4,11 @@ import test from 'node:test'
 
 const client = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
 function harness(response, brand = '1') {
-  const source = client.match(/export async function downloadCanvasVideo\([^]*?\n\}/)?.[0]
+  const source = client.match(/export async function downloadCanvasVideo\([^]*?\n\}\s+export async function fetchPrivateCanvasVideo\([^]*?\n\}/)?.[0]
   assert.ok(source)
   const requests = [], saved = [], legacy = []
   const download = new Function('getApiUrl', 'getHeaders', 'fetch', 'triggerBlobDownload', 'smartDownload', 'correctFilenameExtension',
-    source.replace('export ', '').replace('import.meta.env.VITE_FRAMETANGO', JSON.stringify(brand)) + '\nreturn downloadCanvasVideo')(
+    source.replaceAll('export ', '').replace('import.meta.env.VITE_FRAMETANGO', JSON.stringify(brand)) + '\nreturn downloadCanvasVideo')(
     path => 'https://api.example.test' + path, () => ({ Authorization: 'Bearer fixture' }),
     async (...args) => { requests.push(args); return response }, (...args) => saved.push(args), (...args) => legacy.push(args), name => name)
   return { download, requests, saved, legacy }

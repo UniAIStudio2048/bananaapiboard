@@ -666,19 +666,25 @@ export async function downloadCanvasVideo(url, filename) {
   if (import.meta.env.VITE_FRAMETANGO !== '1' || /^(blob:|data:)/.test(url)) {
     return smartDownload(url, filename)
   }
+  const blob = await fetchPrivateCanvasVideo(url)
+  triggerBlobDownload(blob, correctFilenameExtension(filename, url))
+}
+
+export async function fetchPrivateCanvasVideo(url, signal) {
   const response = await fetch(getApiUrl('/api/videos/download'), {
     method: 'POST',
     headers: getHeaders({ json: true }),
     body: JSON.stringify({ url: url.split(/[?#]/, 1)[0] }),
     redirect: 'error',
-    cache: 'no-store'
+    cache: 'no-store',
+    signal
   })
   if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('video/')) {
     throw new Error('video_download_failed')
   }
   const blob = await response.blob()
   if (!blob.size) throw new Error('empty_video')
-  triggerBlobDownload(blob, correctFilenameExtension(filename, url))
+  return blob
 }
 
 /**

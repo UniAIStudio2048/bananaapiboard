@@ -15,7 +15,8 @@ import { formatResolution } from '@/utils/mediaNaturalSize.js'
 import { t as translateUi, currentLanguage as uiLanguage } from '@/i18n'
 
 import BreakdownReferenceDetails from '../BreakdownReferenceDetails.vue'
-import { streamVideo as vStreamVideo } from '@/directives/streamVideo'
+import { canvasVideo as vCanvasVideo } from '@/directives/privateVideo'
+import { privateVideoUrl } from '@/directives/canvasVideo'
 import SeedMediaTool from '../SeedMediaTool.vue'
 import { useSeedToolTask } from '../useSeedToolTask'
 import SeedanceReviewButton from '../SeedanceReviewButton.vue'
@@ -3370,7 +3371,7 @@ const serverPosterAttemptedUrl = ref('')
 let posterAbortController = null
 const needsVideoPoster = computed(() => shouldRenderVideoOutput.value && (!videoPosterUrl.value || videoPosterFailed.value))
 const shouldFallbackToVideoFrame = computed(() => {
-  return needsVideoPoster.value && serverPosterFailed.value
+  return needsVideoPoster.value && (serverPosterFailed.value || !!privateVideoUrl(normalizedVideoUrl.value))
 })
 const shouldMountVideoElement = computed(() => {
   return shouldRenderVideoOutput.value &&
@@ -3402,7 +3403,7 @@ watch([isNodeVisible, needsVideoPoster, normalizedVideoUrl], ([visible, needsPos
     return
   }
   const sourceUrl = props.data.output?.url
-  if (!visible || !needsPoster || !sourceUrl || serverPosterAttemptedUrl.value === sourceUrl) return
+  if (!visible || !needsPoster || !sourceUrl || privateVideoUrl(sourceUrl) || serverPosterAttemptedUrl.value === sourceUrl) return
   serverPosterAttemptedUrl.value = sourceUrl
   const controller = new AbortController()
   posterAbortController = controller
@@ -9064,7 +9065,7 @@ const mediaResolutionText = computed(() => {
 })
 
 async function readOriginalVideoSize(url) {
-  if (!url || mediaResolutionText.value) return
+  if (!url || mediaResolutionText.value || privateVideoUrl(url)) return
   const { width, height } = await loadMediaMetadata(url, 'video')
   if (url === normalizedVideoUrl.value && width && height) applyDetectedVideoDimensions(width, height)
 }
@@ -9162,10 +9163,13 @@ watch(availableAspectRatios, (ratios) => {
 function handleVideoLoaded(event) {
   const video = event.target
   // 自适应播放流可能降档，只有原文件的元数据可以更新分辨率。
-  if (!video.currentSrc || video.currentSrc === new URL(normalizedVideoUrl.value, document.baseURI).href) {
+  if (!video.currentSrc || privateVideoUrl(normalizedVideoUrl.value) || video.currentSrc === new URL(normalizedVideoUrl.value, document.baseURI).href) {
     applyDetectedVideoDimensions(video.videoWidth, video.videoHeight)
   } else if (!detectedVideoDimensions.value) {
     readOriginalVideoSize(normalizedVideoUrl.value)
+  }
+  if (video.currentSrc?.startsWith('blob:') && privateVideoUrl(normalizedVideoUrl.value) && isVideoHovered.value && isVideoPreviewActive.value) {
+    handleVideoMouseEnter()
   }
   const videoDuration = Number(video.duration)
   console.log('[VideoNode] 视频元数据加载完成:', {
@@ -11020,7 +11024,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
           <video 
             v-if="shouldMountVideoElement && isNodeVisible"
             ref="videoPlayerRef"
-            :src="normalizedVideoUrl" v-stream-video="normalizedVideoUrl"
+            v-canvas-video="normalizedVideoUrl"
             :preload="videoPreloadMode"
             :muted="isVideoMuted"
             :loop="!data?.isCharacterNode"
@@ -11283,7 +11287,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
         <div class="fullscreen-preview-container">
           <video 
             ref="fullscreenVideoRef"
-            :src="normalizedVideoUrl" v-stream-video="normalizedVideoUrl"
+            v-canvas-video="normalizedVideoUrl"
             autoplay
             preload="metadata"
             playsinline
@@ -11419,7 +11423,7 @@ useNodeEditorHold(props.id, () => isResizing.value || isEditingLabel.value ||
             />
             <video
               v-else
-              :src="toSameOriginUrl(video)"
+              v-canvas-video.direct.lazy="toSameOriginUrl(video)"
               class="video-thumb"
               muted
               preload="metadata"

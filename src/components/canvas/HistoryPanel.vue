@@ -35,6 +35,8 @@ import { getCosProxyUrl, isCosCdn, isVideoUrl as isVideoMediaFile } from '@/util
 import { getHistoryAspectRatioStyle, normalizeHistoryAspectRatio } from '@/utils/historyAspectRatio'
 import { buildHistoryMediaDetails, enrichHistoryMediaDetails } from '@/utils/historyMediaDetails'
 import CachedImage from '@/components/CachedImage.vue'
+import { canvasVideo as vCanvasVideo } from '@/directives/privateVideo'
+import { privateVideoUrl } from '@/directives/canvasVideo'
 import HistoryAudioCard from './HistoryAudioCard.vue'
 import SpaceSwitcher from './SpaceSwitcher.vue'
 import CopyToSpaceDialog from './CopyToSpaceDialog.vue'
@@ -1661,6 +1663,7 @@ function requestServerVideoThumbnail(item) {
 }
 
 function getVideoThumbnail(item) {
+  if (privateVideoUrl(item.url)) return null
   if (item.thumbnail_url && !videoPosterLoadErrors.value[item.id]) return getMediaUrl(item.thumbnail_url)
   if (videoThumbnails.value[item.id]) return videoThumbnails.value[item.id]
   const generatedPosterUrl = getVideoPosterUrl(toSameOriginUrl(item.url), 400)
@@ -2145,7 +2148,7 @@ onUnmounted(() => {
                     <!-- 备用：直接使用 video 元素显示首帧 -->
                     <video 
                       v-else-if="item.url"
-                      :src="toSameOriginUrl(item.url)"
+                      v-canvas-video.direct.lazy="toSameOriginUrl(item.url)"
                       class="card-image card-video-preview"
                       muted
                       preload="metadata"
@@ -2381,7 +2384,7 @@ onUnmounted(() => {
             <video 
               v-else-if="previewItem.type === 'video'"
               ref="previewVideoRef"
-              :src="toSameOriginUrl(previewItem.url)"
+              v-canvas-video.direct="toSameOriginUrl(previewItem.url)"
               controls
               autoplay
               preload="metadata"
