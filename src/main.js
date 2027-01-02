@@ -13,7 +13,7 @@ import router from './router'
 import { createI18n, initI18n } from './i18n'
 import { initTheme } from './utils/theme'
 import { initLogger, logPageView } from './utils/logger'
-import { loadBrandConfig, getBrand, getTenantHeaders, getApiUrl } from './config/tenant'
+import { loadBrandConfig, getBrand, getTenantHeaders, getTenantKey, getApiUrl } from './config/tenant'
 import { refreshDocumentTitle } from './utils/pageTitle'
 import { clearAuthSession } from './api/client'
 import { captureSignupSource } from './utils/signupSource'
@@ -46,7 +46,7 @@ function initSystemConfig() {
     // 只从环境变量读取租户ID和密钥，品牌配置从API获取
     const envConfig = {
       tenantId: import.meta.env.VITE_TENANT_ID || 'default-tenant-001',
-      tenantKey: import.meta.env.VITE_TENANT_KEY || 'DEFAULT-LICENSE-KEY-001'
+      tenantKey: getTenantKey()
     }
     
     const existingConfig = localStorage.getItem('system_config')

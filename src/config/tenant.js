@@ -136,7 +136,8 @@ const viteEnv = import.meta.env || {}
 const envConfig = {
   apiBase: (viteEnv.VITE_API_BASE || '').replace(/\/+$/, ''),
   tenantId: viteEnv.VITE_TENANT_ID || defaultConfig.tenantId,
-  tenantKey: viteEnv.VITE_TENANT_KEY || defaultConfig.tenantKey,
+  // 本地 FrameTango 的公开配置使用空租户密钥，不能回退到其他站点的默认密钥。
+  tenantKey: viteEnv.VITE_TENANT_KEY || (viteEnv.DEV && viteEnv.VITE_FRAMETANGO_LOCAL === '1' ? '' : defaultConfig.tenantKey),
   brand: {
     // 品牌配置使用默认值，启动时会从API加载
     name: defaultConfig.brand.name,

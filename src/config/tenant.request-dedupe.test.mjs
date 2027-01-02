@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
+import { readFileSync } from 'node:fs'
 
 // tenant.js 使用 Vite 别名 @/，注册最小别名解析 hook（@/ -> <项目根>/src/）
 const projectRoot = new URL('../../', import.meta.url)
@@ -17,6 +18,11 @@ export async function resolve(specifier, context, nextResolve) {
     return { url, shortCircuit: true }
   }
   return nextResolve(specifier, context)
+}
+export async function load(url, context, nextLoad) {
+  const result = await nextLoad(url, context)
+  if (!url.endsWith('/config/tenant.js?fra-local')) return result
+  return { ...result, source: "import.meta.env = { DEV: true, VITE_FRAMETANGO_LOCAL: '1', VITE_TENANT_KEY: '' };" + result.source }
 }
 `
 register('data:text/javascript,' + encodeURIComponent(aliasLoader), projectRoot)
@@ -166,6 +172,31 @@ test('entitlement request for a different token is not shared', async () => {
   respond('/api/user/model-entitlements', { entitlements: { image: {}, video: {} } })
   respond('/api/user/model-entitlements', { entitlements: { image: {}, video: {} } })
   await Promise.all([a, b])
+})
+
+test('local FrameTango loads the configured video models without sending another tenant key', async () => {
+  reset()
+  const fra = await import('./tenant.js?fra-local')
+  const main = readFileSync(new URL('../main.js', import.meta.url), 'utf8')
+  assert.ok(/tenantKey:\s*getTenantKey\(\)/.test(main), 'startup must use the same tenant key as the API client')
+  store.set('system_config', JSON.stringify({ tenantId: fra.getTenantId(), tenantKey: fra.getTenantKey() }))
+  const originalFetch = globalThis.fetch
+  let headers
+  globalThis.fetch = async (url, options) => {
+    headers = options.headers
+    return {
+      ok: !headers['X-Tenant-Key'],
+      json: async () => ({ video_models: [{ name: 'seedance-2.5', enabled: true }] })
+    }
+  }
+  try {
+    await fra.loadBrandConfig(true)
+    assert.equal(headers['X-Tenant-ID'], 'default-tenant-001')
+    assert.ok(!headers['X-Tenant-Key'])
+    assert.equal(fra.getAvailableVideoModels()[0].value, 'seedance-2.5')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
 
 test.after(() => { console.log = originalLog })
