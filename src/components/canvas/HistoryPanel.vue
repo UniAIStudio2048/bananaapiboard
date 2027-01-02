@@ -825,8 +825,8 @@ async function handleDownload(item) {
   console.log('[HistoryPanel] 开始下载:', { url: downloadUrl.substring(0, 60), filename })
   
   try {
-    const { startStreamDownload } = await import('@/api/client')
-    startStreamDownload(downloadUrl, filename)
+    const { downloadCanvasImageFile } = await import('@/api/ownedImageDownload')
+    await downloadCanvasImageFile(downloadUrl, filename)
     console.log('[HistoryPanel] 已开始下载:', filename)
   } catch (error) {
     console.error('[HistoryPanel] 下载失败:', error)

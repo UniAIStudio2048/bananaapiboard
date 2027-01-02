@@ -17,11 +17,13 @@ import { t as translateUi } from '@/i18n'
  */
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useCanvasStore } from '@/stores/canvas'
-import { getTenantHeaders, getApiUrl } from '@/config/tenant'
+import { getTenantHeaders, getApiUrl, getTenantId } from '@/config/tenant'
+import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import PrivateCanvasImage from './PrivateCanvasImage.vue'
 import { getSmartImageUrl } from '@/utils/cloudMediaUrl'
 import { deductCropPoints } from '@/api/canvas/nodes'
 import { uploadCanvasMedia } from '@/api/canvas/workflow'
-import { startStreamDownload } from '@/api/client'
+import { downloadCanvasImageFile } from '@/api/ownedImageDownload'
 import { getCanvasNodeDisplayName, getCanvasNodeDownloadName } from '@/utils/canvasDirectory'
 import { showToast } from '@/composables/useCanvasDialog'
 
@@ -827,7 +829,7 @@ async function handleDownload() {
       return
     }
     
-    startStreamDownload(url, filename)
+    await downloadCanvasImageFile(url, filename)
     showToast(translateUi('uiMessages.m3ef9b9f84210'), 'success')
   } catch (error) {
     console.error('[ImageToolbar] 下载图片失败:', error)
@@ -1323,7 +1325,8 @@ onUnmounted(() => {
           @mousedown="handlePreviewMouseDown"
           :class="{ dragging: isDragging }"
         >
-          <img 
+          <component
+            :is="privateCanvasImagePath(previewImageUrl, getTenantId()) ? PrivateCanvasImage : 'img'"
             :src="previewImageUrl" 
             :alt="translateUi('uiMessages.mde078ce976ce')"
             class="preview-image" 

@@ -3747,8 +3747,8 @@ async function downloadNodeFile(nodeId) {
       return true
     }
 
-    const { startStreamDownload } = await import('@/api/client')
-    startStreamDownload(media.url, fileName)
+    const { downloadCanvasImageFile } = await import('@/api/ownedImageDownload')
+    await downloadCanvasImageFile(media.url, fileName)
     return true
   } catch (error) {
     console.error('[Canvas] 下载失败:', error)
