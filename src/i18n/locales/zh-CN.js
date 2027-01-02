@@ -1029,6 +1029,7 @@ export default {
     // 视频节点快捷操作
     videoNode: {
       uploadVideo: '上传视频',
+      locateNewText: '定位新建的文本节点',
       textToVideo: '文生视频',
       imageToVideo: '图生视频',
       keyframesToVideo: '首尾帧生成视频',

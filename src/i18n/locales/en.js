@@ -1043,6 +1043,7 @@ export default {
     // Video node quick actions
     videoNode: {
       uploadVideo: 'Upload video',
+      locateNewText: 'Locate new text node',
       textToVideo: 'Text to Video',
       imageToVideo: 'Image to Video',
       keyframesToVideo: 'Keyframes to Video',

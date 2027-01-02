@@ -76,6 +76,8 @@ import { getMovedGroupChildPositions, getNodeDropGroupId } from '@/utils/canvasG
 import { getDraggedNodeFinalPositions, getDraggedNodeDropPosition } from '@/utils/canvasDragPositions'
 import { projectCanvasRenderState } from '@/utils/canvasRenderProjection.js'
 import { getCanvasViewportBounds } from '@/utils/canvasRenderProjection.js'
+import { isVideoTextVisible } from '@/utils/videoTextPlacement.js'
+import { LocateFixed, X } from '@lucide/vue'
 import { dropNodeImage } from './dropNodeImage.js'
 import { getMiniMapPointerPosition } from '@/utils/canvasMiniMapPointer.js'
 import { getAddButtonFollowOffset } from '@/utils/addButtonMagnet.js'
@@ -850,6 +852,44 @@ const miniMapViewportBounds = computed(() => getCanvasViewportBounds({
   containerRect: canvasBoardSize.value,
   bufferRatio: 1
 }))
+
+// Keep the new card clear of the floating canvas controls, in screen pixels.
+const videoTextView = computed(() => {
+  const { x, y, zoom } = vfViewport.value
+  const { width, height } = canvasBoardSize.value
+  return {
+    left: (84 - x) / zoom, right: (width - 24 - x) / zoom,
+    top: (76 - y) / zoom, bottom: (height - 84 - y) / zoom
+  }
+})
+const pendingVideoText = ref(null)
+provide('videoTextPlacement', { view: videoTextView, pending: pendingVideoText })
+watch(() => {
+  if (!pendingVideoText.value) return false
+  const node = canvasStore.nodes.find(n => n.id === pendingVideoText.value)
+  return !node || isVideoTextVisible(node.position, videoTextView.value)
+}, clear => {
+  if (clear) pendingVideoText.value = null
+})
+
+async function locateVideoText() {
+  const id = pendingVideoText.value
+  pendingVideoText.value = null
+  const node = canvasStore.nodes.find(n => n.id === id)
+  if (!node) return
+  const { width, height } = canvasBoardSize.value
+  const zoom = getViewport().zoom
+  const size = getOrganizationNodeSize(findNode(id) || node)
+  await setViewport({
+    x: width / 2 - (node.position.x + size.width / 2) * zoom,
+    y: height / 2 - (node.position.y + size.height / 2) * zoom,
+    zoom
+  })
+  await nextTick()
+  const card = canvasBoardRef.value?.querySelector(`.vue-flow__node[data-id="${CSS.escape(id)}"] .text-node-card`)
+  const ring = { outline: `${3 / zoom}px solid var(--canvas-text-primary)`, outlineOffset: `${5 / zoom}px` }
+  card?.animate([ring, { ...ring, offset: 0.6 }, { ...ring, outlineColor: 'transparent' }], 1600)
+}
 const RENDER_PROJECTION_THRESHOLD = 220
 const EMPTY_RENDER_PROJECTION_IDS = new Set()
 const renderProjection = computed(() => {
@@ -4846,10 +4886,45 @@ onUnmounted(() => {
         @click="handleMiniMapClick"
       />
     </VueFlow>
+    <div v-if="pendingVideoText" class="video-text-locator" role="status" @pointerdown.stop @click.stop>
+      <button type="button" @click="locateVideoText">
+        <LocateFixed :size="16" />{{ translateUi('canvas.videoNode.locateNewText') }}
+      </button>
+      <button type="button" :aria-label="translateUi('common.close')" @click="pendingVideoText = null">
+        <X :size="14" />
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.video-text-locator {
+  position: absolute;
+  z-index: 1001;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 3px;
+  background: var(--canvas-bg-elevated);
+  color: var(--canvas-text-primary);
+  border: 1px solid var(--canvas-border-default);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 15%);
+}
+.video-text-locator button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.video-text-locator button:hover { background: var(--canvas-bg-secondary); }
+.video-text-locator button:focus-visible { outline: 1px solid currentColor; }
+
 /* 编辑租约只读：节点与连线不响应指针，画布仍可平移缩放 */
 .canvas-board.is-edit-readonly :deep(.vue-flow__node),
 .canvas-board.is-edit-readonly :deep(.vue-flow__edge),

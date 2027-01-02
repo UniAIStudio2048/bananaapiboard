@@ -174,7 +174,7 @@ import { resolveExternalMediaErrorMessage } from '@/utils/externalMediaError'
 import PromptMentionPopup from '../PromptMentionPopup.vue'
 import PromptMediaTag from '../PromptMediaTag.vue'
 import TextReferenceCards from '../TextReferenceCards.vue'
-import { placeVideoText } from '@/utils/videoTextPlacement.js'
+import { isVideoTextVisible, placeVideoText } from '@/utils/videoTextPlacement.js'
 import { upstreamTextReferences } from '@/utils/upstreamTextReferences.js'
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VideoParametersDropdown from '../VideoParametersDropdown.vue'
@@ -194,6 +194,7 @@ const videoNodeRootRef = ref(null)
 const { isVisible: isNodeVisible } = useNodeVisibility(videoNodeRootRef)
 
 const canvasStore = useCanvasStore()
+const videoTextPlacement = inject('videoTextPlacement', null)
 const textReferences = computed(() => upstreamTextReferences(canvasStore, props.id))
 useSeedToolTask(props, canvasStore)
 const openReferencePicker = inject('openReferencePicker', () => {})
@@ -4749,11 +4750,12 @@ function handleTextToVideo() {
   const currentNode = canvasStore.nodes.find(n => n.id === props.id)
   if (!currentNode) return
   
-  // 在左侧创建文本节点
+  const { zoom } = getViewport()
+  const view = videoTextPlacement?.view.value
   const textNodePosition = placeVideoText(currentNode, canvasStore.nodes.map(node => {
     const rendered = findNode(node.id)
     return rendered?.dimensions.width && rendered.dimensions.height ? rendered : node
-  }), getViewport().zoom)
+  }), zoom, view, isPromptInputFixedScale.value ? 1 / zoom : 1)
   
   const textNodeId = `node_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
   
@@ -4777,6 +4779,7 @@ function handleTextToVideo() {
   
   // 选中当前视频节点
   canvasStore.selectNode(props.id)
+  if (view) videoTextPlacement.pending.value = isVideoTextVisible(textNodePosition, view) ? null : textNodeId
 }
 
 // 图生视频：创建1个图片节点
