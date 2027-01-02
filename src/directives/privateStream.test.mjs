@@ -4,12 +4,12 @@ import { createPrivateStream } from './privateStream.js'
 import { createStreamVideoPlayback } from '../utils/streamVideoPlayback.js'
 
 const url = 'https://frametango.com/media/t/videos/test.mp4'
-const ready = { status: 'ready', playbackUrl: 'https://customer-test.cloudflarestream.com/signed/manifest/video.m3u8',
+const ready = { width:562, height:748, status: 'ready', playbackUrl: 'https://customer-test.cloudflarestream.com/signed/manifest/video.m3u8',
   posterUrl: 'https://customer-test.cloudflarestream.com/signed/thumbnails/thumbnail.jpg' }
 const next = () => new Promise(resolve => setImmediate(resolve))
 function player() {
   const listeners = {}
-  return { poster: '', paused: true, load() {}, canPlayType: () => 'maybe',
+  return { dataset:{}, removeAttribute() {}, poster: '', paused: true, load() {}, canPlayType: () => 'maybe',
     addEventListener(type, fn) { listeners[type] = fn }, removeEventListener(type) { delete listeners[type] },
     fail() { listeners.error?.() } }
 }
@@ -21,7 +21,10 @@ test('preview uses signed native stream and falls back only via authenticated bl
   await next()
   assert.equal(el.src, ready.playbackUrl)
   assert.equal(el.poster, ready.posterUrl)
+  assert.equal(el.crossOrigin, 'anonymous')
+  assert.equal(el.dataset.streamWidth, '562')
   el.fail()
+  assert.equal(el.dataset.streamWidth, undefined)
   assert.equal(count, 1)
   assert.notEqual(el.src, url)
   stop()

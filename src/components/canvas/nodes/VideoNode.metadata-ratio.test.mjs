@@ -28,6 +28,7 @@ function createNode(aspectRatio, extraData = {}, ratios = ['16:9', '9:16', '1:1'
     nodeWidth: ref(420),
     nodeHeight: ref(280),
     normalizedVideoUrl: ref(props.data.output.url),
+    privateVideoUrl: () => false,
     videoPreviewTime: ref(null),
     console: { log() {} },
     canvasStore: { updateNodeData(id, patch) {
@@ -110,4 +111,13 @@ test('缩放重载不同尺寸的封面不能修改原视频分辨率或节点�
     assert.equal(node.props.data.videoHeight, 720)
     assert.equal(node.nodeWidth.value, width)
   }
+})
+
+test('Stream preview never overwrites source size and duration with adaptive rendition metadata', () => {
+  const node = createNode('adaptive', { videoDuration: 10.048 })
+  node.load({ target: { dataset: { streamWidth:'562', streamHeight:'748' },
+    videoWidth:240, videoHeight:318, duration:10.112, currentTime:0 } })
+  assert.equal(node.props.data.videoWidth, 562)
+  assert.equal(node.props.data.videoHeight, 748)
+  assert.equal(node.props.data.videoDuration, 10.048)
 })

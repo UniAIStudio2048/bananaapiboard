@@ -15,8 +15,18 @@ export function createPrivateStream(resolve) {
     let playback
     let poster
     let probe
+    const clearStream = () => {
+      if (video.dataset?.streamWidth !== undefined) {
+        delete video.dataset.streamWidth
+        delete video.dataset.streamHeight
+        video.removeAttribute('crossorigin')
+      }
+      if (poster && video.poster === poster) video.removeAttribute('poster')
+    }
     const recover = () => {
-      if (!stopped && current()) fallback()
+      if (stopped || !current()) return
+      clearStream()
+      fallback()
     }
     entry.request.then(result => {
       if (stopped || !current()) return
@@ -31,13 +41,16 @@ export function createPrivateStream(resolve) {
         video.poster = poster
         return
       }
+      video.crossOrigin = 'anonymous'
+      video.dataset.streamWidth = String(result.width || '')
+      video.dataset.streamHeight = String(result.height || '')
       playback = createStreamVideoPlayback(video, source, { resolve: async () => result, onFallback: recover })
       return playback.start()
     }).catch(recover)
     return () => {
       stopped = true
       if (probe) probe.onerror = null
-      if (poster && video.poster === poster) video.removeAttribute('poster')
+      clearStream()
       playback?.destroy()
     }
   }

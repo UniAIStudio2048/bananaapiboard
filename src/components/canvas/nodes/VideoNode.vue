@@ -9163,12 +9163,15 @@ watch(availableAspectRatios, (ratios) => {
 function handleVideoLoaded(event) {
   const video = event.target
   // 自适应播放流可能降档，只有原文件的元数据可以更新分辨率。
-  if (!video.currentSrc || privateVideoUrl(normalizedVideoUrl.value) || video.currentSrc === new URL(normalizedVideoUrl.value, document.baseURI).href) {
+  const streamPreview = video.dataset?.streamWidth !== undefined
+  if (streamPreview) {
+    applyDetectedVideoDimensions(video.dataset.streamWidth, video.dataset.streamHeight)
+  } else if (!video.currentSrc || privateVideoUrl(normalizedVideoUrl.value) || video.currentSrc === new URL(normalizedVideoUrl.value, document.baseURI).href) {
     applyDetectedVideoDimensions(video.videoWidth, video.videoHeight)
   } else if (!detectedVideoDimensions.value) {
     readOriginalVideoSize(normalizedVideoUrl.value)
   }
-  if (video.currentSrc?.startsWith('blob:') && privateVideoUrl(normalizedVideoUrl.value) && isVideoHovered.value && isVideoPreviewActive.value) {
+  if ((streamPreview || video.currentSrc?.startsWith('blob:')) && privateVideoUrl(normalizedVideoUrl.value) && isVideoHovered.value && isVideoPreviewActive.value) {
     handleVideoMouseEnter()
   }
   const videoDuration = Number(video.duration)
@@ -9182,7 +9185,7 @@ function handleVideoLoaded(event) {
     clipStartTime: props.data?.clipStartTime
   })
 
-  if (Number.isFinite(videoDuration) && videoDuration > 0) {
+  if ((!streamPreview || !props.data.videoDuration && !props.data.output?.duration) && Number.isFinite(videoDuration) && videoDuration > 0) {
     canvasStore.updateNodeData(props.id, {
       videoDuration,
       ...(props.data.output
