@@ -27,6 +27,13 @@ const emit = defineEmits(['switch', 'close', 'new', 'save', 'rename'])
 
 const canvasStore = useCanvasStore()
 
+function displayTitle(tab) {
+  if (import.meta.env?.VITE_FRAMETANGO === '1' && !tab.workflowId && tab.defaultTitle && tab.name === tab.defaultTitle) {
+    return t('canvas.newWorkflow')
+  }
+  return tab.name || t('canvas.unnamed')
+}
+
 // 收起只影响当前画布的标签栏展示，不改变工作流状态
 const isPinnedOpen = ref(true)
 const isHoverOpen = ref(false)
@@ -442,9 +449,9 @@ onUnmounted(() => {
           v-else 
           class="tab-name"
           @dblclick="handleDoubleClick($event, tab)"
-          :title="t('canvas.doubleClickRename', { name: tab.name || t('canvas.unnamed') })"
+          :title="t('canvas.doubleClickRename', { name: displayTitle(tab) })"
         >
-          {{ tab.name || t('canvas.unnamed') }}
+          {{ displayTitle(tab) }}
         </span>
         
         <!-- 未保存标记 -->
@@ -516,9 +523,9 @@ onUnmounted(() => {
               <span
                 v-else
                 class="menu-item-name"
-                :title="t('canvas.doubleClickRename', { name: tab.name || t('canvas.unnamed') })"
+                :title="t('canvas.doubleClickRename', { name: displayTitle(tab) })"
               >
-                {{ tab.name || t('canvas.unnamed') }}
+                {{ displayTitle(tab) }}
               </span>
               <span v-if="tab.hasChanges" class="unsaved-dot"></span>
             </div>

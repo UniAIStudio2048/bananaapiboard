@@ -26,7 +26,7 @@ function show(edgeId, event) {
       @focus="show(item.edgeId, $event)" @blur="preview = null">
       <span class="order">{{ i + 1 }}</span>
       <FileText :size="14" aria-hidden="true" />
-      <span class="excerpt">{{ item.text || (currentLanguage.startsWith('zh') ? '待生成' : 'Pending') }}</span>
+      <span class="excerpt">{{ item.text || ($frameTango ? $ft('待生成') : currentLanguage.startsWith('zh') ? '待生成' : 'Pending') }}</span>
       <span class="badge">@{{ mentionLabel('text', i + 1, currentLanguage) }}</span>
     </div>
     <button v-if="!readonly" type="button" class="remove"

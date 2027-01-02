@@ -1,5 +1,6 @@
 function resolveLanguage(language) {
   if (language) return language
+  if (import.meta.env?.VITE_FRAMETANGO === '1') return document.documentElement.lang || 'en'
   if (typeof localStorage !== 'undefined') return localStorage.getItem('language') || 'en'
   return 'en'
 }
@@ -25,6 +26,7 @@ export function resolveExternalMediaErrorMessage(payload, fallback = 'Generation
   if (!messages || typeof messages !== 'object') return getRawMessage(payload, fallback)
 
   const currentLanguage = resolveLanguage(language)
+  if (import.meta.env?.VITE_FRAMETANGO === '1' && messages[currentLanguage]) return messages[currentLanguage]
   if (currentLanguage === 'zh-CN') return messages['zh-CN'] || messages.en || getRawMessage(payload, fallback)
   if (currentLanguage === 'zh-TW') return messages['zh-TW'] || messages.en || getRawMessage(payload, fallback)
   return messages.en || getRawMessage(payload, fallback)

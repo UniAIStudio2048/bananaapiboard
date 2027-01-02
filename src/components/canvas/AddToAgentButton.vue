@@ -1,6 +1,7 @@
 <script setup>
 import { computed, inject, ref, unref } from 'vue'
 import { CirclePlus, LoaderCircle } from '@lucide/vue'
+import { ui } from '@/frameTango/ui.js'
 import { currentLanguage } from '@/i18n'
 import { agentNodeReference } from '@/utils/agentNodeReference.js'
 
@@ -9,7 +10,7 @@ const addToAgent = inject('addToCanvasAgent', null)
 const readonly = inject('canvasReadonlyPreview', false)
 const item = computed(() => agentNodeReference(props))
 const pending = ref(false)
-const label = computed(() => currentLanguage.value.startsWith('zh') ? '添加到 Agent' : 'Add to Agent')
+const label = computed(() => import.meta.env?.VITE_FRAMETANGO === '1' ? ui('添加到 Agent') : currentLanguage.value.startsWith('zh') ? '添加到 Agent' : 'Add to Agent')
 
 async function add() {
   if (pending.value || !item.value || !addToAgent?.value || unref(readonly)) return

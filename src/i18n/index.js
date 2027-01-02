@@ -5,6 +5,7 @@
 
 import { reactive, ref, computed, watch } from 'vue'
 
+import { manualLanguage, preferenceKey } from '../frameTango/locale.js'
 import zhCN from './locales/zh-CN.js'
 
 // 语言代码到显示名称的映射
@@ -47,8 +48,9 @@ translations['zh-CN'] = zhCN
 loadedLanguages.add('zh-CN')
 
 // Register before mounting. The default build keeps its lazy English chunk.
-let frameTangoLabels
-export function registerFrameTangoMessages(en, englishLabels, chineseLabels) {
+let frameTangoLabels, loadBrandMessages
+export function registerFrameTangoMessages(en, englishLabels, chineseLabels, load) {
+  loadBrandMessages = load
   translations.en = en
   loadedLanguages.add('en')
   frameTangoLabels = { en: englishLabels, 'zh-CN': chineseLabels }
@@ -59,8 +61,7 @@ export function registerFrameTangoMessages(en, englishLabels, chineseLabels) {
 function getInitialLanguage() {
   if (isFrameTango) {
     try {
-      const saved = typeof localStorage !== 'undefined' && localStorage.getItem('language')
-      if (LANGUAGE_CODES.includes(saved)) return saved
+      return manualLanguage(localStorage, LANGUAGE_CODES) || DEFAULT_LANGUAGE
     } catch { /* Storage is optional. */ }
     return DEFAULT_LANGUAGE
   }
@@ -101,7 +102,11 @@ async function loadLanguageModule(lang) {
   }
   
   try {
-    const module = await import(`./locales/${lang}.js`)
+    const [module, extra] = await Promise.all([
+      import(`./locales/${lang}.js`),
+      loadBrandMessages?.(lang)
+    ])
+    if (extra) frameTangoLabels[lang] = extra
     translations[lang] = module.default
     loadedLanguages.add(lang)
     translationVersion.value++
@@ -120,6 +125,7 @@ async function loadLanguageModule(lang) {
 // 初始化 - 加载当前语言
 async function initI18n() {
   await loadLanguageModule(currentLanguage.value)
+  if (isFrameTango && !loadedLanguages.has(currentLanguage.value)) currentLanguage.value = 'en'
   // 预加载默认语言作为回退
   if (currentLanguage.value !== DEFAULT_LANGUAGE) {
     await loadLanguageModule(DEFAULT_LANGUAGE)
@@ -131,15 +137,23 @@ async function initI18n() {
 }
 
 // 切换语言
-async function setLanguage(lang) {
+let latestChoice = 0
+async function setLanguage(lang, { automatic = false } = {}) {
   if (!LANGUAGE_CODES.includes(lang)) {
     console.warn(`[i18n] 不支持的语言: ${lang}`)
     return false
   }
   
+  const choice = ++latestChoice
   await loadLanguageModule(lang)
+  if (isFrameTango && (choice !== latestChoice || !loadedLanguages.has(lang))) return false
   currentLanguage.value = lang
-  try { localStorage.setItem('language', lang) } catch { /* Retain the in-memory choice. */ }
+  if (!automatic) {
+    try {
+      if (isFrameTango) localStorage.setItem(preferenceKey, lang)
+      localStorage.setItem('language', lang)
+    } catch { /* Retain the in-memory choice. */ }
+  }
   
   // 设置 HTML lang 属性
   document.documentElement.lang = lang
@@ -166,7 +180,7 @@ function t(key, params = {}) {
   
   // 如果当前语言没有该翻译，使用默认语言
   if (text === undefined && lang !== fallbackLang) {
-    text = getNestedValue(translations[fallbackLang], key)
+    text = frameTangoLabels?.[fallbackLang]?.[key] ?? getNestedValue(translations[fallbackLang], key)
   }
   
   // 如果仍然没有翻译，返回 key 本身

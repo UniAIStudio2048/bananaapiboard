@@ -1,4 +1,4 @@
-import { registerFrameTangoMessages } from '../i18n/index.js'
+import { registerFrameTangoMessages, initI18n, LANGUAGE_CODES } from '../i18n/index.js'
 import en from '../i18n/locales/en.js'
 import enLabels from './en.json' with { type: 'json' }
 import zhLabels from './zh-CN.json' with { type: 'json' }
@@ -6,18 +6,29 @@ import { setPageTitle } from '../utils/pageTitle.js'
 import { defineAsyncComponent, watchEffect } from 'vue'
 import FrameLanguage from './FrameLanguage.vue'
 import { language, choose } from './language.js'
-import { ui, formatLabel } from './ui.js'
+import { detectLanguage, manualLanguage } from './locale.js'
+import { ui, formatLabel, loadOverlay } from './ui.js'
 import './layout.css'
 import { pages, headTags, studioRoutes } from './publicPages.js'
 
 export function installFrameTango(app, router) {
-  registerFrameTangoMessages(en, enLabels, zhLabels)
+  registerFrameTangoMessages(en, enLabels, zhLabels, loadOverlay)
+  let initialized
+  async function initialize() {
+    let saved
+    try { saved = manualLanguage(localStorage, LANGUAGE_CODES) } catch { /* Storage may be disabled. */ }
+    if (saved) return initI18n()
+    await choose(await detectLanguage(), { automatic: true })
+  }
   // Replace named public routes before the first navigation, only in the independent brand build.
   const component = () => import('./FrameStudio.vue')
   for (const entry of studioRoutes(component)) router.addRoute(entry)
   router.addRoute({ name: 'community', path: '/community', redirect: '/' })
   router.beforeResolve(to => {
-    if (!to.meta.frameStudio) return
+    if (!to.meta.frameStudio) {
+      // One selection per app lifetime, including the sign-in → canvas navigation.
+      return initialized ??= initialize()
+    }
     // The authentication form only accepts /?scene=<id> as its preview return.
     if (to.path === '/' && to.query.scene) {
       try {
@@ -28,8 +39,6 @@ export function installFrameTango(app, router) {
         }
       } catch { /* Use the original scene return. */ }
     }
-    const locale = to.path.startsWith('/zh') ? 'zh-CN' : 'en'
-    if (language.value !== locale) return choose(locale)
   })
   router.addRoute({ path: '/guide/nano-banana-pro-4k-price', redirect: '/pricing' })
   router.addRoute({ name: 'inspiration', path: '/inspiration', redirect: { name: 'communityTvShow', hash: '#showcase' } })
@@ -38,7 +47,7 @@ export function installFrameTango(app, router) {
   app.component('FrameLanguage', FrameLanguage)
   app.component('FrameAuthForm', defineAsyncComponent(() => import('./FrameAuthForm.vue')))
   app.config.globalProperties.$ftIcon = (icon, displayName) =>
-    language.value === 'en' && /^\p{Script=Han}$/u.test(icon) && displayName?.startsWith(icon)
+    !language.value.startsWith('zh') && /^\p{Script=Han}$/u.test(icon) && displayName?.startsWith(icon)
       ? ui(displayName).charAt(0) : icon
   app.config.globalProperties.$ftCredits = (amount, unit) =>
     language.value === 'en' ? (Number(amount) === 1 ? 'credit' : 'credits') : unit
@@ -46,8 +55,10 @@ export function installFrameTango(app, router) {
   watchEffect(() => {
     const route = router.currentRoute.value
     if (!route.matched.length) return
-    document.documentElement.lang = language.value
     const page = pages.find(p => p.path === (route.path.replace(/\/$/, '') || '/'))
+    const locale = page ? (page.zh ? 'zh-CN' : 'en') : language.value
+    document.documentElement.lang = locale
+    document.documentElement.dir = ['ar', 'ug'].includes(locale) ? 'rtl' : 'ltr'
     document.head.querySelectorAll('[data-ft],meta[name="description"],meta[property^="og:"],link[rel="canonical"],link[hreflang],script[type="application/ld+json"]').forEach(el => el.remove())
     if (page) {
       setPageTitle('', 'FrameTango', page.title)

@@ -1,6 +1,13 @@
 import labels from './labels.json' with { type: 'json' }
 import { language } from './language.js'
 
+const overlays = new Map()
+export async function loadOverlay(lang) {
+  const { default: pack } = await import(`./locales/${lang}.js`)
+  overlays.set(lang, pack.labels)
+  return pack.messages
+}
+
 export function english(text) {
   if (typeof text !== 'string') return text
   const key = text.trim()
@@ -38,8 +45,14 @@ export function ui(text) {
   if (typeof text === 'string' && /^(?:Seedream 5\.0 Pro|Seedance 2\.[05]) · NSFW Support$/.test(text)) {
     return text.replace('NSFW Support', modelSupport[language.value] ?? 'NSFW Support')
   }
-  return language.value === 'zh-CN' && typeof text === 'string' && Object.hasOwn(loginMessages, text)
-    ? loginMessages[text] : text
+  if (typeof text !== 'string') return text
+  const source = Object.hasOwn(loginMessages, text) ? loginMessages[text] : text
+  if (language.value === 'zh-CN') return source
+  const key = source.trim()
+  const catalog = overlays.get(language.value)
+  if (!catalog) return source
+  if (Object.hasOwn(catalog, key)) return source.replace(key, () => catalog[key])
+  return english(source)
 }
 
 export function formatLabel(template, ...values) {

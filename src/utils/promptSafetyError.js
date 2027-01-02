@@ -112,10 +112,12 @@ function localizeCategories(categories, language) {
 function resolveLanguage(language) {
   const raw = String(
     language ||
+    (import.meta.env?.VITE_FRAMETANGO === '1' && document.documentElement.lang) ||
     (typeof localStorage !== 'undefined' && localStorage.getItem('language')) ||
     (typeof navigator !== 'undefined' && (navigator.language || navigator.userLanguage)) ||
     ''
   )
+  if (import.meta.env?.VITE_FRAMETANGO === '1' && !raw.startsWith('zh')) return 'en'
   return raw.toLowerCase().startsWith('en') ? 'en' : 'zh'
 }
 

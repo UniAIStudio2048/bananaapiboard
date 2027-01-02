@@ -7,6 +7,7 @@ import { trackSignup } from '@/utils/siteAnalytics'
 import { getSignupAttribution } from '@/utils/signupSource'
 import { completeSignupSurvey } from '@/utils/signupSurvey'
 import { consumedEmailCode, submitSignup } from '@/utils/signupJourney'
+import { ui } from './ui.js'
 import { language } from './language'
 import { checkResult } from './authOptions'
 import { verifyHuman } from './providers'
@@ -75,26 +76,26 @@ function switchMode(next) {
 }
 const problem = computed(() => {
   const key = error.value
-  if (key.startsWith('turnstile')) return zh.value ? '人机验证未完成，请重新提交。' : 'Human verification failed. Please try again.'
+  if (key.startsWith('turnstile')) return ui('人机验证未完成，请重新提交。')
   if (['google_link_required', 'google_link_conflict', 'email_exists'].includes(key))
-    return zh.value ? '此邮箱已关联其他登录方式。请用原有方式登录，账号不会自动合并。' : 'This email already has an account. Use your original sign-in method. Accounts are never merged automatically.'
+    return ui('此邮箱已关联其他登录方式。请用原有方式登录，账号不会自动合并。')
   if (['google_registration_disabled', 'registration_disabled', 'email_registration_disabled'].includes(key))
-    return zh.value ? '该注册方式已关闭，请使用已有账号登录。' : 'This sign-up method is closed. Sign in with an existing account.'
-  if (key === 'google_email_unverified') return zh.value ? '请先在 Google 验证邮箱。' : 'Verify your email with Google first.'
-  if (key.startsWith('google_') || key === 'csrf_invalid') return zh.value ? 'Google 验证失败，请重新登录。' : 'Google verification failed. Sign in again.'
-  if (['invalid_credentials', 'not_found'].includes(key)) return zh.value ? '账号或密码错误。' : 'Incorrect account or password.'
-  if (['account_unavailable', 'disabled'].includes(key)) return zh.value ? '此账号不可用。' : 'This account is unavailable.'
+    return ui('该注册方式已关闭，请使用已有账号登录。')
+  if (key === 'google_email_unverified') return ui('请先在 Google 验证邮箱。')
+  if (key.startsWith('google_') || key === 'csrf_invalid') return ui('Google 验证失败，请重新登录。')
+  if (['invalid_credentials', 'not_found'].includes(key)) return ui('账号或密码错误。')
+  if (['account_unavailable', 'disabled'].includes(key)) return ui('此账号不可用。')
   if (['invalid_code', 'invalid_email_code', 'email_code_required'].includes(key))
-    return zh.value ? '验证码无效或已过期，请核对或重新获取。' : 'Invalid or expired code. Check it or request another.'
-  if (key === 'username_exists') return zh.value ? '用户名已存在，请更换后重新获取验证码。' : 'Username taken. Choose another and request a new code.'
-  if (key.includes('invite')) return zh.value ? '请填写有效邀请码后重试。' : 'Enter a valid invitation code and try again.'
-  if (key === 'invalid_username') return zh.value ? '用户名应为 1 至 64 个字符。' : 'Enter a username of up to 64 characters.'
-  if (key === 'weak_password') return zh.value ? '密码应为 6 至 256 个字符。' : 'Use a password of 6 to 256 characters.'
-  if (['email_not_whitelisted', 'email_blocked'].includes(key)) return zh.value ? '此邮箱不符合注册要求，请更换邮箱。' : 'This address is not allowed. Use another email address.'
-  if (key === 'invalid_email') return zh.value ? '请检查邮箱地址。' : 'Check your email address.'
-  if (['rate_limited', 'too_many_requests'].includes(key)) return zh.value ? '操作过于频繁，请稍后重试。' : 'Too many requests. Please wait and retry.'
-  if (key.startsWith('email_')) return zh.value ? '邮件服务暂不可用，请稍后重试。' : 'Email delivery is unavailable. Please try again later.'
-  return zh.value ? '请求未完成，请检查网络后重试。' : 'Request failed. Check your connection and try again.'
+    return ui('验证码无效或已过期，请核对或重新获取。')
+  if (key === 'username_exists') return ui('用户名已存在，请更换后重新获取验证码。')
+  if (key.includes('invite')) return ui('请填写有效邀请码后重试。')
+  if (key === 'invalid_username') return ui('用户名应为 1 至 64 个字符。')
+  if (key === 'weak_password') return ui('密码应为 6 至 256 个字符。')
+  if (['email_not_whitelisted', 'email_blocked'].includes(key)) return ui('此邮箱不符合注册要求，请更换邮箱。')
+  if (key === 'invalid_email') return ui('请检查邮箱地址。')
+  if (['rate_limited', 'too_many_requests'].includes(key)) return ui('操作过于频繁，请稍后重试。')
+  if (key.startsWith('email_')) return ui('邮件服务暂不可用，请稍后重试。')
+  return ui('请求未完成，请检查网络后重试。')
 })
 
 async function submit(action, identity) {
@@ -175,85 +176,85 @@ async function submit(action, identity) {
 <template>
   <div class="frame-access">
     <DefineSignInOptions>
-      <div v-if="passwordFirst" class="divider">{{ zh ? '或' : 'or' }}</div>
-      <nav class="links" :aria-label="zh ? '政策与条款' : 'Policies'">
-        <a :href="zh ? '/privacy#zh' : '/privacy'" target="_blank" rel="noopener noreferrer">{{ zh ? '隐私政策' : 'Privacy Policy' }}</a>
-        <a :href="zh ? '/terms#zh' : '/terms'" target="_blank" rel="noopener noreferrer">{{ zh ? '服务条款' : 'Terms of Service' }}</a>
+      <div v-if="passwordFirst" class="divider">{{ ui('或') }}</div>
+      <nav class="links" :aria-label="ui('政策与条款')">
+        <a :href="zh ? '/privacy#zh' : '/privacy'" target="_blank" rel="noopener noreferrer">{{ ui('隐私政策') }}</a>
+        <a :href="zh ? '/terms#zh' : '/terms'" target="_blank" rel="noopener noreferrer">{{ ui('服务条款') }}</a>
       </nav>
       <div v-if="login && access.google" class="space-y-3">
-        <p>{{ zh ? '我们使用 Google 账号标识和已验证的邮箱登录，绑定后会保存账号标识和邮箱。' : 'We use your Google ID and verified email to sign you in and keep both for linked accounts.' }}</p>
+        <p>{{ ui('我们使用 Google 账号标识和已验证的邮箱登录，绑定后会保存账号标识和邮箱。') }}</p>
         <a v-if="localPreview" class="flex items-center justify-center rounded-lg border border-current font-medium py-2.5 hover:underline" href="https://frametango.com/auth" target="_blank" rel="noopener noreferrer">
-          {{ zh ? '前往官网使用 Google 登录' : 'Continue with Google on FrameTango' }}
+          {{ ui('前往官网使用 Google 登录') }}
         </a>
         <GoogleButton v-else :key="googleAttempt" :client-id="policy.google_client_id" :busy="busy" @credential="submit('google', $event)" />
-        <p>{{ access.auto ? (zh ? '首次通过 Google 验证将自动创建账号。' : 'Your first verified Google sign-in creates a FrameTango account.') : (zh ? '仅限已绑定 Google 的账号。' : 'For accounts already linked to Google.') }}</p>
-        <div v-if="!passwordFirst" class="divider">{{ zh ? '或使用密码' : 'Or use a password' }}</div>
+        <p>{{ access.auto ? (ui('首次通过 Google 验证将自动创建账号。')) : (ui('仅限已绑定 Google 的账号。')) }}</p>
+        <div v-if="!passwordFirst" class="divider">{{ ui('或使用密码') }}</div>
       </div>
     </DefineSignInOptions>
     <SignInOptions v-if="!passwordFirst" />
-    <div v-if="loading" role="status">{{ zh ? '正在加载登录方式…' : 'Loading sign-in options…' }}</div>
+    <div v-if="loading" role="status">{{ ui('正在加载登录方式…') }}</div>
     <div v-else-if="failed || access.blocked" role="alert">
-      {{ zh ? '登录配置或人机验证暂不可用，请稍后重试。' : 'Sign-in settings or human verification are unavailable. Try again shortly.' }}
-      <button type="button" @click="emit('reload')">{{ zh ? '重试' : 'Retry' }}</button>
+      {{ ui('登录配置或人机验证暂不可用，请稍后重试。') }}
+      <button type="button" @click="emit('reload')">{{ ui('重试') }}</button>
     </div>
     <template v-else>
       <p v-if="localPreview">
-        {{ zh ? '本地仅预览表单。登录、注册和找回密码请前往' : 'Local preview only. To sign in, register or reset your password, visit' }}
-        <a class="underline" href="https://frametango.com/auth" target="_blank" rel="noopener noreferrer">frametango.com</a>{{ zh ? '。登录状态仅在官网生效。' : '. You will only be signed in there.' }}
+        {{ ui('本地仅预览表单。登录、注册和找回密码请前往') }}
+        <a class="underline" href="https://frametango.com/auth" target="_blank" rel="noopener noreferrer">frametango.com</a>{{ ui('。登录状态仅在官网生效。') }}
       </p>
       <div v-if="login && policy.google_enabled && !access.google" role="alert">
-        {{ zh ? 'Google 登录尚未就绪，可使用密码登录。' : 'Google sign-in is unavailable. Use your password.' }}
-        <button type="button" :disabled="busy" @click="emit('reload')">{{ zh ? '重试' : 'Retry' }}</button>
+        {{ ui('Google 登录尚未就绪，可使用密码登录。') }}
+        <button type="button" :disabled="busy" @click="emit('reload')">{{ ui('重试') }}</button>
       </div>
       <form @submit.prevent="submit(mode)">
         <fieldset :disabled="localPreview || busy" class="space-y-4">
-          <label v-if="register">{{ zh ? '用户名' : 'Username' }}
+          <label v-if="register">{{ ui('用户名') }}
             <input v-model.trim="username" maxlength="64" autocomplete="username" required>
           </label>
-          <label v-if="login">{{ zh ? '邮箱或用户名' : 'Email or username' }}
+          <label v-if="login">{{ ui('邮箱或用户名') }}
             <input v-model.trim="account" autocomplete="username" required>
           </label>
           <template v-else>
-            <label>{{ zh ? '邮箱' : 'Email' }}
+            <label>{{ ui('邮箱') }}
               <input ref="emailField" v-model.trim="account" type="email" maxlength="128" autocomplete="email" required>
             </label>
             <div class="code-row">
-              <label>{{ zh ? '邮箱验证码' : 'Email code' }}
+              <label>{{ ui('邮箱验证码') }}
                 <input v-model.trim="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
               </label>
               <button type="button" :disabled="!account || !!cooldown" @click="submit(register ? 'email_register' : 'email_reset')">
-                {{ cooldown ? cooldown + 's' : sent ? (zh ? '重新发送' : 'Resend') : (zh ? '发送验证码' : 'Send code') }}
+                {{ cooldown ? cooldown + 's' : sent ? (ui('重新发送')) : (ui('发送验证码')) }}
               </button>
             </div>
-            <p v-if="sent && !error" role="status">{{ zh ? '验证码已发送，5 分钟内有效。请检查收件箱和垃圾邮件。' : 'Code sent. Check your inbox or spam folder. It expires in 5 minutes.' }}</p>
+            <p v-if="sent && !error" role="status">{{ ui('验证码已发送，5 分钟内有效。请检查收件箱和垃圾邮件。') }}</p>
           </template>
-          <label>{{ mode === 'reset_password' ? (zh ? '新密码' : 'New password') : (zh ? '密码' : 'Password') }}
+          <label>{{ mode === 'reset_password' ? (ui('新密码')) : (ui('密码')) }}
             <input v-model="password" type="password" :autocomplete="login ? 'current-password' : 'new-password'" :minlength="login ? undefined : 6" :maxlength="login ? undefined : 256" required>
           </label>
-          <label v-if="register || (login && error.includes('invite'))">{{ zh ? '邀请码（如有）' : 'Invitation code, if applicable' }}
+          <label v-if="register || (login && error.includes('invite'))">{{ ui('邀请码（如有）') }}
             <input v-model.trim="invite" autocomplete="off">
           </label>
-          <button type="submit" class="primary">{{ login ? (zh ? '登录' : 'Sign in') : register ? (zh ? '注册' : 'Create account') : (zh ? '重置密码' : 'Reset password') }}</button>
+          <button type="submit" class="primary">{{ login ? (ui('登录')) : register ? (ui('注册')) : (ui('重置密码')) }}</button>
         </fieldset>
       </form>
       <SignInOptions v-if="passwordFirst" />
       <div v-if="policy.turnstile_enabled" v-show="!publicLogin || verifying" class="verification">
-        <p v-if="!publicLogin">{{ zh ? '提交时将进行 Cloudflare Turnstile 人机验证。' : 'Cloudflare Turnstile verifies you are human when you submit.' }}</p>
+        <p v-if="!publicLogin">{{ ui('提交时将进行 Cloudflare Turnstile 人机验证。') }}</p>
         <div v-show="verifying" ref="challenge" />
       </div>
-      <div v-if="busy" role="status">{{ zh ? '处理中…' : 'Working…' }}</div>
+      <div v-if="busy" role="status">{{ ui('处理中…') }}</div>
       <div v-else-if="error" role="alert">{{ problem }}
-        <button type="button" @click="emit('reload')">{{ zh ? '重新加载登录方式' : 'Reload sign-in options' }}</button>
+        <button type="button" @click="emit('reload')">{{ ui('重新加载登录方式') }}</button>
       </div>
-      <div v-else-if="reset" role="status">{{ zh ? '密码已更新，请重新登录。' : 'Password updated. Sign in again.' }}</div>
+      <div v-else-if="reset" role="status">{{ ui('密码已更新，请重新登录。') }}</div>
       <div class="links">
-        <button v-if="login && access.register" type="button" :disabled="busy" @click="switchMode('register')">{{ zh ? '使用邮箱注册' : 'Sign up with email' }}</button>
-        <button v-if="login && access.recover" type="button" :disabled="busy" @click="switchMode('reset_password')">{{ zh ? '忘记密码？' : 'Forgot password?' }}</button>
-        <button v-if="!login" type="button" :disabled="busy" @click="switchMode('login')">{{ zh ? '返回登录' : 'Back to sign in' }}</button>
+        <button v-if="login && access.register" type="button" :disabled="busy" @click="switchMode('register')">{{ ui('使用邮箱注册') }}</button>
+        <button v-if="login && access.recover" type="button" :disabled="busy" @click="switchMode('reset_password')">{{ ui('忘记密码？') }}</button>
+        <button v-if="!login" type="button" :disabled="busy" @click="switchMode('login')">{{ ui('返回登录') }}</button>
       </div>
       <p v-if="login && policy.registration_enabled && !access.register">
-        {{ zh ? '邮箱注册暂不可用。' : 'Email sign-up is currently unavailable.' }}
-        <button type="button" :disabled="busy" @click="emit('reload')">{{ zh ? '重试' : 'Retry' }}</button>
+        {{ ui('邮箱注册暂不可用。') }}
+        <button type="button" :disabled="busy" @click="emit('reload')">{{ ui('重试') }}</button>
       </p>
     </template>
   </div>

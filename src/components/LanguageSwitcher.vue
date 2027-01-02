@@ -3,11 +3,16 @@
   <div class="language-switcher" :class="{ 'dark-mode': isDark, 'compact': compact }">
     <button 
       ref="triggerRef"
+      type="button"
+      :aria-label="t('common.language') + ' · ' + currentLangName"
+      :aria-expanded="isOpen"
+      @keydown.esc="isOpen = false"
       class="lang-trigger"
       :class="{ 'is-open': isOpen }"
       @click="toggleDropdown"
     >
-      <span class="lang-icon">🌐</span>
+      <Globe v-if="$frameTango" :size="16" aria-hidden="true" />
+      <span v-else class="lang-icon">🌐</span>
       <span class="lang-name" v-if="!compact">{{ currentLangName }}</span>
       <svg class="dropdown-arrow" :class="{ 'rotate': isOpen }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <polyline points="6 9 12 15 18 9"></polyline>
@@ -18,6 +23,7 @@
       <div 
         v-if="isOpen" 
         ref="dropdownRef"
+        @keydown.esc="isOpen = false; triggerRef.focus()"
         class="lang-dropdown"
         :class="{ 'dropdown-up': dropUp }"
         :style="dropdownStyle"
@@ -26,6 +32,9 @@
           <button
             v-for="lang in languages"
             :key="lang.code"
+            type="button"
+            :lang="lang.code"
+            :aria-pressed="lang.code === currentLanguage"
             class="lang-item"
             :class="{ 'active': lang.code === currentLanguage }"
             @click="selectLanguage(lang.code)"
@@ -43,6 +52,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { Globe } from '@lucide/vue'
 import { useI18n, LANGUAGES, LANGUAGE_CODES } from '@/i18n'
 
 const props = defineProps({
@@ -63,7 +73,7 @@ const props = defineProps({
   }
 })
 
-const { currentLanguage, setLanguage } = useI18n()
+const { currentLanguage, setLanguage, t } = useI18n()
 
 const isOpen = ref(false)
 const triggerRef = ref(null)

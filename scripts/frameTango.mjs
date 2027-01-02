@@ -47,9 +47,14 @@ export function localizeComponent(src, file) {
     }
     if (
       (file.endsWith('/WorkflowTabs.vue') && raw === 'tab.name') ||
+      (file.endsWith('Node.vue') && raw === 'data.label') ||
       (/SpaceSwitcher|TeamSwitcher/.test(file) && raw.endsWith('.label'))
     )
       return
+    if (!js && board && raw === 'localLabel') {
+      const kind = file.match(/\/(Text|Image|Video|Audio)Node\.vue$/)?.[1]
+      if (kind) return replace("data.label ? localLabel : $t('canvas.nodes." + kind.toLowerCase() + "')")
+    }
     if (!js && file.endsWith('/VideoNode.vue')) {
       if (raw === 'selectedModelIcon')
         return replace('$ftIcon(selectedModelIcon, models.find(m => m.value === selectedModel)?.label)')
@@ -89,6 +94,9 @@ export function localizeComponent(src, file) {
         /^(?:connectionStatusText|connectionStatusDesc|pageTitle|cycle\.discount|subscription\.plan_name|getRemainingDays\(\)|getOperationType\(\)|card\.rate|activeProviderLabel|block\.title|block\.shortLabel|block\.hint|block\.placeholder|templateTabs\.find.*desc)$/.test(
           raw,
         ) ||
+        (/AgentRuntimePanel.vue$/.test(file) && /^(?:runNotice\(run, slots\)|labels\[run.status\]|labels\[slot.status\]|mediaLabels\[slot.type\]|warning|run.error)$/.test(raw)) ||
+        (/AgentComposerTools.vue$/.test(file) && raw === 'label') ||
+        (/AgentToolTimeline.vue$/.test(file) && raw === 'tool.display_name') ||
         (/AgentCenter.vue/.test(file) && /^(?:name|status|riskLabels\[.+\]|toolLabels\[.+\])$/.test(raw)) ||
         (/BankTransferSettings.vue/.test(file) && raw === 'title') ||
         (/(SmsSettings|StorageGovernance).vue/.test(file) && raw === 'label') ||
@@ -142,12 +150,12 @@ export function localizeComponent(src, file) {
     }
   }
   function visit(n) {
-    if (n.type === 2 && han.test(n.content)) {
+    if (n.type === 2 && (han.test(n.content) || (board && n.content.trim() === 'Skills'))) {
       const s = n.content.trim()
       if (s)
         put(
           n.loc,
-          n.loc.source.replace(n.loc.source.trim(), () => '{{ $ft(' + quote(s) + ') }}'),
+          n.loc.source.replace(n.loc.source.trim(), () => '{{ $ft(' + quote(s === 'Skills' ? '技能' : s) + ') }}'),
         )
     }
     if (n.type === 5) expression(n.content)
@@ -159,15 +167,15 @@ export function localizeComponent(src, file) {
       if (icon && label) put(icon.loc, '$ftIcon(' + icon.content + ', ' + label.content + ')')
     }
     for (let a of n.props || []) {
-      if (a.type === 6 && a.value && attr.test(a.name) && han.test(a.value.content))
-        put(a.loc, ':' + a.name + '="$ft(' + quote(a.value.content) + ')"')
+      if (a.type === 6 && a.value && attr.test(a.name) && (han.test(a.value.content) || (board && a.value.content === 'Skills')))
+        put(a.loc, ':' + a.name + '="$ft(' + quote(a.value.content === 'Skills' ? '技能' : a.value.content) + ')"')
       if (a.type === 7 && a.exp && ((a.name === 'bind' && attr.test(a.arg?.content)) || a.name === 'text'))
         expression(a.exp)
     }
     for (let c of n.children || []) visit(c)
   }
   if (v.template?.ast) visit(v.template.ast)
-  if (!board)
+  if (!board || /\/(?:components\/(?:canvas|payment)|views\/(?:Canvas|User)\.vue)/.test(file))
     for (const block of [v.script, v.scriptSetup].filter(Boolean)) {
       const s = block.content,
         b = block.loc.start.offset
@@ -226,7 +234,9 @@ function boardSource(source, file) {
       throw new Error('Unexpected FrameTango source in ' + file + ': ' + plain)
     source = source.replace(plain, branded)
   }
-  if (file === 'router/index.js') {
+  if (file === 'config/tenant.js') {
+    replaceOnce("name: '香蕉AI'", "name: 'FrameTango'")
+  } else if (file === 'router/index.js') {
     replaceOnce("isDefaultHomepage(to.path, getTenantId()) ? 'Nano Banana'", "isDefaultHomepage(to.path, getTenantId()) ? 'FrameTango'")
   } else if (file === 'utils/defaultHomeContent.js') {
     source = source.replaceAll('Nano Banana', 'FrameTango')

@@ -51,8 +51,8 @@ test('login has an accessible language switch behind the brand flag', () => {
   const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8')
   assert.match(read('../../vite.config.js'), /VITE_FRAMETANGO/)
   assert.match(read('../components/community/LoginModal.vue'), /<FrameLanguage/)
-  assert.match(read('./FrameLanguage.vue'), /type="button" lang="en" :aria-pressed/)
-  assert.match(read('./FrameLanguage.vue'), /type="button" lang="zh-CN" :aria-pressed/)
+  assert.match(read('./FrameLanguage.vue'), /<LanguageSwitcher/)
+  assert.match(read('../components/LanguageSwitcher.vue'), /LANGUAGE_CODES.map/)
 })
 
 test('new secondary nodes use localized default labels without rewriting provided titles', () => {
@@ -105,5 +105,14 @@ test('speech tabs, default voice and prompt examples follow the language without
     assert.doesNotMatch(ui(label), /\p{Script=Han}/u)
     currentLanguage.value = 'zh-CN'
     assert.equal(ui(label), label)
+  }
+})
+
+test('only missing node labels follow the locale, keeping edits and references intact', () => {
+  for (const kind of ['Text','Video','Audio','Image']) {
+    const file = 'bananaapiboard/src/components/canvas/nodes/' + kind + 'Node.vue'
+    const { code } = localizeComponent('<template>{{ localLabel }} {{ data.label }} {{ prompt }}</template>', file)
+    assert.ok(code.includes("data.label ? localLabel : $t('canvas.nodes." + kind.toLowerCase() + "')"))
+    assert.ok(code.includes('{{ data.label }} {{ prompt }}'))
   }
 })

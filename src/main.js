@@ -129,8 +129,8 @@ if (import.meta.env.VITE_FRAMETANGO !== '1') installSiteAnalytics(router, {
 })
 app.use(createI18n())
 
-// 语言包初始化（中文已静态加载，不阻塞挂载）
-initI18n()
+// FrameTango waits for the selected pack in its private route guard.
+if (import.meta.env.VITE_FRAMETANGO !== '1') initI18n()
 
 // 立即挂载应用
 app.mount('#app')

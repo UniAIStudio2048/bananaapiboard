@@ -1,4 +1,5 @@
 <script setup>
+import { ui } from '@/frameTango/ui.js'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Plus, Upload, Scan, BookOpen, SlidersHorizontal, ChevronDown, Check } from '@lucide/vue'
 
@@ -15,7 +16,9 @@ const choices = computed(() => props.models[kind.value] || [])
 const selection = computed(() => mediaModels.value[kind.value])
 const summary = computed(() => Object.keys(labels).filter(key => mediaModels.value[key]).map(key => {
   const item = props.models[key]?.find(model => model.name === mediaModels.value[key])
-  return labels[key] + ' · ' + (item?.displayName || mediaModels.value[key])
+  const name = item?.displayName || mediaModels.value[key]
+  if (import.meta.env.VITE_FRAMETANGO === '1') return ui(labels[key]) + ' · ' + ui(name)
+  return labels[key] + ' · ' + name
 }))
 
 function close() {

@@ -2334,6 +2334,9 @@ export const useCanvasStore = defineStore('canvas', () => {
       hasChanges: false
     }
     
+    if (import.meta.env?.VITE_FRAMETANGO === '1' && !workflow?.name && !workflow?.id) {
+      tab.defaultTitle = tab.name
+    }
     workflowTabs.value.push(tab)
     switchToTab(tabId)
     

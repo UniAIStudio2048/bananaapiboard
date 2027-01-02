@@ -1,12 +1,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { getApiUrl, getTenantHeaders } from '@/config/tenant'
+import { ui } from './ui.js'
 import { language } from './language'
 import { loadProvider } from './providers'
 
 const props = defineProps({ clientId: String, busy: Boolean })
 const emit = defineEmits(['credential'])
-const zh = computed(() => language.value === 'zh-CN')
 const button = ref(null)
 const failed = ref(false)
 const attempt = ref(0)
@@ -64,8 +64,8 @@ watch([button, buttonLanguage, attempt], async ([element, locale], _, cleanup) =
 <template>
   <div v-show="!failed" ref="button" class="google-button" :inert="busy" />
   <div v-if="failed" role="alert">
-    {{ zh ? 'Google 登录暂时不可用或已过期。' : 'Google sign-in is unavailable or has expired.' }}
-    <button type="button" class="underline" :disabled="busy" @click="attempt++">{{ zh ? '重试' : 'Retry' }}</button>
+    {{ ui('Google 登录暂时不可用或已过期。') }}
+    <button type="button" class="underline" :disabled="busy" @click="attempt++">{{ ui('重试') }}</button>
   </div>
 </template>
 
