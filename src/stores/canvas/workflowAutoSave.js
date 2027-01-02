@@ -411,6 +411,7 @@ function buildSessionPayload(session) {
     return {
       id: tab.id,
       name: tab.name || '未命名工作流',
+      ...(tab.defaultTitle ? { defaultTitle: tab.defaultTitle } : {}),
       description: tab.description || '',
       workflowId: tab.workflowId || null,
       workflowUid: tab.workflowUid || null,

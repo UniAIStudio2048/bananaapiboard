@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { parse } from '@babel/parser'
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, shallowReactive } from 'vue'
 import { bindCanvasAuthSession } from './canvasAuthSession.js'
 import { createOpHistory } from './opHistory.js'
 
@@ -54,8 +54,10 @@ test('actual canvas Store clipboard is cleared, so paste cannot resurrect the pr
   const declaration = ast.program.body.find(node => node.type === 'ExportNamedDeclaration'
     && node.declaration?.declarations?.[0]?.id.name === 'useCanvasStore')
   const factory = declaration.declaration.declarations[0].init.arguments[1]
-  const setup = runInNewContext(`(${source.slice(factory.start, factory.end)})`, {
-    ref, computed, createOpHistory, console: { log() {} }
+  // The VM executes the store factory as a classic script, without Vite's build flags.
+  const code = source.slice(factory.start, factory.end).replaceAll("import.meta.env?.VITE_FRAMETANGO", "'0'")
+  const setup = runInNewContext(`(${code})`, {
+    ref, computed, shallowReactive, createOpHistory, console: { log() {} }
   })
   const store = reactive(setup())
   store.nodes = [{ id: 'private-a', type: 'text', data: { text: 'private' } }]

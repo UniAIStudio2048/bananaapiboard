@@ -2472,6 +2472,7 @@ export const useCanvasStore = defineStore('canvas', () => {
     const tab = workflowTabs.value.find(t => t.id === tabId)
     if (tab) {
       tab.name = name
+      if (tab.defaultTitle) delete tab.defaultTitle
       // 如果是当前标签，也更新 workflowMeta
       if (tabId === activeTabId.value && workflowMeta.value) {
         workflowMeta.value.name = name
@@ -2643,6 +2644,8 @@ export const useCanvasStore = defineStore('canvas', () => {
       return {
         id: tab.id,
         name: tab.name,
+        ...(import.meta.env?.VITE_FRAMETANGO === '1' && !tab.workflowId && tab.defaultTitle === tab.name
+          ? { defaultTitle: tab.defaultTitle } : {}),
         workflowId: tab.workflowId,
         workflowUid: tab.workflowUid,
         savedNodeVersions: tab.savedNodeVersions ? { ...tab.savedNodeVersions } : null,
@@ -2682,6 +2685,8 @@ export const useCanvasStore = defineStore('canvas', () => {
       return {
         id: tab.id || generateTabId(),
         name: tab.name || t('canvas.newWorkflow'),
+        ...(import.meta.env?.VITE_FRAMETANGO === '1' && !tab.workflowId && tab.defaultTitle && tab.defaultTitle === tab.name
+          ? { defaultTitle: tab.defaultTitle } : {}),
         description: tab.description || '',
         workflowId: tab.workflowId || null,
         workflowUid: tab.workflowUid || null,

@@ -116,3 +116,33 @@ test('only missing node labels follow the locale, keeping edits and references i
     assert.ok(code.includes('{{ data.label }} {{ prompt }}'))
   }
 })
+
+test('only untouched FrameTango untitled tabs retain their translated title after session restore', () => {
+  const read = name => readFileSync(new URL('../stores/canvas/' + name + '.js', import.meta.url), 'utf8')
+  const extract = (source, name, indent) => {
+    const start = source.indexOf('function ' + name + '(')
+    const end = source.indexOf('\n' + ' '.repeat(indent) + '}', start)
+    assert.ok(start >= 0 && end > start)
+    return source.slice(start, end + indent + 2)
+  }
+  const store = read('canvasStore')
+  const functions = ['exportWorkflowSession', 'restoreWorkflowSession', 'updateTabName'].map(name => extract(store, name, 2))
+  functions.push(extract(read('workflowAutoSave'), 'buildSessionPayload', 0))
+  const run = new Function('brand', `
+    const workflowTabs = { value: [
+      {id: 'a', name: '新建工作流', defaultTitle: '新建工作流'},
+      {id: 'b', name: '新建工作流', defaultTitle: '新建工作流'},
+      {id: 'c', name: '新建工作流'},
+      {id: 'd', name: '新建工作流', workflowId: 3, defaultTitle: '新建工作流'}
+    ] }
+    const activeTabId = {value:'a'}, nodes = {value:[]}, edges = {value:[]}, viewport = {}, maxTabs = 10
+    const toRaw = v => v, cleanNodeData = toRaw, cleanEdges = toRaw, getCurrentUserId = () => 1, switchToTab = () => {}
+    ${functions.join('\n').replaceAll("import.meta.env?.VITE_FRAMETANGO === '1'", 'brand')}
+    updateTabName('b', 'mine')
+    updateTabName('b', '新建工作流')
+    restoreWorkflowSession(JSON.parse(JSON.stringify(buildSessionPayload(exportWorkflowSession()))))
+    return workflowTabs.value
+  `)
+  assert.deepEqual(run(true).map(tab => tab.defaultTitle), ['新建工作流', undefined, undefined, undefined])
+  assert.ok(run(false).every(tab => !tab.defaultTitle))
+})

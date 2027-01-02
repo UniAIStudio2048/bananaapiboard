@@ -191,8 +191,8 @@ function handleDoubleClick(e, tab) {
   editState.value = {
     editing: true,
     tabId: tab.id,
-    originalName: tab.name || t('canvas.unnamed'),
-    newName: tab.name || t('canvas.unnamed'),
+    originalName: displayTitle(tab),
+    newName: displayTitle(tab),
     saving: false
   }
   
