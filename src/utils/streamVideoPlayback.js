@@ -1,5 +1,5 @@
 // This controller owns playback only. Callers retain the original URL for downloads and editing.
-export function createStreamVideoPlayback(video, sourceUrl, { resolve, loadHls = () => import('hls.js').then(module => module.default) } = {}) {
+export function createStreamVideoPlayback(video, sourceUrl, { resolve, onFallback, loadHls = () => import('hls.js').then(module => module.default) } = {}) {
   let destroyed = false
   let hls = null
   let timer = null
@@ -29,6 +29,7 @@ export function createStreamVideoPlayback(video, sourceUrl, { resolve, loadHls =
     video.removeEventListener('error', fallback)
     video.controlsList?.remove('nodownload')
     if (video.poster === generatedPoster) video.poster = previousPoster
+    if (onFallback) return onFallback()
     video.src = sourceUrl
     video.load()
   }
@@ -40,7 +41,7 @@ export function createStreamVideoPlayback(video, sourceUrl, { resolve, loadHls =
     video.removeEventListener('error', requestCompatibility)
     void start()
   }
-  video.addEventListener('error', requestCompatibility)
+  if (!onFallback) video.addEventListener('error', requestCompatibility)
 
   async function start() {
     if (destroyed || !/^https?:\/\//i.test(sourceUrl)) return
@@ -49,6 +50,7 @@ export function createStreamVideoPlayback(video, sourceUrl, { resolve, loadHls =
       const result = await resolve(sourceUrl, { compatibility: compatibilityRequested })
       if (destroyed || compatibilityRequested !== compatibility) return
       if (result.status !== 'ready' || !/^https:\/\//i.test(result.playbackUrl || '')) {
+        if (onFallback) return onFallback()
         if (['pending', 'submitting', 'encoding', 'local', 'transcoding'].includes(result.status) && ++attempts < 180) {
           timer = setTimeout(start, 10000)
         }
@@ -56,7 +58,8 @@ export function createStreamVideoPlayback(video, sourceUrl, { resolve, loadHls =
       }
       const native = result.provider === 'cos_mp4' || !!video.canPlayType('application/vnd.apple.mpegurl')
       const Hls = native ? null : await loadHls()
-      if (destroyed || compatibilityRequested !== compatibility || (!native && !Hls.isSupported())) return
+      if (destroyed || compatibilityRequested !== compatibility) return
+      if (!native && !Hls.isSupported()) return onFallback?.()
       restorePosition()
       switched = true
       video.removeEventListener('error', requestCompatibility)
@@ -76,7 +79,9 @@ export function createStreamVideoPlayback(video, sourceUrl, { resolve, loadHls =
         hls.attachMedia(video)
       }
     } catch {
-      if (compatibilityRequested === compatibility) fallback()
+      if (destroyed || compatibilityRequested !== compatibility) return
+      if (switched) fallback()
+      else onFallback?.()
     }
   }
   return {

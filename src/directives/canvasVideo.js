@@ -7,7 +7,7 @@ export function privateVideoUrl(value, base = import.meta.env?.VITE_CANVAS_PRIVA
   return /^\/(?:[\w-]+\/videos|canvas\/[\w-]+)\/[\w/-]+\.(mp4|webm|mov)$/i.test(path) ? base + path : ''
 }
 
-export function createCanvasVideo({ base, session, stream, fetchVideo }) {
+export function createCanvasVideo({ base, session, stream, fetchVideo, privateStream }) {
   const active = new Map()
   const cleanup = new WeakMap()
 
@@ -38,6 +38,20 @@ export function createCanvasVideo({ base, session, stream, fetchVideo }) {
     let disposed = false
     let release
     function load() {
+      if (!privateStream) return loadOriginal()
+      let cancelled = false
+      let releaseOriginal
+      const current = () => !cancelled && session() === owner
+      const stop = privateStream(el, source, owner, binding.modifiers.lazy, current, () => {
+        if (current() && !releaseOriginal) releaseOriginal = loadOriginal()
+      })
+      return () => {
+        cancelled = true
+        stop()
+        releaseOriginal?.()
+      }
+    }
+    function loadOriginal() {
       let entry = active.get(source)
       if (!entry || entry.owner !== owner) {
         const controller = new AbortController()
@@ -55,7 +69,7 @@ export function createCanvasVideo({ base, session, stream, fetchVideo }) {
       }
       entry.players.add(el)
       if (entry.url) el.src = entry.url
-      release = () => {
+      return () => {
         entry.players.delete(el)
         if (entry.players.size) return
         if (active.get(source) === entry) active.delete(source)
@@ -68,7 +82,7 @@ export function createCanvasVideo({ base, session, stream, fetchVideo }) {
     if (binding.modifiers.lazy && typeof IntersectionObserver !== 'undefined') {
       observer = new IntersectionObserver(([item]) => {
         if (disposed) return
-        if (item.isIntersecting && !release) load()
+        if (item.isIntersecting && !release) release = load()
         if (!item.isIntersecting && release) {
           release()
           release = null
@@ -77,7 +91,7 @@ export function createCanvasVideo({ base, session, stream, fetchVideo }) {
         }
       })
       observer.observe(el)
-    } else load()
+    } else release = load()
     cleanup.set(el, () => {
       disposed = true
       observer?.disconnect()
