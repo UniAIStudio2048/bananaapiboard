@@ -857,9 +857,11 @@ const miniMapViewportBounds = computed(() => getCanvasViewportBounds({
 const videoTextView = computed(() => {
   const { x, y, zoom } = vfViewport.value
   const { width, height } = canvasBoardSize.value
+  const narrow = width < 640
   return {
+    narrow,
     left: (84 - x) / zoom, right: (width - 24 - x) / zoom,
-    top: (76 - y) / zoom, bottom: (height - 84 - y) / zoom
+    top: ((narrow ? 112 : 76) - y) / zoom, bottom: (height - 84 - y) / zoom
   }
 })
 const pendingVideoText = ref(null)
@@ -880,8 +882,12 @@ async function locateVideoText() {
   const { width, height } = canvasBoardSize.value
   const zoom = getViewport().zoom
   const size = getOrganizationNodeSize(findNode(id) || node)
+  const view = videoTextView.value
+  // If there is room, keep the entire card between the two side margins.
+  const centeredLeft = (width - size.width * zoom) / 2
+  const cardLeft = view.right - view.left >= size.width ? Math.max(84, centeredLeft) : centeredLeft
   await setViewport({
-    x: width / 2 - (node.position.x + size.width / 2) * zoom,
+    x: cardLeft - node.position.x * zoom,
     y: height / 2 - (node.position.y + size.height / 2) * zoom,
     zoom
   })
@@ -4924,6 +4930,9 @@ onUnmounted(() => {
 }
 .video-text-locator button:hover { background: var(--canvas-bg-secondary); }
 .video-text-locator button:focus-visible { outline: 1px solid currentColor; }
+@media (max-width: 639px) {
+  .video-text-locator { top: 112px; }
+}
 
 /* 编辑租约只读：节点与连线不响应指针，画布仍可平移缩放 */
 .canvas-board.is-edit-readonly :deep(.vue-flow__node),

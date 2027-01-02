@@ -12,7 +12,9 @@ export function isVideoTextVisible({ x, y }, view) {
 export function placeVideoText(video, nodes, zoom = 1, view, panelScale = 1) {
   // The prompt panel is up to 780 units wide and extends 302 below the card.
   const side = Math.max(120, 64 / zoom, (780 * panelScale - width) / 2 + 32 / zoom)
-  const vertical = 56 + 302 * panelScale + Math.max(48, 32 / zoom)
+  // Narrow panels wrap their controls onto a second row.
+  const panelHeight = view?.narrow ? 350 : 302
+  const vertical = 56 + panelHeight * panelScale + Math.max(48, 32 / zoom)
   const x = video.position.x - width - side
   const y = video.position.y
   const blocks = nodes.map(getCanvasNodeBounds).map(b => ({

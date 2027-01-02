@@ -7,6 +7,13 @@ const video = { type: 'video-input', position: { x: 575, y: 0 } }
 const image = { type: 'image-input', position: { x: 0, y: 0 } }
 const text = { type: 'text-input' }
 
+test('390px 窄屏下展开面板换行后仍给图片标题留出 32px', () => {
+  const view = { left: 900, right: 1347, top: -70, bottom: 820, narrow: true }
+  const { y } = placeVideoText(video, [video, image], 0.63, view)
+  const wrappedPanelBottom = y + 335.5 + 12 + 325.5
+  assert.ok((image.position.y - wrappedPanelBottom) * 0.63 >= 32)
+})
+
 test('60% 缩放、图片与视频间隔 575，原列上下都不可见时优先使用其他可见空位', () => {
   const view = { left: -700, right: 1100, top: -80, bottom: 800 }
   const nodes = [image, video]
