@@ -9,5 +9,12 @@
   "signupSurvey.xianyu": "闲鱼",
   "signupSurvey.friend": "朋友推荐",
   "signupSurvey.other": "其他",
-  "voucher.balanceReceived": "获得 USD {0}"
+  "voucher.balanceReceived": "获得 USD {0}",
+  "frameSafety.edit": "需要修改的内容",
+  "frameSafety.categories": "风险类别",
+  "frameSafety.blocked": "包含不符合安全规则的内容",
+  "canvas.nodeConfig.directorStudio.label": "3D 导演台",
+  "canvas.nodeConfig.directorStudio.desc": "布置 3D 场景、机位、灯光和参考素材",
+  "uiMessages.mbf7cffcbc40d": "已连接，点击设置参数",
+  "uiMessages.mc54d2d8aaf79": "充值选项加载失败"
 }

@@ -5,6 +5,7 @@
 
 import { reactive, ref, computed, watch } from 'vue'
 
+import { countText } from '../frameTango/counts.js'
 import { manualLanguage, preferenceKey } from '../frameTango/locale.js'
 import zhCN from './locales/zh-CN.js'
 
@@ -189,10 +190,10 @@ function t(key, params = {}) {
     return key
   }
   
-  // Only pluralize catalog text, never interpolated names or prompts.
-  if (isFrameTango && lang === 'en' && typeof text === 'string') {
-    text = text.replace(/\{(\w+)\} (concurrent tasks|days|hours|minutes|seconds|credits|layers|runs|images|videos|files|tasks|nodes|users)\b/g,
-      (match, key) => Number(params[key]) === 1 ? match.slice(0, -1) : match)
+  if (isFrameTango && typeof text === 'string') {
+    text = countText(lang, key, text, params)
+    // The standalone account view does not pass currency params to its placeholder.
+    if (key === 'user.enterTransferAmount') params = { unit: 'USD', symbol: '$', ...params }
   }
 
   // 替换参数 {0}, {1}, {name} 等

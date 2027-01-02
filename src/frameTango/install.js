@@ -8,6 +8,7 @@ import FrameLanguage from './FrameLanguage.vue'
 import { language, choose } from './language.js'
 import { detectLanguage, manualLanguage } from './locale.js'
 import { ui, formatLabel, loadOverlay } from './ui.js'
+import { creditUnit } from './counts.js'
 import './layout.css'
 import { pages, headTags, studioRoutes } from './publicPages.js'
 
@@ -50,7 +51,7 @@ export function installFrameTango(app, router) {
     !language.value.startsWith('zh') && /^\p{Script=Han}$/u.test(icon) && displayName?.startsWith(icon)
       ? ui(displayName).charAt(0) : icon
   app.config.globalProperties.$ftCredits = (amount, unit) =>
-    language.value === 'en' ? (Number(amount) === 1 ? 'credit' : 'credits') : unit
+    creditUnit(language.value, amount, unit)
   Object.assign(app.config.globalProperties, { $ft: ui, $ftFormat: formatLabel, $ftLanguage: language })
   watchEffect(() => {
     const route = router.currentRoute.value

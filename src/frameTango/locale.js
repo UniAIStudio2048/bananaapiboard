@@ -13,14 +13,16 @@ export function manualLanguage(storage, supported) {
 export const countries = Object.create(null)
 for (const [language, codes] of Object.entries({
   ja: 'JP', ko: 'KR KP', 'zh-TW': 'TW HK MO', ru: 'RU BY KZ KG',
-  es: 'ES MX AR BO CL CO CR CU DO EC GT HN NI PA PE PR PY SV UY VE GQ',
+  es: 'ES MX AR BO CL CO CR CU DO EC GT HN NI PA PE PY SV UY VE',
   pt: 'PT BR AO CV GW MZ ST TL', de: 'DE AT LI',
-  fr: 'FR MC BF BJ CD CG CI GA GN ML NE SN TG NC GF GP MQ RE YT PF PM BL MF WF',
-  ar: 'AE BH EG IQ JO KW LY OM PS QA SA SD SY YE MR SO'
+  fr: 'FR MC BF BJ CD CF CG CI GA GN ML NE SN TG NC GF GP MQ RE YT PF PM BL MF WF',
+  ar: 'AE BH EG IQ JO KW LY OM PS QA SA SD SY YE MR SO EH'
 })) {
   for (const code of codes.split(' ')) countries[code] = [language]
 }
 Object.assign(countries, {
+  GQ: ['es', 'fr', 'pt'], PR: ['es', 'en'], BI: ['fr', 'en'], RW: ['en', 'fr'],
+  SC: ['en', 'fr'], VU: ['en', 'fr'], MU: ['en', 'fr'], ER: ['ar', 'en'],
   CN: ['zh-CN', 'ug'], SG: ['en', 'zh-CN'], CA: ['en', 'fr'], CH: ['de', 'fr'],
   BE: ['fr', 'de'], LU: ['fr', 'de'], CM: ['fr', 'en'], DJ: ['fr', 'ar'],
   TD: ['fr', 'ar'], KM: ['ar', 'fr'], MA: ['ar', 'fr'], DZ: ['ar', 'fr'],

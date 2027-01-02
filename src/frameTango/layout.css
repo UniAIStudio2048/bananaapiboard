@@ -58,3 +58,27 @@ html[lang="en"] .ft-console aside a svg { flex-shrink: 0; }
   .ft-entry .ft-login .card { padding: 20px; }
   .ft-entry .ft-login input::placeholder { font-size: 14px; }
 }
+
+/* Preserve the canvas coordinate system. Let control labels use the space around it. */
+.profile-panel .panel-nav .nav-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  line-height: 1.3;
+}
+.profile-panel .panel-nav .nav-item { height: auto; }
+.canvas-dialog .dialog-message, .canvas-dialog .dialog-detail,
+.profile-panel .dialog-message, .profile-panel .msg-error {
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+@media (min-width: 1150px) {
+  .canvas-top-right-controls .space-trigger .space-label { max-width: 158px; }
+  .workflow-tabs .tabs-list .tab-item { max-width: 228px; }
+}
+html[dir="rtl"] .config-panel .model-name,
+html[dir="rtl"] .model-item-label,
+html[dir="rtl"] .text-reference-body .badge {
+  unicode-bidi: plaintext;
+}
+.ft-language .lang-dropdown { max-height: min(400px, 72dvh); }

@@ -16,6 +16,7 @@ const data =
   /^(?:user|me|team|work|asset|project|file|workflow|msg|post|comment|song|record|session|conversation|invite|attachment|node|author|student|teacher|ticket|prompt|reply|history|role|chapter|shot)\b/i
 const fn =
   /^(?:alert|confirm|window\.alert|window\.confirm|showToast|showMessage|showSuccess|showError|toast\.(?:error|info|success))$/
+const helperNames = { Ui: 'ui', Format: 'formatLabel', Message: 'dialogMessage', Validation: 'validationMessage' }
 const quote = (s) =>
   "'" +
   s
@@ -51,11 +52,22 @@ export function localizeComponent(src, file) {
       (/SpaceSwitcher|TeamSwitcher/.test(file) && raw.endsWith('.label'))
     )
       return
+    if (!js && board && raw === 'rechargeError' && /\/(UserProfilePanel|PackageModal)\.vue$/.test(file))
+      return replace('rechargeError()')
+    if (!js && board && file.endsWith('/UserProfilePanel.vue') && /^dialog\.(confirm|cancel)Text$/.test(raw))
+      return replace(raw === 'dialog.confirmText' ? "$t('common.confirm')" : "$t('common.cancel')")
+    if (!js && file.endsWith('/InplaceImageEditor.vue') && raw === 'pointsLabel')
+      return replace("$t('user.points')")
+    if (!js && file.endsWith('/DirectorStudioModelLibrary.vue') && raw === 'model.displayName')
+      return replace("model.categoryId === 'mine' ? model.displayName : $ft(model.displayName)")
     if (!js && board && raw === 'localLabel') {
       const kind = file.match(/\/(Text|Image|Video|Audio)Node\.vue$/)?.[1]
       if (kind) return replace("data.label ? localLabel : $t('canvas.nodes." + kind.toLowerCase() + "')")
     }
     if (!js && file.endsWith('/VideoNode.vue')) {
+      if (/^(?:current\w+ModeConfig\.(?:desc|description)|seedanceDraftQuoteError|selectedModelInputError|getModelInputError\(m\))$/.test(raw))
+        return replace(call('Ui', raw))
+      if (raw === 'getStyleLabel(style)') return replace("style.labels[$ftLanguage.value] || $ft(style.labels['zh-CN'])")
       if (raw === 'selectedModelIcon')
         return replace('$ftIcon(selectedModelIcon, models.find(m => m.value === selectedModel)?.label)')
       if (raw === 'm.icon') return replace('$ftIcon(m.icon, m.label)')
@@ -181,12 +193,32 @@ export function localizeComponent(src, file) {
         b = block.loc.start.offset
       function inspect(x) {
         if (!x || typeof x !== 'object') return
+        // Keep open dialogs reactive. Only defer literal catalog keys, never evaluate
+        // application callbacks again or re-read a form amount after confirmation.
+        if (board && /\/(UserProfilePanel|PackageModal)\.vue$/.test(file) &&
+          x.type === 'AssignmentExpression' && s.slice(x.left.start, x.left.end) === 'rechargeError.value' &&
+          x.right.type !== 'StringLiteral') {
+          edit(b + x.right.start, b + x.right.start, '() => ')
+        }
         if (x.type === 'CallExpression') {
           const c = s.slice(x.callee.start, x.callee.end)
           const a = x.arguments[0]
           if (c === 'th' && /SiteAnalytics.vue$/.test(file) && a) localize(a, s, b, true)
           if (c === 'h' && /SiteAnalytics.vue$/.test(file) && x.arguments[2])
             localize(x.arguments[2], s, b, true)
+          if (board && /^(showAlert|showConfirm)$/.test(c) &&
+            (s.includes('composables/useCanvasDialog') || file.endsWith('/UserProfilePanel.vue'))) {
+            if (a?.type === 'Identifier' && /^(?:seedanceReferenceCountMessage|seedanceValidationMessage|seedance25PromptValidationMessage)$/.test(a.name)) {
+              helpers.add('Validation')
+              edit(b + a.start, b + a.end, 'ftValidation(' + a.name + ')')
+            }
+            for (const arg of x.arguments) {
+              if (arg.type !== 'CallExpression' || !['t', 'translateUi'].includes(arg.callee.name) ||
+                arg.arguments[0]?.type !== 'StringLiteral') continue
+              helpers.add('Message')
+              edit(b + arg.callee.start, b + arg.callee.end, 'ftMessage')
+            }
+          }
           if (fn.test(c) && a) {
             localize(a, s, b, true)
             return
@@ -202,7 +234,7 @@ export function localizeComponent(src, file) {
       if (helpers.size) {
         const imports = [...helpers]
           .filter((k) => k !== 'Language')
-          .map((k) => (k === 'Ui' ? 'ui' : 'formatLabel') + ' as ft' + k)
+          .map((k) => helperNames[k] + ' as ft' + k)
         edit(
           b,
           b,

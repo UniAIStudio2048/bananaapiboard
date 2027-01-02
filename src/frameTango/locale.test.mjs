@@ -42,3 +42,12 @@ test('old public route values are ambiguous, new manual choices are explicit', (
   assert.equal(manualLanguage(stored('ja'),LANGUAGE_CODES),'ja')
   assert.equal(manualLanguage({getItem(){throw Error()}},LANGUAGE_CODES), undefined)
 })
+
+test('multilingual regions only use a locally supported browser language', () => {
+  for (const [country, preferred, expected] of [
+    ['GQ', 'pt-PT', 'pt'], ['PR', 'en-US', 'en'], ['CF', 'fr', 'fr'], ['RW', 'fr', 'fr'],
+    ['BI', 'fr', 'fr'], ['SC', 'fr', 'fr'], ['VU', 'fr', 'fr'], ['MU', 'fr', 'fr'],
+    ['SS', 'en', 'en'], ['ER', 'ar', 'ar'], ['EH', 'ar', 'ar'], ['GW', 'de', 'pt'],
+    ['CN', 'ug-Arab-CN', 'ug'], ['KZ', 'ru', 'ru'], ['XX', 'pt', 'en']
+  ]) assert.equal(countryLanguage(country, [preferred]), expected, country)
+})

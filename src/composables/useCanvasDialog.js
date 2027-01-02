@@ -3,11 +3,13 @@
  * 用于替代原生 alert/confirm，提供黑白灰风格的弹窗
  * 包含 Toast 通知功能
  */
-import { ref, h, render } from 'vue'
+import { ref, h, render, unref } from 'vue'
 import CanvasDialog from '@/components/canvas/CanvasDialog.vue'
 import CanvasToast from '@/components/canvas/CanvasToast.vue'
 import { formatPoints } from '@/utils/format'
 import { t } from '@/i18n'
+
+const frameTango = import.meta.env?.VITE_FRAMETANGO === '1'
 
 // 存储当前弹窗的容器
 let dialogContainer = null
@@ -67,14 +69,14 @@ function showDialog(options) {
     }
 
     // 渲染弹窗
-    const vnode = h(CanvasDialog, {
+    const renderDialog = () => h(CanvasDialog, {
       modelValue: isVisible.value,
       type: options.type || 'alert',
-      title: options.title || '',
-      message: options.message || '',
-      detail: options.detail || '',
-      confirmText: options.confirmText || getDefaultConfirmText(),
-      cancelText: options.cancelText || t('common.cancel'),
+      title: unref(options.title) || '',
+      message: unref(options.message) || '',
+      detail: unref(options.detail) || '',
+      confirmText: unref(options.confirmText) || getDefaultConfirmText(),
+      cancelText: unref(options.cancelText) || t('common.cancel'),
       'onUpdate:modelValue': (value) => {
         isVisible.value = value
         if (!value) {
@@ -88,7 +90,7 @@ function showDialog(options) {
       onCancel: handleCancel
     })
 
-    render(vnode, dialogContainer)
+    render(frameTango ? h(renderDialog) : renderDialog(), dialogContainer)
   })
 }
 
@@ -105,7 +107,7 @@ export function showAlert(message, title = '', detail = '', confirmText = '') {
     title,
     message,
     detail,
-    confirmText: confirmText || getDefaultConfirmText()
+    confirmText
   })
 }
 
@@ -121,9 +123,9 @@ export function showConfirm(message, title = '', options = {}) {
     type: 'confirm',
     title,
     message,
-    detail: options.detail || '',
-    confirmText: options.confirmText || getDefaultConfirmText(),
-    cancelText: options.cancelText || t('common.cancel')
+    detail: options.detail,
+    confirmText: options.confirmText,
+    cancelText: options.cancelText
   })
 }
 
@@ -137,10 +139,9 @@ export function showConfirm(message, title = '', options = {}) {
 export function showInsufficientPointsDialog(required, current, count = 1) {
   return showDialog({
     type: 'alert',
-    title: t('imageGen.insufficientPoints'),
-    message: t('imageGen.insufficientPointsDetail', { count, required: formatPoints(required), current: formatPoints(current) }),
-    detail: t('user.buyPackage'),
-    confirmText: getDefaultConfirmText()
+    get title() { return t('imageGen.insufficientPoints') },
+    get message() { return t('imageGen.insufficientPointsDetail', { count, required: formatPoints(required), current: formatPoints(current) }) },
+    get detail() { return t('user.buyPackage') }
   })
 }
 

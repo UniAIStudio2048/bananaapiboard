@@ -40,7 +40,7 @@ const ZH_CATEGORY_LABELS = {
   get custom() { return translateUi('uiMessages.m4eafa9e925b3') },
   get violent() { return translateUi('uiMessages.m67aa918d767a') },
   get violence() { return translateUi('uiMessages.m67aa918d767a') },
-  'sexual content or sexual acts': translateUi('uiMessages.mf40d79cb2009'),
+  get 'sexual content or sexual acts'() { return translateUi('uiMessages.mf40d79cb2009') },
   get sexual() { return translateUi('uiMessages.m10e9899501db') },
   get politics() { return translateUi('uiMessages.mf5780893836c') },
   get political() { return translateUi('uiMessages.mf5780893836c') },
@@ -101,7 +101,7 @@ function humanizeCategoryId(value) {
 function localizeCategory(category, language) {
   const value = String(category || '').trim()
   const key = value.toLowerCase()
-  if (language === 'zh') return ZH_CATEGORY_LABELS[key] || humanizeCategoryId(value)
+  if (language !== 'en') return ZH_CATEGORY_LABELS[key] || humanizeCategoryId(value)
   return EN_CATEGORY_LABELS[key] || humanizeCategoryId(value)
 }
 
@@ -117,7 +117,7 @@ function resolveLanguage(language) {
     (typeof navigator !== 'undefined' && (navigator.language || navigator.userLanguage)) ||
     ''
   )
-  if (import.meta.env?.VITE_FRAMETANGO === '1' && !raw.startsWith('zh')) return 'en'
+  if (import.meta.env?.VITE_FRAMETANGO === '1' && !/^en(-|$)/i.test(raw)) return 'localized'
   return raw.toLowerCase().startsWith('en') ? 'en' : 'zh'
 }
 
@@ -152,7 +152,7 @@ function isGenericCategoryContent(value) {
 function getBlockedContent(safety, categories, copy, language) {
   const matchedContent = normalizeCategories(safety.matchedContent)
   if (matchedContent.length > 0) {
-    return matchedContent.join(language === 'en' ? ', ' : '、')
+    return matchedContent.join(language === 'zh' ? '、' : ', ')
   }
 
   const explicit = String(
@@ -195,19 +195,27 @@ export function isPromptSafetyBlockedError(error) {
 
 export function buildPromptSafetyDialog(error = {}, options = {}) {
   const language = resolveLanguage(options.language)
-  const copy = COPY[language] || COPY.zh
+  const copy = language === 'localized' ? {
+    title: COPY.zh.title,
+    message: COPY.zh.message,
+    editLabel: translateUi('frameSafety.edit'),
+    categoryLabel: translateUi('frameSafety.categories'),
+    fallbackBlockedContent: translateUi('frameSafety.blocked'),
+    categoryBlockedContent: names => names.join(', '),
+    confirmText: translateUi('common.ok')
+  } : COPY[language] || COPY.zh
   const safety = error.safety || error.payload?.safety || {}
   const categories = normalizeCategories(safety.categories)
   const localizedCategories = localizeCategories(categories, language)
   const blockedContent = getBlockedContent(safety, categories, copy, language)
-  const labelSeparator = language === 'en' ? ': ' : '：'
+  const labelSeparator = language === 'zh' ? '：' : ': '
   const detailParts = []
 
   if (blockedContent) {
     detailParts.push(`${copy.editLabel}${labelSeparator}${blockedContent}`)
   }
   if (categories.length > 0) {
-    const separator = language === 'en' ? ', ' : '、'
+    const separator = language === 'zh' ? '、' : ', '
     detailParts.push(`${copy.categoryLabel}${labelSeparator}${localizedCategories.join(separator)}`)
   }
 
