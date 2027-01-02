@@ -26,3 +26,14 @@ export async function requestPrivateImage(path, request) {
     return request(path)
   }
 }
+
+// An expired external result may have an owner-only history copy. Never forward its URL.
+export function privateImageResultPath(value, data, tenantId, base = import.meta.env?.VITE_CANVAS_PRIVATE_MEDIA_BASE,
+  origin = globalThis.location?.origin) {
+  const path = privateCanvasImagePath(value, tenantId, base, origin)
+  if (path || base !== 'https://frametango.com/media' || tenantId !== 'default-tenant-001') return path
+  if (!/^https:\/\//.test(value) || data?.status !== 'success' || data.output?.url !== value ||
+      data.output.urls?.length !== 1 || data.output.urls[0] !== value ||
+      !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(data.taskId)) return ''
+  return privateCanvasImagePath('/media/' + tenantId + '/images/ft-owned-' + data.taskId + '.png', tenantId, base, origin)
+}

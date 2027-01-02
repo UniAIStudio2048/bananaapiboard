@@ -2036,6 +2036,7 @@ function handleBackgroundTaskComplete(event) {
   // 任务完成结果（图片/视频/音频 URL）只在前端内存里更新，必须立即写库，
   // 避免刷新页面后 canvas_workflows.workflow_data 仍是旧值导致画布看不到结果。
   schedulePersistAfterTask(`complete:${task.taskId}`)
+  if (task.type === 'image' && import.meta.env.VITE_FRAMETANGO === '1') refreshImageBalance()
   setTimeout(() => removeCompletedTask(task.taskId), 5000)
 }
 
@@ -2523,10 +2524,26 @@ async function loadUserInfo() {
   }
 }
 
+// 完成通知可能早于扣分入账。短时间内连续出图时，仅保留最后一组复查。
+let imageBalanceTimers = []
+function refreshImageBalance() {
+  const teamId = teamStore.globalTeamId.value
+  const refresh = () => {
+    if (!canvasSessionToken || localStorage.getItem('token') !== canvasSessionToken) return
+    if (teamId !== teamStore.globalTeamId.value) return
+    void handleUserInfoUpdated()
+  }
+  imageBalanceTimers.forEach(clearTimeout)
+  refresh()
+  imageBalanceTimers = [1500, 5000].map(delay => setTimeout(refresh, delay))
+}
+
+let canvasProfileRevision = 0
 async function applyCanvasProfile(request, teamId) {
+  const revision = ++canvasProfileRevision
   const token = localStorage.getItem('token')
   const user = await request
-  if (!user || !token || token !== localStorage.getItem('token')) return
+  if (revision !== canvasProfileRevision || !user || !token || token !== localStorage.getItem('token')) return
   if ((teamId || null) !== (teamStore.globalTeamId.value || null)) return
   me.value = user
 }
@@ -3748,7 +3765,7 @@ async function downloadNodeFile(nodeId) {
     }
 
     const { downloadCanvasImageFile } = await import('@/api/ownedImageDownload')
-    await downloadCanvasImageFile(media.url, fileName)
+    await downloadCanvasImageFile(media.url, fileName, media.kind === 'image' ? node.data : undefined)
     return true
   } catch (error) {
     console.error('[Canvas] 下载失败:', error)
@@ -4255,6 +4272,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  imageBalanceTimers.forEach(clearTimeout)
+  canvasProfileRevision++
   window.removeEventListener('storage', handleCanvasSessionChange)
   window.removeEventListener('auth-session-updated', handleCanvasSessionChange)
   window.removeEventListener('auth-session-cleared', handleCanvasSessionChange)

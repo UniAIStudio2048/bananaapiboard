@@ -489,6 +489,7 @@ export function startStreamDownload(url, filename) {
 // 登录/登出/token 变化/资料更新时调用 invalidateMeCache() 失效
 const ME_CACHE_TTL = 2000
 const meRequestCache = createInflightRequestCache({ ttl: ME_CACHE_TTL })
+let meRefreshRevision = { teamId: null }
 
 export function invalidateMeCache() {
   meRequestCache.invalidate()
@@ -543,8 +544,19 @@ export async function getMe(forceRefresh = false, { teamId } = {}) {
     if (forceRefresh) params.append('_t', String(Date.now()))
     if (teamId) params.append('teamId', teamId)
     const query = params.toString()
+    // 强制刷新前发出的资料请求即使迟到，也不能回写短缓存或本地会话。
+    if (forceRefresh) {
+      meRefreshRevision = { teamId: teamId || null }
+      meRequestCache.invalidate()
+    }
+    const revision = meRefreshRevision
     const r = await requestMeShared(`/api/user/me${query ? '?' + query : ''}`, { forceRefresh, teamId })
 
+    if (localStorage.getItem('token') !== token) return null
+    if (revision !== meRefreshRevision) {
+      if (meRefreshRevision.teamId !== (teamId || null)) return null
+      return getMe(false, { teamId })
+    }
     if (!r.ok) {
       if (r.status === 401) {
         if (canvasAuth?.token === token) canvasAuth = null
@@ -552,7 +564,6 @@ export async function getMe(forceRefresh = false, { teamId } = {}) {
       }
       return null
     }
-    if (localStorage.getItem('token') !== token) return null
     const data = JSON.parse(r.text)
     persistAuthSession(token, data, { verified: true })
     return data

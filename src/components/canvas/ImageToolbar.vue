@@ -18,7 +18,7 @@ import { t as translateUi } from '@/i18n'
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useCanvasStore } from '@/stores/canvas'
 import { getTenantHeaders, getApiUrl, getTenantId } from '@/config/tenant'
-import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import { privateCanvasImagePath, privateImageResultPath } from '@/utils/privateCanvasImage'
 import PrivateCanvasImage from './PrivateCanvasImage.vue'
 import { getSmartImageUrl } from '@/utils/cloudMediaUrl'
 import { deductCropPoints } from '@/api/canvas/nodes'
@@ -829,7 +829,7 @@ async function handleDownload() {
       return
     }
     
-    await downloadCanvasImageFile(url, filename)
+    await downloadCanvasImageFile(url, filename, props.imageNode?.data)
     showToast(translateUi('uiMessages.m3ef9b9f84210'), 'success')
   } catch (error) {
     console.error('[ImageToolbar] 下载图片失败:', error)
@@ -847,7 +847,7 @@ function handlePreview() {
   console.log('[ImageToolbar] 放大预览', props.imageNode?.id)
   if (!imageUrl.value) return
   
-  previewImageUrl.value = imageUrl.value
+  previewImageUrl.value = privateImageResultPath(imageUrl.value, props.imageNode?.data, getTenantId()) || imageUrl.value
   showPreviewModal.value = true
   emit('preview', { 
     nodeId: props.imageNode?.id, 

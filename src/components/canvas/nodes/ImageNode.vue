@@ -111,7 +111,7 @@ import { editorPlainText, upstreamTextReferences } from '@/utils/upstreamTextRef
 import PromptTranslateButton from '../PromptTranslateButton.vue'
 import VideoParametersDropdown from '../VideoParametersDropdown.vue'
 import PrivateCanvasImage from '../PrivateCanvasImage.vue'
-import { privateCanvasImagePath } from '@/utils/privateCanvasImage'
+import { privateCanvasImagePath, privateImageResultPath } from '@/utils/privateCanvasImage'
 import CanvasNodeImage from '../CanvasNodeImage.vue'
 import ElementEditOverlay from '../ElementEditOverlay.vue'
 import { buildElementEditRequest } from '@/utils/canvasElementEditGeometry.js'
@@ -125,7 +125,7 @@ const LayerCompositionEditor = defineAsyncComponent(() => import('../LayerCompos
 import { findClosestAspectRatio } from '@/utils/aspectRatio.js'
 const PanoramaPreviewModal = defineAsyncComponent(() => import('../PanoramaPreviewModal.vue'))
 import ModelIcon from '../../common/ModelIcon.vue'
-import { smartDownload } from '@/api/client'
+import { downloadCanvasImageFile } from '@/api/ownedImageDownload'
 
 const { t, currentLanguage } = useI18n()
 
@@ -4386,7 +4386,6 @@ async function handleToolbarDownload() {
   
   try {
     const imageUrl = getOriginalImageUrl(activeImageUrl)
-    console.log('[ImageNode] 开始下载:', imageUrl?.substring(0, 100))
     
     if (imageUrl.startsWith('data:')) {
       const blob = await dataUrlToBlob(imageUrl)
@@ -4402,7 +4401,7 @@ async function handleToolbarDownload() {
       return
     }
     
-    await smartDownload(imageUrl, filename)
+    await downloadCanvasImageFile(imageUrl, filename, previewNode?.data || props.data)
     showToast(translateUi('uiMessages.m3ef9b9f84210'), 'success')
   } catch (error) {
     console.error('[ImageNode] 下载图片失败:', error)
@@ -4428,7 +4427,7 @@ function dataUrlToBlob(dataUrl) {
 
 function handleToolbarPreview() {
   if (!currentImageUrl.value) return
-  privatePreviewPath.value = privateCanvasImagePath(currentImageUrl.value, getTenantId())
+  privatePreviewPath.value = privateImageResultPath(currentImageUrl.value, props.data, getTenantId())
   previewImageUrl.value = getOriginalImageUrl(currentImageUrl.value)
   previewNodeId.value = props.id
   showPreviewModal.value = true
@@ -4447,7 +4446,7 @@ function switchCanvasPreviewImage(offset) {
   const nextItem = canvasPreviewImages.value[nextIndex]
   if (!nextItem) return
   previewNodeId.value = nextItem.id
-  privatePreviewPath.value = privateCanvasImagePath(nextItem.url, getTenantId())
+  privatePreviewPath.value = privateImageResultPath(nextItem.url, canvasStore.nodes.find(node => node.id === nextItem.id)?.data, getTenantId())
   previewImageUrl.value = getOriginalImageUrl(nextItem.url)
   resetPreviewState()
 }

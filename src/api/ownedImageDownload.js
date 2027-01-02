@@ -1,9 +1,9 @@
 import { getTenantId } from '@/config/tenant'
-import { privateCanvasImagePath } from '../utils/privateCanvasImage.js'
+import { privateImageResultPath } from '../utils/privateCanvasImage.js'
 import { startStreamDownload, triggerBlobDownload } from './client.js'
 
-export async function downloadCanvasImageFile(url, filename) {
-  const path = privateCanvasImagePath(url, getTenantId())
+export async function downloadCanvasImageFile(url, filename, data) {
+  const path = privateImageResultPath(url, data, getTenantId())
   if (!path.includes('/images/ft-owned-')) return startStreamDownload(url, filename)
   const token = localStorage.getItem('token')
   if (!token) throw new Error('image_session_required')

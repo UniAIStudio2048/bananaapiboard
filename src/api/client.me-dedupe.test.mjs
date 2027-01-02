@@ -180,3 +180,33 @@ test('仅本页近期登录成功或资料校验成功的对应账号可快速�
   clearAuthSession()
   assert.equal(client.hasRecentCanvasAuth('token-a'), false)
 })
+
+test('late /me cannot repopulate the short cache or overwrite the refreshed profile', async t => {
+  reset()
+  const late = Promise.withResolvers()
+  const fetch = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', (...args) => fetch(...args))
+  globalThis.fetch.mock.mockImplementationOnce(() => late.promise)
+  const old = getMe()
+  nextResponse = () => ({ ok: true, status: 200, body: { id: 1, username: 'alice', points: 92.2 } })
+  assert.equal((await getMe(true)).points, 92.2)
+  late.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ id: 1, username: 'alice', points: 100 }) })
+  assert.equal((await old).points, 92.2)
+  assert.equal(JSON.parse(store.get('user')).points, 92.2)
+  assert.equal((await getMe()).points, 92.2)
+  assert.equal(fetchCalls.length, 1)
+})
+
+test('a late team response cannot replace the personal session profile after switching spaces', async t => {
+  reset()
+  const late = Promise.withResolvers()
+  const fetch = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', (...args) => fetch(...args))
+  globalThis.fetch.mock.mockImplementationOnce(() => late.promise)
+  const old = getMe(true, { teamId: 'old-team' })
+  await getMe(true)
+  late.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ points: 100, team_points: 90 }) })
+  await old
+  assert.equal(fetchCalls.length, 1)
+  assert.equal(JSON.parse(store.get('user')).points, 10)
+})

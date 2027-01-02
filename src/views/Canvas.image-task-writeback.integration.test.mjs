@@ -23,10 +23,12 @@ function extractFunction(name) {
   return prefix + canvasSource.slice(start, end + 2)
 }
 
-function createHarness(result) {
+function createHarness(result, profile = () => ({ points: 85 })) {
   const node = { id: 'image-node', data: { status: 'processing', taskId: 'task-1' } }
   const tab = { id: 'tab-1', workflowId: 'workflow-1', name: 'Test workflow', hasChanges: true }
-  const storage = new Map()
+  const storage = new Map([['token', 'test-only']])
+  const me = { value: { points: 100 } }
+  const profileRequests = []
   const timeouts = new Map()
   const intervals = new Map()
   const saves = []
@@ -63,7 +65,7 @@ function createHarness(result) {
     clearInterval: id => intervals.delete(id),
     canvasStore,
     canvasEditLease: { isReadonly: () => false },
-    teamStore: { getSpaceParams: () => ({ spaceType: 'personal', teamId: null }) },
+    teamStore: { globalTeamId: { value: null }, getSpaceParams: () => ({ spaceType: 'personal', teamId: null }) },
     uploadManager: { failedCount: 0 },
     findBlockingCanvasUploads: () => [],
     lastAutoSave: { value: null },
@@ -76,6 +78,11 @@ function createHarness(result) {
         const json = JSON.stringify(payload)
         return { json, size: Buffer.byteLength(json), viaWorker: false, elapsed: 0 }
       }
+    },
+    me, canvasSessionToken: storage.get("token"),
+    getMe: async (force, { teamId }) => {
+      profileRequests.push({ force, teamId })
+      return profile()
     },
     removeGenerationSubmission() {},
     removeCompletedTask: taskId => manager.removeCompletedTask(taskId),
@@ -91,7 +98,11 @@ function createHarness(result) {
   canvas = vm.runInNewContext([
     extractFunction('collectImageTaskOutputUrls'),
     autoSave,
-    extractFunction('handleBackgroundTaskComplete'),
+    'let canvasProfileRevision = 0, imageBalanceTimers = []',
+    extractFunction('refreshImageBalance'),
+    extractFunction('applyCanvasProfile'),
+    extractFunction('handleUserInfoUpdated'),
+    extractFunction('handleBackgroundTaskComplete').replace('import.meta.env.VITE_FRAMETANGO', "'1'"),
     extractFunction('schedulePersistAfterTask'),
     extractFunction('updateNodeFromTask'),
     ';({ handleBackgroundTaskComplete })'
@@ -99,7 +110,14 @@ function createHarness(result) {
   manager = vm.runInNewContext(`${managerSource}\n;({ registerTask, removeCompletedTask })`, context)
 
   return {
-    node, saves, events, errors,
+    node, saves, events, errors, me, profileRequests, storage, teamStore: context.teamStore,
+    runDelay(delay) {
+      for (const [id, timer] of timeouts) {
+        if (timer.delay !== delay) continue
+        timeouts.delete(id)
+        timer.callback()
+      }
+    },
     register: () => manager.registerTask({ taskId: 'task-1', type: 'image', nodeId: node.id, tabId: tab.id }),
     persist() {
       for (const [id, timer] of timeouts) {
@@ -121,6 +139,8 @@ for (const [mode, result] of [
     harness.register()
     await new Promise(resolve => setImmediate(resolve))
     assert.ok(harness.events.includes('background-task-complete'))
+    assert.deepEqual(harness.profileRequests, [{ force: true, teamId: null }])
+    assert.equal(harness.me.value.points, 85)
     assert.equal(harness.node.data.status, 'success')
     assert.equal(harness.node.data.output.url, result.url)
     harness.persist()
@@ -131,3 +151,38 @@ for (const [mode, result] of [
     assert.equal(harness.saves[0].nodes[0].data.output.urls[0], result.url)
   })
 }
+
+const completed = { id: 'task-1', status: 'completed', url: 'https://cdn.example/one.png' }
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('image completion can precede settlement and a slow profile must not undo a newer balance', async () => {
+  const late = Promise.withResolvers()
+  const replies = [{ points: 100 }, late.promise, { points: 92.2 }]
+  const h = createHarness(completed, () => replies.shift())
+  h.register()
+  await settle()
+  assert.equal(h.me.value.points, 100)
+  h.runDelay(1500)
+  h.runDelay(5000)
+  await settle()
+  assert.equal(h.me.value.points, 92.2)
+  late.resolve({ points: 100 })
+  await settle()
+  assert.equal(h.me.value.points, 92.2)
+  assert.equal(h.profileRequests.length, 3)
+  assert.ok(h.profileRequests.every(r => r.force && r.teamId === null))
+})
+
+test('pending image balance refresh stops on account or space change', async () => {
+  for (const changed of ['token', 'team']) {
+    const h = createHarness(completed)
+    h.register()
+    await settle()
+    if (changed === 'token') h.storage.set('token', 'another-session')
+    else h.teamStore.globalTeamId.value = 'other'
+    h.runDelay(1500)
+    h.runDelay(5000)
+    await settle()
+    assert.equal(h.profileRequests.length, 1)
+  }
+})
